@@ -68,6 +68,11 @@ class PhysioModelV1:
             table = config.value(name)
             for k in keys:
                 check(name, table[k], f"[{k}]", positive, "greater than 0")
+        for name, keys in (("fitness_tau_days", sports), ("fatigue_tau_days", comps)):
+            table = config.value(name)
+            for k in keys:                      # the daily decay exp(-1/tau) must stay below 1 in floating point
+                check(name, table[k], f"[{k}]", lambda v: math.exp(-1.0 / v) < 1.0,
+                      "small enough that its daily decay is below 1")
         transfer = config.value("transfer")
         for t in sports:
             for s in sports:

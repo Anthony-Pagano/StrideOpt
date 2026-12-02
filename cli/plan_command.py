@@ -55,6 +55,8 @@ def _plan(args) -> int:
         out_kind = Path(args.out).suffix.lower()
         if out_kind not in (".json", ".csv"):
             raise CliError(f"--out must end in .json or .csv, got {args.out}")
+        if not Path(args.out).parent.is_dir():          # refuse before a search that could take minutes
+            raise CliError(f"--out directory does not exist: {Path(args.out).parent}")
 
     profile = load_profile(args.profile)
     require_db_file(args.db)

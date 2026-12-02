@@ -180,10 +180,10 @@ def test_training_beats_resting_for_an_untrained_rested_athlete():
         assert (r.predicted_seconds, r.total_cost) == pytest.approx((20599.8583, 0.048316), abs=1e-3)
 
 
-def test_eps_mode_merges_labels_and_stays_close_on_a_pinned_instance():
+def test_eps_mode_merges_labels_on_a_pinned_instance():
     model = tri_model()
     p = problem(("rest", "bike_threshold_60", "run_tempo_45"), days=3, ceiling=600, state=(0.0,) * 6)
     exact, eps = solve(p), solve(p, "eps", model.default_eps())
     assert exact.meta.labels_per_layer == (3, 9, 27) and eps.meta.max_labels < 27          # boxes merged labels
-    assert 0 <= eps.predicted_seconds - exact.predicted_seconds < 60                        # approximate: ~15 s here
+    assert 0 <= eps.predicted_seconds - exact.predicted_seconds < 60                        # one instance, not an accuracy claim: ε-mode is 15 s slower here; see decision M3-16 for the measured gap
     assert simulate(p, eps.schedule) == pytest.approx((eps.total_cost, eps.predicted_seconds), abs=1e-6)

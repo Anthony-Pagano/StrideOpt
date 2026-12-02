@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import math
 from collections.abc import Callable, Sequence
 from datetime import timedelta
@@ -10,7 +11,7 @@ from typing import Literal
 from sqlalchemy.orm import Session
 
 from optimiser.catalogue.schema import Catalogue
-from optimiser.config.loader import Config
+from optimiser.config.loader import Config, ConfigError
 from optimiser.model.physio_v1 import PhysioModelV1, PhysioState
 from optimiser.planning.result import (
     PlanDay, PlanResult, ProvenanceEntry, SearchSummary, SegmentTarget, WeekSummary)
@@ -53,14 +54,14 @@ def make_plan(profile: Profile, session: Session, config: Config, catalogue: Cat
               mode: Literal["eps", "exact"] = "eps", eps_scale: float = 1.0,
               progress: Callable[[int, int], None] | None = None) -> PlanResult:
     _check_options(mode, eps_scale)
+    max_retries = _eps_retries(config)
     inputs = prepare_inputs(profile, session, config, catalogue)
     model = PhysioModelV1(inputs, config)
     problem = build_problem(inputs, model)
     if mode == "exact":
         result, scale, retries = solve(problem, "exact", None, progress), None, 0
     else:
-        result, scale, retries = _solve_eps(problem, model, eps_scale,
-                                            config.value("search_eps_retries"), progress)
+        result, scale, retries = _solve_eps(problem, model, eps_scale, max_retries, progress)
     final_state = _checked_replay(model, problem, result)
     return _assemble(inputs, model, problem, result, final_state, config, catalogue, scale, retries)
 
@@ -71,6 +72,13 @@ def _check_options(mode: str, eps_scale: float) -> None:
     if (isinstance(eps_scale, bool) or not isinstance(eps_scale, (int, float))
             or not math.isfinite(eps_scale) or eps_scale <= 0):
         raise ValueError(f"eps_scale must be a finite number greater than 0, got {eps_scale!r}")
+
+
+def _eps_retries(config: Config) -> int:
+    value = config.value("search_eps_retries")
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ConfigError(f"search_eps_retries must be a non-negative integer, got {value!r}")
+    return value
 
 
 def _solve_eps(problem: SearchProblem, model: PhysioModelV1, scale: float, max_retries: int,
@@ -136,7 +144,8 @@ def _days(inputs: PlanInputs, problem: SearchProblem, schedule: Sequence[str]) -
 
 
 def _provenance(config: Config, catalogue: Catalogue) -> tuple[ProvenanceEntry, ...]:
-    entries = [ProvenanceEntry(parameter=p.name, value=p.value, status=p.status, source=p.source)
+    entries = [ProvenanceEntry(parameter=p.name, value=copy.deepcopy(p.value),     # never alias the Config
+                               status=p.status, source=p.source)
                for p in config.provenance()]
     entries.append(ProvenanceEntry(parameter="catalogue", value=catalogue.version,
                                    status=catalogue.provenance.status, source=catalogue.provenance.source))

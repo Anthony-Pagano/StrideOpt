@@ -4,8 +4,11 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 import optimiser.planning.plan as plan_module
 from optimiser.catalogue.schema import Catalogue, load_catalogue
+from optimiser.config.loader import ConfigError
 from optimiser.events.db import open_db
-from optimiser.planning.plan import make_plan
+from optimiser.model.physio_v1 import PhysioModelV1
+from optimiser.planning.plan import build_problem, make_plan, replay
+from optimiser.profile.prepare import prepare_inputs
 from optimiser.profile.schema import Profile
 from optimiser.search.problem import NoFeasibleSchedule
 from physio_fixtures import fixture_db_path, physio_config
@@ -104,3 +107,54 @@ def test_progress_is_passed_through():
     seen = []
     plan(3, SMALL, mode="exact", progress=lambda done, total: seen.append((done, total)))
     assert seen == [(1, 3), (2, 3), (3, 3)]
+
+@pytest.mark.parametrize("value", ["2", -1, 2.5, True, float("inf"), None])
+def test_search_eps_retries_must_be_a_non_negative_integer(value):
+    profile = Profile.model_validate(EXAMPLE | {"block_start_date": "2027-01-04", "race_date": "2027-01-06"})
+    with Session(open_db(fixture_db_path(), create=False)) as s:
+        with pytest.raises(ConfigError, match="search_eps_retries"):
+            make_plan(profile, s, physio_config(search_eps_retries=value), SMALL)
+
+def test_provenance_values_are_copies():
+    cfg = physio_config()
+    profile = Profile.model_validate(EXAMPLE | {"block_start_date": "2027-01-04", "race_date": "2027-01-05"})
+    with Session(open_db(fixture_db_path(), create=False)) as s:
+        r = make_plan(profile, s, cfg, SMALL, mode="exact")
+    entry = next(p for p in r.model_provenance if p.parameter == "transfer")
+    entry.value["bike"]["run"] = 99
+    assert cfg.value("transfer")["bike"]["run"] == 0.25
+
+def test_result_dumps_to_json():
+    r = plan(2, SMALL, mode="exact")
+    data = json.loads(json.dumps(r.model_dump(mode="json")))
+    assert data["days"][0]["date"] == "2027-01-04" and data["search_meta"]["mode"] == "exact"
+
+def test_a_goal_already_met_gives_the_cheapest_plan_and_no_miss():
+    r = plan(3, SMALL, mode="exact", profile={"goal_time_seconds": 25000})
+    assert (r.qualified, r.miss_seconds) == (True, None)
+    assert [d.workout_id for d in r.days] == ["rest"] * 3
+
+@pytest.mark.parametrize("kwargs", [{"mode": "fast"}, {"eps_scale": 0}, {"eps_scale": float("nan")}])
+def test_bad_options_are_rejected(kwargs):
+    with pytest.raises(ValueError):
+        plan(2, SMALL, **kwargs)
+
+def test_replay_refuses_unknown_and_infeasible_schedules():
+    profile = Profile.model_validate(EXAMPLE | {"block_start_date": "2027-01-04", "race_date": "2027-01-06"})
+    with Session(open_db(fixture_db_path(), create=False)) as s:
+        inputs = prepare_inputs(profile, s, physio_config(), CAT)
+    model = PhysioModelV1(inputs, physio_config())
+    problem = build_problem(inputs, model)
+    with pytest.raises(ValueError, match="nope"):
+        replay(model, problem, ("rest", "nope"))
+    with pytest.raises(ValueError, match="bike_long_240"):          # beyond this athlete's tolerance on day 1
+        replay(model, problem, ("bike_long_240", "rest"))
+
+def test_athlete_who_starts_above_the_fatigue_caps_is_told_to_rest():
+    heavy = {"recent_weekly_hours": {"swim": 6, "bike": 14, "run": 8}}
+    profile = Profile.model_validate(EXAMPLE | {"block_start_date": "2027-01-04", "race_date": "2027-01-07"} | heavy)
+    with Session(open_db(fixture_db_path(), create=False)) as s:
+        model = PhysioModelV1(prepare_inputs(profile, s, physio_config(), CAT), physio_config())
+    assert model.initial_state()[3] > 900                          # overall fatigue starts above its cap
+    r = plan(3, SMALL, mode="exact", profile=heavy)
+    assert r.days[0].workout_id == "rest" and len(r.days) == 3

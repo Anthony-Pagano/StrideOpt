@@ -128,6 +128,8 @@ def test_workout_the_model_was_not_built_with_is_an_error():
     ("eps_fatigue_boxes", {"overall": 15, "legs": 0, "upper": 5}),
     ("fitness_box_range_pct", {"slower": 5, "faster": 100}),
     ("fatigue_cap", {"overall": float("inf"), "legs": 800, "upper": 400}),
+    ("fatigue_tau_days", {"overall": 1e18, "legs": 5, "upper": 4}),
+    ("fitness_tau_days", {"swim": 42, "bike": 1e18, "run": 42}),
 ])
 def test_config_that_would_break_the_contract_is_refused_naming_the_parameter(name, value):
     with pytest.raises(ConfigError, match=name):
