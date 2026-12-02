@@ -58,7 +58,14 @@ export async function apiFetch<T>(
   const res = await request(`${apiBaseUrl()}${path}`, { ...rest, headers });
   if (!res.ok) throw await errorFromResponse(res, notFoundMessage);
   if (res.status === 204) return undefined as T;
-  return (await res.json()) as T;
+  try {
+    return (await res.json()) as T;
+  } catch {
+    throw new ApiError(
+      `Unexpected response from the server (HTTP ${String(res.status)}).`,
+      res.status,
+    );
+  }
 }
 
 export async function downloadExport(jobId: string, kind: "csv" | "ics"): Promise<void> {

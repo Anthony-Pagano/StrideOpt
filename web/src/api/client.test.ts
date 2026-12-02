@@ -55,6 +55,12 @@ describe("apiFetch", () => {
     fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
     await expect(apiFetch("/api/x", { method: "DELETE" })).resolves.toBeUndefined();
   });
+  it("maps a 200 with a non-JSON body to an ApiError", async () => {
+    fetchMock.mockResolvedValue(new Response("<html>proxy</html>", { status: 200 }));
+    const e = await failure(apiFetch("/api/x"));
+    expect(e.message).toBe("Unexpected response from the server (HTTP 200).");
+    expect(e.status).toBe(200);
+  });
   it("uses a string detail as the message", async () => {
     fetchMock.mockResolvedValue(json({ detail: "weekly_hours_ceiling: too low" }, 422));
     const e = await failure(apiFetch("/api/x"));
