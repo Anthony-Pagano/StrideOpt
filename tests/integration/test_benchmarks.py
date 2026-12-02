@@ -2,11 +2,16 @@ from types import SimpleNamespace
 
 import pytest
 
-from benchmarks import diagnostics, eps_gap, scaling, speedup
+from benchmarks import diagnostics, eps_gap, report
 
 
-def test_scaling_quick():
-    out = scaling.run(quick=True, timeout_s=120)
+@pytest.fixture(scope="module")
+def results():
+    return report.build(quick=True, timeout_s=180)
+
+
+def test_scaling_quick(results):
+    out = results["scaling"]
     assert set(out) == {"block_length_physio", "block_length_toy", "catalogue_size"}
     for name in out:
         rows = out[name]["rows"]
@@ -15,14 +20,14 @@ def test_scaling_quick():
     assert out["block_length_physio"]["fit"] is None                 # two rows: no fit claimed
 
 
-def test_speedup_quick():
-    out = speedup.run(quick=True, timeout_s=120)
+def test_speedup_quick(results):
+    out = results["speedup"]
     assert [r["instance"] for r in out["rows"]] == ["toy_exact_vs_brute_force", "physio_exact_vs_brute_force", "physio_batch_vs_reference"]
     assert all(r["ok"] and r["same_answer"] and r["ratio"] > 0 for r in out["rows"])
 
 
-def test_eps_gap_quick():
-    out = eps_gap.run(quick=True, timeout_s=180)
+def test_eps_gap_quick(results):
+    out = results["eps_gap"]
     rows = out["rows"]
     assert len(rows) == 3 * 4 * 2 and all(r["ok"] for r in rows)                      # athletes × goals × scales
     for r in rows:                                                                     # ε can never beat brute force on the objective
@@ -59,8 +64,8 @@ def test_truth_violation_flag():
     assert not eps_gap.truth_violation(bf_q, {"qualified": True, "predicted_seconds": 18990.0, "total_cost": 1.1})
 
 
-def test_diagnostics_quick():
-    out = diagnostics.run(quick=True, timeout_s=180)
+def test_diagnostics_quick(results):
+    out = results["diagnostics"]
     assert out["ok"] and len(out["weekly_hours"]) == 3 and out["weekly_hours"][0]["ceiling_hours"] == 10
     assert sum(out["sport_share"].values()) == pytest.approx(1.0)
     assert set(out["taper"]) == {"peak_week_hours", "final_week_hours", "final_week_fraction_of_peak", "present",
@@ -77,3 +82,30 @@ def test_sport_share_distance_only_day():
             SimpleNamespace(sport="bike", duration_min=60, segments_absolute=(seg("bike", 3600),))]
     share = diagnostics._sport_share(days)
     assert share == pytest.approx({"swim": 45 / 105, "bike": 60 / 105, "run": 0.0})
+
+
+def test_report_quick(results):
+    text = report.render(results)
+    for heading in ("## 1. Run time and memory against block length", "## 2. Run time against catalogue size",
+                    "## 3. Speed-up", "## 4. ε-mode against brute force", "## 5. Plan diagnostics",
+                    "## What these numbers do not show"):
+        assert heading in text
+    assert "quick run" in text and "no fit" in text and results["machine"]["commit"] in text
+
+
+def test_report_shows_a_timed_out_row_instead_of_numbers(results):
+    import copy
+    broken = copy.deepcopy(results)
+    broken["scaling"]["block_length_physio"]["rows"][0] |= {"ok": False, "runtime_s": None, "note": "timed out after 900 s"}
+    assert "timed out after 900 s" in report.render(broken)
+
+
+def test_render_is_a_pure_function_of_the_results(results):
+    import copy
+    edited = copy.deepcopy(results)
+    edited["eps_gap"]["summary"]["1"]["truth_violations"] = 2
+    edited["scaling"]["block_length_physio"]["fit"] = {"slope": 0.5, "intercept": 1.0, "r2": 0.99, "points": 5}
+    text = report.render(edited)
+    start = text.index("## 4. ε-mode against brute force")
+    assert "truth violation" in text[start:start + 600].lower() and "2" in text[start:start + 600]
+    assert "run time ≈ " in text and "R² = 0.990" in text
