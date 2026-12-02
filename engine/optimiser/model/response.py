@@ -80,8 +80,12 @@ def steady_state_fitness(curve: GainCurve, decay: float, daily_stimulus: float) 
     if daily_stimulus == 0.0:
         return 0.0
     lo, hi = 0.0, curve.gain(daily_stimulus, 0.0) / (1.0 - decay)
+    if not math.isfinite(hi):
+        raise ValueError("steady-state fitness is not finite for this curve and stimulus")
     while hi - lo >= _BRACKET_TOLERANCE:
         mid = 0.5 * (lo + hi)
+        if mid <= lo or mid >= hi:  # bracket cannot shrink further in floating point
+            break
         if mid * (1.0 - decay) < curve.gain(daily_stimulus, mid):
             lo = mid
         else:

@@ -48,3 +48,15 @@ def test_steady_state_edges():
 def test_bad_curve_parameters_are_config_errors(change):
     with pytest.raises(ConfigError, match="diminishing_returns"):
         gain_curve(PARAMS | change, "bike")
+
+
+def test_steady_state_terminates_for_a_large_root():
+    big = GainCurve(family="power", gain_per_stimulus=1.0, scale_z=1.0, power_exponent=0.01, logistic_midpoint_z=0.0)
+    f = steady_state_fitness(big, 0.99, 99.0)                       # root far above 8192, where floats are wider than 1e-12
+    assert f > 8192 and f * (1 - 0.99) == pytest.approx(big.gain(99.0, f), rel=1e-9)
+
+
+def test_steady_state_refuses_a_non_finite_bracket():
+    huge = GainCurve(family="exponential", gain_per_stimulus=1e308, scale_z=1.0, power_exponent=2.0, logistic_midpoint_z=0.0)
+    with pytest.raises(ValueError, match="finite"):
+        steady_state_fitness(huge, 0.5, 1e10)
