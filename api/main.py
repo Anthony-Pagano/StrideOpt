@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from api.schemas import GENDER_FROM_ENGINE, EventOut, HealthOut, StrataOut
 from api.settings import Settings
+from api.validation import format_errors
 from optimiser.catalogue.schema import load_catalogue
 from optimiser.config.loader import load_config
 from optimiser.events.db import (
@@ -30,16 +31,6 @@ from optimiser.events.types import AGE_GROUPS, GENDERS, Stratum, event_type
 def get_session(request: Request) -> Iterator[Session]:
     with Session(request.app.state.events_engine) as session:
         yield session
-
-
-def format_errors(errors: Sequence[Mapping]) -> str:
-    parts = []
-    for err in errors:
-        loc = [str(p) for p in err["loc"]]
-        if loc and loc[0] == "body":
-            loc = loc[1:]
-        parts.append(f"{'.'.join(loc)}: {err['msg']}")
-    return "; ".join(parts)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
