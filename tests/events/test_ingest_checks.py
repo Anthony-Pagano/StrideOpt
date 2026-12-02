@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from optimiser.events import ingest
 from optimiser.events.db import EventDistribution, open_db, upsert_event
 from optimiser.events.ingest import (
     INGEST_REASONS, NORMALISED_COLUMNS, IngestDetail, IngestReport, ingest_results,
@@ -159,3 +160,39 @@ def test_a_large_file_is_ingested_within_a_memory_budget(session, tmp_path):
         tracemalloc.stop()
     assert report.rows_read == 200_000
     assert peak < 50 * 1024 * 1024
+
+
+def curves(session):
+    return [(r.event_id, r.segment, r.gender, r.age_group, r.n, r.quantiles)
+            for r in session.scalars(select(EventDistribution).order_by(EventDistribution.id))]
+
+
+def test_a_one_shot_iterator_of_paths_is_read_in_both_passes(session, tmp_path):
+    path = write(tmp_path, good_tri(4) + [marathon("m1", 10000 + 100 * i) for i in range(3)])
+    expected = ingest_results(session, [path], source="test", bounds=BOUNDS)
+    before = curves(session)
+    report = ingest_results(session, (p for p in [path]), source="test", bounds=BOUNDS)
+    assert report == expected and report.rows_read == 7
+    assert [c[1:] for c in curves(session)] == [c[1:] for c in before] and before
+
+
+@pytest.mark.parametrize("extra_id", ["m2", "Test Athlete 1"])
+def test_a_file_that_changes_between_passes_is_refused_before_any_write(
+        session, tmp_path, monkeypatch, extra_id):
+    path = write(tmp_path, good_tri(4))
+    run(session, path)
+    before = curves(session)
+    real = ingest._data_rows
+    calls = []
+
+    def changing(p):
+        calls.append(p)
+        yield from real(p)
+        if len(calls) == 2:  # the second pass sees one more row than the first
+            yield 99, [extra_id, "2024", "M", "30-34", "", "", "", "", "", "10000", "finisher"]
+
+    monkeypatch.setattr(ingest, "_data_rows", changing)
+    with pytest.raises(ValueError) as exc:
+        run(session, path)
+    assert str(exc.value) == "results.csv line 99: the file changed during ingest"
+    assert curves(session) == before

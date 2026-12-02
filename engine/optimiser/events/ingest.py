@@ -106,6 +106,7 @@ def ingest_results(
     sum_tolerance_s: float | None = None,
     detail: IngestDetail | None = None,
 ) -> IngestReport:
+    csv_paths = list(csv_paths)  # read twice: a one-shot iterator would be empty the second time
     event_types = {e.id: e.event_type for e in session.scalars(select(Event))}
     col = {name: i for i, name in enumerate(NORMALISED_COLUMNS)}
 
@@ -139,10 +140,14 @@ def ingest_results(
         if stratum is not None:
             detail.per_stratum.setdefault((event_id, *stratum), Counter())[reason] += 1
 
-    # Pass 2: read the files again and process each row as it streams past.
+    # Pass 2: read the files again and process each row as it streams past. Pass 1 checked
+    # only the ids it saw, so a row with any other id means the file changed in between.
     for path in csv_paths:
-        for _line, row in _data_rows(Path(path)):
+        for line_num, row in _data_rows(Path(path)):
             event_id = row[0]
+            if event_id not in present_ids:
+                raise ValueError(
+                    f"{Path(path).name} line {line_num}: the file changed during ingest")
             rows_read += 1
             if len(row) != len(NORMALISED_COLUMNS):
                 invalid += 1
@@ -260,7 +265,7 @@ def ingest_scraped(
     from optimiser.events.scrapers import SOURCES
     from optimiser.events.scrapers.cache import RowCache
 
-    selected =[r for r in settings.races if r.source in sources and r.event_type in event_types]
+    selected = [r for r in settings.races if r.source in sources and r.event_type in event_types]
     if not selected:
         raise ValueError(
             f"no race in the settings has source in {list(sources)} and event type in "
@@ -269,6 +274,7 @@ def ingest_scraped(
     caches: dict[str, RowCache] = {}
     attributions: dict[str, str] = {}
     available: dict[str, dict[str, list[int]]] = {}
+    cached_types: dict[str, dict[str, set[str]]] = {}
     for source_id in sorted({r.source for r in selected}):
         cache = RowCache(scraped_dir, source_id)
         manifest = cache.manifest()
@@ -276,20 +282,30 @@ def ingest_scraped(
             raise ValueError(
                 f"no cache for source {source_id!r}; run "
                 f"'python -m optimiser.events.scrapers fetch --source {source_id}' first")
+        if (not isinstance(manifest, dict)
+                or not {"attribution", "races", "counts"} <= manifest.keys()):
+            raise ValueError(f"{source_id}: cache manifest is incomplete; fetch the source again")
         if manifest.get("parser_version", 1) != SOURCES[source_id].parser_version:
             raise ValueError(
                 f"{source_id}: the cache was built by an older parser; fetch the source again")
         caches[source_id] = cache
         attributions[source_id] = manifest["attribution"]
         years: dict[str, list[int]] = defaultdict(list)
+        types: dict[str, set[str]] = defaultdict(set)
         for race in cache.races():
             years[race.race_id].append(race.year)
+            types[race.race_id].add(race.event_type)
         available[source_id] = years
-    for r in selected:
-        for key in r.race_keys:
-            if key not in available[r.source]:
+        cached_types[source_id] = types
+    for sel in selected:
+        for key in sel.race_keys:
+            if key not in available[sel.source]:
                 raise ValueError(
-                    f"race {r.id!r}: race_key {key!r} is not in the {r.source} cache")
+                    f"race {sel.id!r}: race_key {key!r} is not in the {sel.source} cache")
+            for cached_type in sorted(cached_types[sel.source][key] - {sel.event_type}):
+                raise ValueError(
+                    f"race {sel.id!r}: race_key {key!r} is cached as {cached_type}, "
+                    f"not {sel.event_type}")
 
     selected_ids = {r.id for r in selected}
     for etype_name in sorted({r.event_type for r in selected}):
@@ -327,6 +343,26 @@ def ingest_scraped(
     return reports
 
 
+def _check_arguments(sources: Sequence[str], event_types: Sequence[str],
+                     settings: "RealDataSettings") -> None:
+    """Refuse an unknown source, an unknown event type, or a type with no selected race."""
+    from optimiser.events.scrapers import SOURCES
+    from optimiser.events.types import EVENT_TYPES
+
+    for source_id in sources:
+        if source_id not in SOURCES:
+            raise ValueError(
+                f"unknown source {source_id!r}; known: {', '.join(sorted(SOURCES))}")
+    for name in event_types:
+        if name not in EVENT_TYPES:
+            raise ValueError(
+                f"unknown event type {name!r}; known: {', '.join(sorted(EVENT_TYPES))}")
+        if not any(r.event_type == name and r.source in sources for r in settings.races):
+            raise ValueError(
+                f"no race in the settings has event type {name!r} and a source in "
+                f"{list(sources)}")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     import argparse
     import dataclasses
@@ -352,6 +388,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     engine = None
     try:
         settings = load_real_data_settings(args.settings)
+        _check_arguments(args.sources, args.event_types, settings)
         bounds = load_config().value("ingest_segment_bounds_s")
         engine = open_db(args.db)
         session = Session(engine)

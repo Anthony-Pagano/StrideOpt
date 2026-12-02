@@ -184,6 +184,34 @@ def test_a_cache_from_an_older_parser_is_refused_before_any_write(session, tmp_p
     assert session.scalars(select(Event)).all() == []
 
 
+def test_a_race_key_cached_as_another_type_is_refused_before_any_write(session, tmp_path):
+    build_cache(tmp_path, "zenodo_ironman",
+                {("city", 2019): [marathon_row("city", 2019, 10000 + 100 * i) for i in range(4)],
+                 **tri_races()})
+    with pytest.raises(ValueError) as exc:
+        run(session, tmp_path, settings(sel("tri-a", ["alpha", "city"])))
+    assert str(exc.value) == (
+        "race 'tri-a': race_key 'city' is cached as marathon, not ironman_70_3")
+    assert session.scalars(select(Event)).all() == []
+
+
+@pytest.mark.parametrize("missing", ["attribution", "races", "counts", "all"])
+def test_an_incomplete_manifest_is_refused(session, tmp_path, missing):
+    build_cache(tmp_path, "zenodo_ironman", tri_races())
+    path = tmp_path / "zenodo_ironman" / "manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    if missing == "all":
+        manifest = ["not", "a", "manifest"]
+    else:
+        del manifest[missing]
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(ValueError) as exc:
+        run(session, tmp_path, settings(sel("tri-a", ["alpha"])))
+    assert str(exc.value) == (
+        "zenodo_ironman: cache manifest is incomplete; fetch the source again")
+    assert session.scalars(select(Event)).all() == []
+
+
 def test_unknown_race_key_is_refused_naming_it(session, tmp_path):
     build_cache(tmp_path, "zenodo_ironman", tri_races())
     with pytest.raises(ValueError, match="no-such-race"):
@@ -265,6 +293,43 @@ def test_main_errors_exit_2_with_one_line(tmp_path, capsys):
     assert captured.out == ""
     assert len(captured.err.strip().splitlines()) == 1
     assert "zenodo_ironman" in captured.err
+
+
+TRI_ONLY = ('{id: tri-a, name: "Tri A", event_type: ironman_70_3, '
+            'source: zenodo_ironman, race_keys: [alpha]}')
+
+
+@pytest.mark.parametrize("args, needle", [
+    (["--sources", "zenodo_ironman", "nowhere", "--event-types", "ironman_70_3"], "nowhere"),
+    (["--sources", "zenodo_ironman", "--event-types", "ironman_70_3", "curling"], "curling"),
+    (["--sources", "zenodo_ironman", "--event-types", "ironman_70_3", "marathon"], "marathon"),
+    (["--sources", "zenodo_marathons", "--event-types", "ironman_70_3"], "ironman_70_3"),
+])
+def test_main_refuses_bad_arguments_before_opening_the_database(tmp_path, capsys, args, needle):
+    build_cache(tmp_path, "zenodo_ironman", tri_races())
+    cfg = settings_yaml(tmp_path, TRI_ONLY)
+    db = tmp_path / "events.db"
+    code = main([*args, "--db", str(db), "--scraped-dir", str(tmp_path), "--settings", str(cfg)])
+    assert code == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert len(captured.err.strip().splitlines()) == 1 and needle in captured.err
+    assert not db.exists()
+
+
+def test_main_reports_an_incomplete_manifest_in_one_line(tmp_path, capsys):
+    build_cache(tmp_path, "zenodo_ironman", tri_races())
+    path = tmp_path / "zenodo_ironman" / "manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    del manifest["attribution"]
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    code = main(["--sources", "zenodo_ironman", "--event-types", "ironman_70_3",
+                 "--db", str(tmp_path / "events.db"), "--scraped-dir", str(tmp_path),
+                 "--settings", str(settings_yaml(tmp_path, TRI_ONLY))])
+    assert code == 2
+    captured = capsys.readouterr()
+    assert captured.err == (
+        "error: zenodo_ironman: cache manifest is incomplete; fetch the source again\n")
 
 
 def test_database_holds_no_identifier(tmp_path):
