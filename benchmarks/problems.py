@@ -43,8 +43,12 @@ def toy_problem(days: int, k: int) -> SearchProblem:
                          initial_state=model.initial_state(None, None))
 
 
-def physio_problem(days: int, k: int | None = None,
-                   profile_changes: dict | None = None) -> tuple[SearchProblem, PhysioModelV1]:
+def physio_problem(days: int, k: int | None = None, profile_changes: dict | None = None,
+                   workout_ids: tuple[str, ...] | list[str] | None = None) -> tuple[SearchProblem, PhysioModelV1]:
+    """The example athlete over `days` days before the race; workouts: all, the first `k`, or exactly
+    `workout_ids` in the given order (rest first)."""
+    if k is not None and workout_ids is not None:
+        raise ValueError("give k or workout_ids, not both")
     changes = {"block_start_date": (RACE_DATE - timedelta(days=days)).isoformat(),
                "race_date": RACE_DATE.isoformat()} | (profile_changes or {})
     profile = Profile.model_validate(json.loads(EXAMPLE_PROFILE.read_text()) | changes)
@@ -57,5 +61,11 @@ def physio_problem(days: int, k: int | None = None,
         engine.dispose()
     if k is not None:
         inputs = dataclasses.replace(inputs, workouts=inputs.workouts[:k])
+    if workout_ids is not None:
+        by_id = {w.id: w for w in inputs.workouts}
+        unknown = [wid for wid in workout_ids if wid not in by_id]
+        if unknown:
+            raise ValueError(f"unknown workout ids: {unknown}")
+        inputs = dataclasses.replace(inputs, workouts=tuple(by_id[wid] for wid in workout_ids))
     model = PhysioModelV1(inputs, config)
     return build_problem(inputs, model), model

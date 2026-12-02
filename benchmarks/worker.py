@@ -78,8 +78,19 @@ def _search(params: dict) -> dict:
             "schedules_evaluated": res.meta.max_labels if brute else None}
 
 
+def _eps_gap_case(params: dict) -> dict:
+    from benchmarks.eps_gap import run_case
+    return run_case(params)
+
+
+def _plan_diagnostics(params: dict) -> dict:
+    from benchmarks.diagnostics import plan_metrics
+    return plan_metrics(params)
+
+
 JOBS: dict[str, Callable[[dict], dict]] = {
-    "sleep": _sleep, "allocate": _allocate, "fail": _fail, "chatty": _chatty, "search": _search}
+    "sleep": _sleep, "allocate": _allocate, "fail": _fail, "chatty": _chatty, "search": _search,
+    "eps_gap_case": _eps_gap_case, "plan_diagnostics": _plan_diagnostics}
 
 
 def _peak_rss_mb() -> float:
