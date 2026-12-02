@@ -1,8 +1,10 @@
+import dataclasses
 from datetime import date
 
 import pytest
 from optimiser.catalogue.schema import load_catalogue
 from optimiser.config.loader import ConfigError, load_config
+from optimiser.events.quantiles import QuantileDistribution
 from optimiser.model.physio_v1 import PhysioModelV1
 from physio_fixtures import PINNED, marathon_model, physio_config, physio_inputs, tri_model
 
@@ -136,3 +138,60 @@ def test_values_outside_the_event_are_not_checked():
     bad_swim = PINNED["session_tolerance"] | {"per_fitness_z": {"swim": -1, "bike": 120, "run": 70}}
     PhysioModelV1(physio_inputs(goal_event_id="synthetic-marathon", goal_time_seconds=13000),
                   physio_config(session_tolerance=bad_swim))
+
+def test_race_prediction_from_the_initial_state():
+    m = tri_model()
+    splits = m.race_splits(m.overnight(m.initial_state()))
+    assert list(splits) == ["swim", "t1", "bike", "t2", "run"]
+    assert (splits["swim"], splits["bike"], splits["run"]) == pytest.approx((2363.532, 9875.952, 6962.435), abs=0.05)
+    assert (splits["t1"], splits["t2"]) == pytest.approx((300, 240), abs=3)
+    assert m.race_performance(m.overnight(m.initial_state())) == pytest.approx(19741.919, abs=0.1)
+
+def test_without_fatigue_the_prediction_is_the_baseline_finish():
+    m = tri_model()
+    fresh = m.initial_state()[:3] + (0.0, 0.0, 0.0)
+    assert m.race_performance(fresh) == pytest.approx(physio_inputs().baseline_finish_seconds, abs=1e-6)
+
+def test_marathon_prediction():
+    m = marathon_model()
+    assert list(m.race_splits(m.initial_state())) == ["run"]
+    assert m.race_performance(m.overnight(m.initial_state())) == pytest.approx(13305.547, abs=0.1)
+
+def test_dominates():
+    m = tri_model()
+    s = m.initial_state()
+    fitter = (s[0] + 0.1,) + s[1:]
+    fresher = s[:3] + (s[3] - 10,) + s[4:]
+    assert m.dominates(s, s) and m.dominates(fitter, s) and m.dominates(fresher, s)
+    assert not m.dominates(s, fitter) and not m.dominates(s, fresher)
+    assert not m.dominates((s[0] + 0.1,) + s[1:3] + (s[3] + 10,) + s[4:], s)        # fitter but more tired
+
+def test_default_eps_follows_the_spec_sizes():
+    eps = tri_model().default_eps()
+    assert eps.fitness[0] == pytest.approx((-0.321046, 0.664002, 0.145127), abs=1e-4)      # swim: 1 minute
+    assert eps.fitness[1] == pytest.approx((0.061429, 1.544577, 0.104151), abs=1e-4)       # bike: 2 minutes
+    assert eps.fitness[2] == pytest.approx((0.401618, 1.448384, 0.106467), abs=1e-4)       # run: 2 minutes
+    assert [(round(w, 3), n) for w, n in eps.fatigue] == [(60.0, 15), (53.333, 15), (80.0, 5)]
+
+def test_eps_scale_widens_every_box():
+    one, two = tri_model().default_eps(), tri_model().default_eps(2.0)
+    assert [f[2] for f in two.fitness] == pytest.approx([2 * f[2] for f in one.fitness])
+    assert [n for _, n in two.fatigue] == [8, 8, 3]
+    assert [n for _, n in tri_model().default_eps(0.5).fatigue] == [30, 30, 10]
+    with pytest.raises(ValueError):
+        tri_model().default_eps(0)
+
+def test_box_key_of_the_initial_state_and_at_the_range_edges():
+    m = tri_model()
+    eps = m.default_eps()
+    assert m.box_key(m.initial_state(), eps) == (1, 3, 2, 6, 4, 0)
+    assert m.box_key((0.0,) * 6, eps) == (0, 0, 0, 0, 0, 0)
+    assert m.box_key((9.0, 9.0, 9.0, 9e9, 9e9, 9e9), eps) == (6, 14, 9, 14, 14, 4)     # range is fixed (P4)
+
+def test_flat_curve_cannot_size_a_box():
+    x = physio_inputs()
+    flat = dict(x.distributions.segments) | {"swim": QuantileDistribution((2300.0,) * 99)}
+    broken = dataclasses.replace(x, distributions=dataclasses.replace(x.distributions, segments=flat))
+    with pytest.raises(ValueError) as err:
+        PhysioModelV1(broken, physio_config())
+    assert "flat" in str(err.value) and "swim" in str(err.value)

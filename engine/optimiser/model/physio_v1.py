@@ -5,6 +5,7 @@ State: fitness per sport in scope (event-type order), then fatigue per component
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 from datetime import date
 from typing import Any, NamedTuple
 
@@ -17,6 +18,12 @@ from optimiser.profile.prepare import PlanInputs
 PhysioState = tuple[float, ...]
 
 _DAYS_PER_WEEK = 7
+
+
+@dataclass(frozen=True)
+class PhysioEps:
+    fitness: tuple[tuple[float, float, float], ...]     # per sport: (z_lo, z_hi, width)
+    fatigue: tuple[tuple[float, int], ...]              # per component: (width, boxes)
 
 
 class _WorkoutTable(NamedTuple):
@@ -34,6 +41,7 @@ class PhysioModelV1:
         self._workouts = {w.id: self._workout_table(w) for w in inputs.workouts}
         self._check_contract()
         self._set_initial_state(inputs)
+        self._set_race_and_boxes(inputs)
 
     # ---- construction helpers -------------------------------------------------------------
 
@@ -166,6 +174,27 @@ class PhysioModelV1:
             for c, mu in zip(self.components, self._fatigue_decay))
         self._initial: PhysioState = fitness + fatigue
 
+    def _set_race_and_boxes(self, inputs: PlanInputs) -> None:
+        """Keep what race prediction needs and pre-compute each sport's box range and minutes per z."""
+        event = inputs.event_type
+        segments = inputs.distributions.segments
+        multi = tuple(s for s in event.segments if s != "total")
+        self._race_order: tuple[str, ...] = multi or self.sports     # single-sport: its sport is the one split
+        self._sport_curve = tuple(segments[event.segment_for(s)] for s in self.sports)
+        self._transition_s = {k: float(v) for k, v in inputs.transition_seconds.items()}
+        ranges, per_z = [], []
+        for sport, dist in zip(self.sports, self._sport_curve):
+            base = inputs.baseline.sports[sport]
+            mpz = dist.minutes_per_z(base.z)
+            if not mpz > 0.0:
+                raise ValueError(f"the {sport} time curve is flat at the baseline, so it cannot size a box")
+            lo = dist.time_to_z(base.split_s * (1.0 + self._box_slower_pct / 100.0))
+            hi = dist.time_to_z(base.split_s * (1.0 - self._box_faster_pct / 100.0))
+            ranges.append((lo, hi))
+            per_z.append(mpz)
+        self._box_range = tuple(ranges)
+        self._minutes_per_z = tuple(per_z)
+
     # ---- AthleteModel ---------------------------------------------------------------------
 
     def initial_state(self, profile: Any = None, event: Any = None) -> PhysioState:
@@ -214,3 +243,49 @@ class PhysioModelV1:
         n = len(self._fitness_decay)
         return (tuple(lam * f for lam, f in zip(self._fitness_decay, state[:n]))
                 + tuple(mu * x for mu, x in zip(self._fatigue_decay, state[n:])))
+
+    def race_splits(self, state: PhysioState) -> dict[str, float]:
+        """Predicted split per race segment (sports from the model, transitions at their medians)."""
+        n = len(self.sports)
+        fitness, fatigue = state[:n], state[n:]
+        out: dict[str, float] = {}
+        times: dict[str, float] = {}
+        for i, sport in enumerate(self.sports):
+            drag = sum(p * x / cap for p, x, cap in zip(self._race_penalty[i], fatigue, self._fatigue_cap))
+            times[sport] = self._sport_curve[i].z_to_time(self.z_floor[i] + fitness[i] - drag)
+        for seg in self._race_order:
+            out[seg] = times[seg] if seg in times else self._transition_s[seg]
+        return out
+
+    def race_performance(self, state: PhysioState, event: Any = None, stratum: Any = None) -> float:
+        """Predicted finish time in seconds; the arguments are ignored."""
+        return sum(self.race_splits(state).values())
+
+    def dominates(self, a: PhysioState, b: PhysioState) -> bool:
+        n = len(self.sports)
+        return (all(x >= y for x, y in zip(a[:n], b[:n]))
+                and all(x <= y for x, y in zip(a[n:], b[n:])))
+
+    def default_eps(self, scale: float = 1.0) -> PhysioEps:
+        if isinstance(scale, bool) or not isinstance(scale, (int, float)) or not math.isfinite(scale) or scale <= 0:
+            raise ValueError(f"scale must be a finite number greater than 0, got {scale!r}")
+        fitness = tuple((lo, hi, minutes / mpz * scale)
+                        for (lo, hi), mpz, minutes in zip(self._box_range, self._minutes_per_z,
+                                                         self._eps_fitness_minutes))
+        fatigue = []
+        for target, cap in zip(self._eps_fatigue_boxes, self._fatigue_cap):
+            boxes = math.ceil(target / scale)
+            fatigue.append((cap / boxes, boxes))
+        return PhysioEps(fitness, tuple(fatigue))
+
+    def box_key(self, state: PhysioState, eps: PhysioEps) -> tuple[int, ...]:
+        n = len(self.sports)
+        keys = []
+        for floor, f, (lo, hi, width) in zip(self.z_floor, state[:n], eps.fitness):
+            if hi == lo:
+                keys.append(0)
+            else:
+                keys.append(int((min(max(floor + f, lo), hi) - lo) // width))
+        for x, (width, boxes) in zip(state[n:], eps.fatigue):
+            keys.append(min(boxes - 1, int(x // width)))
+        return tuple(keys)
