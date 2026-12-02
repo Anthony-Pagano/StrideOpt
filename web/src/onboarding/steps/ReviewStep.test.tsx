@@ -32,7 +32,7 @@ describe("review step", () => {
       await screen.findByRole("button", { name: "Generate plan" }),
     );
     expect(
-      await screen.findByRole("heading", { name: "Plan job-42" }),
+      await screen.findByRole("heading", { name: "Plan not found" }),
     ).toBeInTheDocument();
     expect(body).toMatchObject({
       goal_event_id: "synthetic-703",

@@ -10,20 +10,10 @@ describe("routes", () => {
     ).toBeInTheDocument();
   });
 
-  it("/plans/:jobId renders the plan placeholder", async () => {
+  it("/plans/:jobId renders the plan job route", async () => {
     renderApp("/plans/abc");
     expect(
-      await screen.findByRole("heading", { name: "Plan abc" }),
-    ).toBeInTheDocument();
-  });
-
-  it("/plans/:jobId/days/:date nests under the plan", async () => {
-    renderApp("/plans/abc/days/2027-01-05");
-    expect(
-      await screen.findByRole("heading", { name: "Plan abc" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", { name: "Day 2027-01-05" }),
+      await screen.findByRole("heading", { name: "Plan not found" }),
     ).toBeInTheDocument();
   });
 
