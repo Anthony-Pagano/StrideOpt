@@ -1,0 +1,63 @@
+from dataclasses import dataclass
+from datetime import date
+from typing import Any
+
+from optimiser.model.interface import StepResult
+
+ToyState = tuple[float, float]          # (fitness, fatigue)
+
+
+@dataclass(frozen=True)
+class ToyWorkout:
+    id: str
+    duration_min: int
+    gain: float
+    load: float
+
+
+@dataclass(frozen=True)
+class ToyEps:
+    fitness: float
+    fatigue: float
+
+
+@dataclass(frozen=True)
+class ToyModel:
+    fitness_decay: float
+    fatigue_decay: float
+    fatigue_cap: float
+    fitness_cap: float
+    base_time_s: float
+    seconds_per_fitness: float
+    race_fatigue_penalty_s: float
+    initial_fitness: float
+    initial_fatigue: float
+
+    def initial_state(self, profile: Any, event: Any) -> ToyState:
+        return (self.initial_fitness, self.initial_fatigue)
+
+    def step(self, state: ToyState, day: date, workout: ToyWorkout) -> StepResult[ToyState]:
+        fit, fat = state
+        pre = max(0, fat - self.fatigue_decay)
+        new_fat = pre + workout.load
+        if new_fat > self.fatigue_cap:
+            return StepResult(False, None, 0.0)
+        new_fit = min(self.fitness_cap, max(0, fit - self.fitness_decay) + workout.gain)
+        return StepResult(True, (new_fit, new_fat), new_fat)
+
+    def overnight(self, state: ToyState) -> ToyState:
+        fit, fat = state
+        return (max(0, fit - self.fitness_decay), max(0, fat - self.fatigue_decay))
+
+    def race_performance(self, state: ToyState, event: Any, stratum: Any) -> float:
+        fit, fat = state
+        return (self.base_time_s - self.seconds_per_fitness * fit
+                + self.race_fatigue_penalty_s * fat)
+
+    def dominates(self, a: ToyState, b: ToyState) -> bool:
+        return a[0] >= b[0] and a[1] <= b[1]
+
+    def box_key(self, state: ToyState, eps: ToyEps) -> tuple:
+        fit, fat = state
+        return (int(min(fit, self.fitness_cap) // eps.fitness),
+                int(min(fat, self.fatigue_cap) // eps.fatigue))
