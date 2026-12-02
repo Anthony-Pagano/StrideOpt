@@ -233,4 +233,4 @@ Both approved files were fetched once each through the polite client (robots.txt
 - **Marathon file (B1):** 3,343,216 rows read, 2,825,832 kept. 48,507 runners were under 18. **468,877 rows have no age in the source**: the `Age` cell holds the file's missing-value marker for whole race-years (Honolulu 2004–2005 and 2008–2019, Chicago 2015 and 2018–2019, Marine Corps 2019, Houston 2011 and 2019, Twin Cities 2004, Grandma's 2004, and a few hundred scattered rows). Those race-years are absent from the curves; the adapter is not dropping usable rows.
 - The marathon file lists finishers only, so every marathon curve has zero non-finishers.
 - In the IRONMAN file, a finisher with any blank split is left out of every segment's curve (existing ingest rule). This is uneven across races: 18 of 15,226 rows at Cairns, but 1,822 of 2,751 at Mandurah, so Mandurah's curves rest on 772 finishers.
-- Segment times add up to the total within 4 s for every finisher checked, so the 5 s sum-of-segments tolerance excluded nothing.
+- No finisher in the 13 selected 70.3 races failed the 5 s sum-of-segments check.
