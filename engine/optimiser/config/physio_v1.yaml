@@ -56,3 +56,77 @@ catalogue_placeholder:
     upper_factor: {swim: 1.0, bike: 0.1, run: 0.1}
   status: assumption
   source: "placeholder load formula for catalogue v1: 100 · hours · (intensity/100)^exponent per sport, split to legs/upper by these factors; not validated"
+fitness_tau_days:
+  value: {swim: 42, bike: 42, run: 42}
+  status: assumption
+  source: "impulse-response decay; the form has published support (spec §6.3), the value is a common default and is not fitted"
+fatigue_tau_days:
+  value: {overall: 7, legs: 5, upper: 4}
+  status: assumption
+  source: "placeholder: overall follows the common 7-day acute-load constant; local components assumed to clear faster; not validated"
+diminishing_returns:
+  value:
+    family: exponential
+    gain_per_stimulus: {swim: 0.0012, bike: 0.0012, run: 0.0012}
+    scale_z: {swim: 0.6, bike: 0.6, run: 0.6}
+    power_exponent: 2.0
+    logistic_midpoint_z: {swim: 0.8, bike: 0.8, run: 0.8}
+  status: assumption
+  source: "placeholder: z gained per unit of stimulus at zero fitness, shrinking as fitness rises; family (exponential | power | logistic) and values not fitted"
+transfer:
+  value:
+    swim: {swim: 1.0, bike: 0.0, run: 0.0}
+    bike: {swim: 0.0, bike: 1.0, run: 0.25}
+    run: {swim: 0.0, bike: 0.15, run: 1.0}
+  status: assumption
+  source: "transfer[from][to]; direction has published support (swim highly specific, some cycling-to-running carry-over, spec §6.3); magnitudes are placeholders"
+fatigue_fitness_relief:
+  value: 0.3
+  status: assumption
+  source: "placeholder: a session's fatigue load is divided by 1 + relief · (fitness in the sports it trains); not validated"
+fatigue_cap:
+  value: {overall: 900, legs: 800, upper: 400}
+  status: assumption
+  source: "placeholder: a session is infeasible if it would push a fatigue component above its cap; not validated"
+session_tolerance:
+  value:
+    base: {swim: 60, bike: 90, run: 60}
+    per_fitness_z: {swim: 60, bike: 120, run: 70}
+  status: assumption
+  source: "placeholder: largest single-session stimulus a sport supports = base + per_fitness_z · fitness; not validated"
+fatigue_cost:
+  value:
+    weight: {overall: 1.0, legs: 0.5, upper: 0.25}
+    exponent: 2
+  status: assumption
+  source: "placeholder: daily cost = Σ weight · (fatigue / cap)^exponent, from the fatigue experienced after the day (spec §6.3); not validated"
+race_fatigue_penalty_z:
+  value:
+    swim: {overall: 0.3, legs: 0.0, upper: 0.3}
+    bike: {overall: 0.3, legs: 0.3, upper: 0.0}
+    run: {overall: 0.3, legs: 0.5, upper: 0.0}
+  status: assumption
+  source: "placeholder: z lost on race day per unit of fatigue / cap, by sport and component; not validated"
+recent_training:
+  value:
+    stimulus_per_hour: 50
+    leg_factor: {swim: 0.2, bike: 1.0, run: 1.3}
+    upper_factor: {swim: 1.0, bike: 0.1, run: 0.1}
+  status: assumption
+  source: "placeholder: recent weekly hours are converted to a daily stimulus at this rate to set the initial fitness and fatigue (steady state); not validated"
+eps_fitness_minutes:
+  value: {swim: 1, bike: 2, run: 2}
+  status: decision
+  source: "spec §7.4"
+eps_fatigue_boxes:
+  value: {overall: 15, legs: 15, upper: 5}
+  status: decision
+  source: "spec §7.4"
+fitness_box_range_pct:
+  value: {slower: 5, faster: 12}
+  status: assumption
+  source: "spec §7.4 example range around the baseline split; not tuned"
+search_eps_retries:
+  value: 2
+  status: assumption
+  source: "decision M3-10: when eps-mode finds no schedule, retry with eps halved, this many times; not tuned"

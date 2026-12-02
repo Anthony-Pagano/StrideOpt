@@ -7,7 +7,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from cli import data_commands
+from cli import data_commands, plan_command
 from cli.errors import CliError
 from cli.toy_instance import ToyInstance
 from optimiser.model.toy import ToyEps
@@ -34,6 +34,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p.add_argument("--brute-force", action="store_true")
     p.add_argument("--out", metavar="PATH", default=None)
     data_commands.add_parsers(sub)
+    plan_command.add_parsers(sub)
     return parser
 
 
@@ -94,9 +95,10 @@ def _load_problem(path: str) -> SearchProblem:
 
 def _run(argv: list[str] | None) -> int:
     args = _build_parser().parse_args(argv)
-    handled = data_commands.run(args)
-    if handled is not None:
-        return handled
+    for command in (data_commands, plan_command):
+        handled = command.run(args)
+        if handled is not None:
+            return handled
 
     if args.brute_force and (args.mode == "eps" or args.eps_fitness is not None
                              or args.eps_fatigue is not None):

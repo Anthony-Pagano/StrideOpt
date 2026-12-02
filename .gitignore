@@ -5,5 +5,6 @@ __pycache__/
 *.egg-info/
 dist/
 
-# M7: nothing under data/ (scraped rows, caches, databases) is ever committed
+# Nothing under the top-level data/ (scraped rows, caches, databases) is ever committed.
+# Anchored with a leading slash so that docs/data/ stays tracked.
 /data/

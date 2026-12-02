@@ -18,7 +18,7 @@ def test_param_metadata_and_sorted_provenance():
     cfg = load_config()
     assert cfg.param("missing_benchmark_z_penalty").status == "assumption"
     names = [p.name for p in cfg.provenance()]
-    assert names == sorted(names) and len(names) == 12
+    assert names == sorted(names) and len(names) == 26
 
 def test_unknown_name_raises_config_error_naming_it():
     with pytest.raises(ConfigError, match="no_such_param"):
@@ -41,4 +41,35 @@ def test_top_level_must_be_a_mapping(tmp_path):
     path = tmp_path / "bad.yaml"
     path.write_text("- 1\n- 2\n")
     with pytest.raises(ConfigError):
+        load_config(path)
+
+def test_model_parameters_are_present():
+    cfg = load_config()
+    assert cfg.value("fitness_tau_days") == {"swim": 42, "bike": 42, "run": 42}
+    assert cfg.value("diminishing_returns")["family"] == "exponential"
+    assert cfg.value("transfer")["bike"]["run"] == 0.25
+    assert cfg.param("eps_fatigue_boxes").status == "decision"
+
+def test_value_returns_a_copy():
+    cfg = load_config()
+    cfg.value("transfer")["bike"]["run"] = 99
+    assert cfg.value("transfer")["bike"]["run"] == 0.25
+
+def test_with_values_overrides_and_keeps_provenance():
+    cfg = load_config()
+    changed = cfg.with_values({"fatigue_fitness_relief": 0.0})
+    assert (changed.value("fatigue_fitness_relief"), cfg.value("fatigue_fitness_relief")) == (0.0, 0.3)
+    assert changed.param("fatigue_fitness_relief").source == cfg.param("fatigue_fitness_relief").source
+    assert len(changed.provenance()) == 26
+    with pytest.raises(ConfigError, match="no_such_param"):
+        cfg.with_values({"no_such_param": 1})
+
+@pytest.mark.parametrize("text, key", [
+    ("x:\n  value: 1\n  status: assumption\n  source: s\nx:\n  value: 2\n  status: assumption\n  source: s\n", "x"),
+    ("x:\n  value: {a: 1, a: 2}\n  status: assumption\n  source: s\n", "a"),
+])
+def test_duplicate_keys_are_rejected(tmp_path, text, key):
+    path = tmp_path / "dup.yaml"
+    path.write_text(text)
+    with pytest.raises(ConfigError, match=key):
         load_config(path)
