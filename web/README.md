@@ -1,0 +1,99 @@
+# StrideOpt web
+
+The web app for StrideOpt, an endurance-training plan optimiser. It walks an athlete through a short questionnaire, asks the API to build a plan, and shows the result as a calendar, with workout detail and CSV/ICS exports.
+
+Stack: Vite, React, TypeScript, Tailwind, React Router, TanStack Query, React Hook Form and zod.
+
+## Setup
+
+Requires Node 22.
+
+```sh
+cd web
+npm ci
+npm run dev
+```
+
+`npm run dev` serves the app on <http://localhost:5173> against the built-in mock API, so Python is not needed.
+
+## Scripts
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | App on 5173 against the mock (`.env.development` sets `VITE_USE_MOCK=true`). |
+| `npm run dev:real` | App against the real API at `VITE_API_BASE_URL`. |
+| `npm run build` | Type-check and build to `dist/`. |
+| `npm run typecheck` | `tsc -b`. |
+| `npm run lint` | ESLint (typescript-eslint strict, react-hooks, jsx-a11y). |
+| `npm test` | Vitest unit, component and contract tests. |
+| `npm run e2e` | Playwright against the mock, desktop (1280 px) and mobile (375 px). |
+| `npm run e2e:real` | The same Playwright test against an already-running real API (desktop only). |
+| `npm run api:snapshot` | Refresh `openapi.json` from a running API. |
+| `npm run api:types` | Regenerate `src/api/schema.d.ts` from `openapi.json`. |
+| `npm run mock:fixtures` | Regenerate the mock's sample plans in `src/mocks/`. |
+
+The first time you run Playwright, install its browser with `npx playwright install chromium`.
+
+## Environment variables
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `VITE_API_BASE_URL` | `http://localhost:8000` | API origin. A trailing slash is removed. |
+| `VITE_USE_MOCK` | `true` in `.env.development` | `true` starts the mock API (MSW service worker) before the app renders. |
+
+## Mock outcome triggers
+
+The mock decides the outcome of a plan request from the seconds part of the goal time. The job takes about 6 s to finish.
+
+| Goal time ends in | Result |
+|---|---|
+| `:01` | Done, but the goal is not reached (3 min over). |
+| `:02` | The job fails with "mock: no feasible schedule". |
+| `:03` | The request is rejected with 422 "goal_time_seconds: mock validation error". |
+| anything else | Done, goal reached (2 min under). |
+
+The mock always returns the same fixed block (2027-01-04 to 2027-04-25), re-anchored to the goal time you enter. Its events are `synthetic-703` and `synthetic-marathon`.
+
+## Running against the real API
+
+From the repository root:
+
+```sh
+uv run optimiser events build-fixture --db data/events.sqlite3
+uv run uvicorn api.main:app
+```
+
+Then, in `web/`:
+
+```sh
+npm run dev:real
+```
+
+`api/README.md` describes the API and its configuration in more detail.
+
+## Refreshing API types
+
+With the API running:
+
+```sh
+npm run api:snapshot && npm run api:types
+```
+
+`openapi.json` is a committed snapshot of the API schema. Types come from the generated `src/api/schema.d.ts` through `src/api/types.ts`; don't hand-write response shapes.
+
+## Tests
+
+- **Unit and component tests** (`npm test`): Vitest, React Testing Library and an MSW node server that shares its handlers with the browser mock. They run with `TZ=America/Los_Angeles` to expose local-time bugs.
+- **Contract test:** validates the mock fixtures and every mock response against the schemas in `openapi.json`. If the snapshot is refreshed and the contract changes, the mock fails loudly.
+- **End-to-end** (`npm run e2e`): one Playwright test of the full flow (onboarding, generating, plan, workout detail, both exports), run at 1280 px and 375 px. It runs axe on each screen and fails on serious or critical violations.
+- **`npm run e2e:real`:** the same test against a running real API, desktop only, with a longer timeout because real plans take about 20 s. Start the API as described above first.
+
+## Known contract differences
+
+- The API sends a few additions beyond the original design, which the UI tolerates:
+  - `baseline_finish_seconds` is an extra field.
+  - `search_meta` has the extra fields `eps_scale` and `retries`, and `eps` (and its per-sport entries) may be null.
+  - `predicted_splits` is a free-form map of name to seconds.
+  - Segments carry `label`, `duration_s`, `distance_m`, `target` and `repeats`.
+- The OpenAPI document declares 422 bodies as a list of validation errors, but the API sends `{"detail": "<string>"}` for every error (404, 409, 422 and 500). The client reads `detail` when it is a string and otherwise falls back to a message based on the status.
+- Export file names (`strideopt-plan-{jobId}.csv` / `.ics`) are built on the client, because the API's CORS settings don't expose `Content-Disposition` to a cross-origin `fetch`.
