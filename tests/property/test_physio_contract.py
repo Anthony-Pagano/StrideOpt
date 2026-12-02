@@ -32,7 +32,7 @@ POOL = ("bike_easy_60", "run_easy_45", "bike_threshold_60", "swim_easy_30", "run
 @st.composite
 def states(draw, model):
     kind = draw(st.sampled_from(["normal", "normal", "near_caps", "very_fit"]))
-    top, floor = {"normal": (1.5, 0.0), "near_caps": (0.2, 0.97), "very_fit": (3.0, 0.0)}[kind]
+    top, floor = {"normal": (1.5, 0.0), "near_caps": (1.0, 0.97), "very_fit": (3.0, 0.0)}[kind]
     fitness = tuple(draw(st.floats(0, top)) for _ in model.sports)
     fatigue = tuple(draw(st.floats(floor * PINNED["fatigue_cap"][c], PINNED["fatigue_cap"][c]))
                     for c in model.components)
