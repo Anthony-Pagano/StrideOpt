@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
@@ -62,7 +63,9 @@ class NotAnEventsDatabase(LookupError):
 def _open_read_only(path: str | Path) -> Engine:
     if str(path) == ":memory:" or not Path(path).is_file():
         raise NotAnEventsDatabase(f"{path} is not an events database: file not found")
-    uri = f"file:{quote(str(path))}?mode=ro"
+    # abspath keeps a leading "//" on POSIX, which a URI reads as an authority; collapse it
+    absolute = "/" + os.path.abspath(path).lstrip("/") if os.sep == "/" else os.path.abspath(path)
+    uri = f"file:{quote(absolute)}?mode=ro"
     engine = create_engine("sqlite://", creator=lambda: sqlite3.connect(uri, uri=True))
     opened = False
     try:

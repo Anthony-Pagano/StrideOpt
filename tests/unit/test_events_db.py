@@ -114,3 +114,11 @@ def test_read_path_opens_a_fixture_built_database(tmp_path):
     with Session(engine) as s:
         assert [e.id for e in list_events(s)] == ["synthetic-703", "synthetic-marathon"]
     engine.dispose()
+
+def test_read_path_accepts_a_path_starting_with_two_slashes(tmp_path):
+    path = tmp_path / "events.sqlite"
+    with Session(open_db(path)) as s:
+        upsert_event(s, id="m1", name="City Marathon", event_type="marathon")
+        s.commit()
+    with Session(open_db("/" + str(path), create=False)) as s:        # str(path) is absolute, so this starts with //
+        assert [e.id for e in list_events(s)] == ["m1"]
