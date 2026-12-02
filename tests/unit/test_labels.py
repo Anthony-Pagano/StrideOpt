@@ -1,0 +1,36 @@
+from optimiser.model.toy import ToyEps
+from optimiser.search.labels import Candidate, prune_eps, prune_exact
+from toy_fixtures import MODEL
+
+def c(fit, fat, cost, week=0, parent=0, code=0):
+    return Candidate((fit, fat), week, cost, parent, code)
+
+def test_exact_drops_dominated_and_costlier():
+    a, b = c(5, 2, 3), c(4, 3, 4)
+    assert prune_exact([b, a], MODEL) == [a]
+
+def test_exact_keeps_dominated_but_cheaper():
+    a, b = c(5, 2, 3), c(4, 3, 2)
+    assert prune_exact([a, b], MODEL) == [a, b]
+
+def test_exact_keeps_incomparable_states():
+    a, b = c(5, 3, 1), c(4, 2, 1)
+    assert prune_exact([a, b], MODEL) == [a, b]
+
+def test_exact_never_compares_across_week_counters():
+    a, b = c(5, 2, 3, week=0), c(4, 3, 4, week=2)
+    assert prune_exact([a, b], MODEL) == [a, b]
+
+def test_exact_keeps_exactly_one_of_identical_labels():
+    a, b = c(5, 2, 3, parent=0), c(5, 2, 3, parent=1)
+    assert prune_exact([a, b], MODEL) == [a]
+
+def test_eps_keeps_cheapest_per_box_with_exact_values():
+    eps = ToyEps(2.0, 2.0)
+    a, b, d = c(4.0, 2.0, 5), c(5.5, 3.5, 4), c(6.0, 2.0, 9)      # a, b share box (2, 1); d is box (3, 1)
+    assert prune_eps([a, b, d], MODEL, eps) == [b, d]              # b unrounded
+
+def test_eps_tie_keeps_first_and_separates_week_counters():
+    eps = ToyEps(2.0, 2.0)
+    a, b, d = c(4, 2, 5), c(5, 3, 5), c(4, 2, 7, week=1)
+    assert prune_eps([a, b, d], MODEL, eps) == [a, d]
