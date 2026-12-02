@@ -7,6 +7,147 @@ ingest_sum_tolerance_s:
   status: assumption
   source: "a finisher's five segments must add up to the total within this many seconds; allows per-segment rounding; not tuned"
 races:
-  value: []
+  value:
+    - id: im703-geelong
+      name: "IRONMAN 70.3 Geelong"
+      event_type: ironman_70_3
+      location: "Geelong, Victoria, Australia"
+      source: zenodo_ironman
+      race_keys: [ironman-70-3-geelong]
+    - id: im703-cairns
+      name: "IRONMAN 70.3 Cairns"
+      event_type: ironman_70_3
+      location: "Cairns, Queensland, Australia"
+      source: zenodo_ironman
+      race_keys: [ironman-70-3-cairns]
+    - id: im703-sunshine-coast
+      name: "IRONMAN 70.3 Sunshine Coast"
+      event_type: ironman_70_3
+      location: "Mooloolaba, Queensland, Australia"
+      source: zenodo_ironman
+      race_keys: [ironman-70-3-sunshine-coast]
+    - id: im703-western-sydney
+      name: "IRONMAN 70.3 Western Sydney"
+      event_type: ironman_70_3
+      location: "Penrith, New South Wales, Australia"
+      source: zenodo_ironman
+      race_keys: [ironman-70-3-western-sydney, ironman-70-3-asia-pacific-championship-western-sydney]
+      course_notes: "Includes the 2017 edition, which the source lists as the Asia-Pacific Championship."
+    - id: im703-port-macquarie
+      name: "IRONMAN 70.3 Port Macquarie"
+      event_type: ironman_70_3
+      location: "Port Macquarie, New South Wales, Australia"
+      source: zenodo_ironman
+      race_keys: [ironman-70-3-port-macquarie]
+    - id: im703-busselton
+      name: "IRONMAN 70.3 Busselton"
+      event_type: ironman_70_3
+      location: "Busselton, Western Australia, Australia"
+      source: zenodo_ironman
+      race_keys: [ironman-70-3-busselton]
+      course_notes: "Kept separate from IRONMAN 70.3 Western Australia, which the source lists under its own name."
+    - id: im703-western-australia
+      name: "IRONMAN 70.3 Western Australia"
+      event_type: ironman_70_3
+      location: "Busselton, Western Australia, Australia"
+      source: zenodo_ironman
+      race_keys: [ironman-70-3-western-australia]
+      course_notes: "Kept separate from IRONMAN 70.3 Busselton, which the source lists under its own name."
+    - id: im703-melbourne
+      name: "IRONMAN 70.3 Melbourne"
+      event_type: ironman_70_3
+      location: "Melbourne, Victoria, Australia"
+      source: zenodo_ironman
+      race_keys: [ironman-70-3-melbourne]
+    - id: im703-mandurah
+      name: "IRONMAN 70.3 Mandurah"
+      event_type: ironman_70_3
+      location: "Mandurah, Western Australia, Australia"
+      source: zenodo_ironman
+      race_keys: [ironman-70-3-mandurah]
+    - id: im703-ballarat
+      name: "IRONMAN 70.3 Ballarat"
+      event_type: ironman_70_3
+      location: "Ballarat, Victoria, Australia"
+      source: zenodo_ironman
+      race_keys: [ironman-70-3-ballarat]
+    - id: im703-canberra
+      name: "IRONMAN 70.3 Canberra"
+      event_type: ironman_70_3
+      location: "Canberra, Australian Capital Territory, Australia"
+      source: zenodo_ironman
+      race_keys: [ironman-70-3-canberra]
+    - id: im703-shepparton
+      name: "IRONMAN 70.3 Shepparton"
+      event_type: ironman_70_3
+      location: "Shepparton, Victoria, Australia"
+      source: zenodo_ironman
+      race_keys: [ironman-70-3-shepparton]
+    - id: im703-yeppoon
+      name: "IRONMAN 70.3 Yeppoon"
+      event_type: ironman_70_3
+      location: "Yeppoon, Queensland, Australia"
+      source: zenodo_ironman
+      race_keys: [ironman-70-3-yeppoon]
+    - id: nyc-marathon
+      name: "New York City Marathon"
+      event_type: marathon
+      location: "New York, New York, USA"
+      source: zenodo_marathons
+      race_keys: [nyc-marathon]
+    - id: chicago-marathon
+      name: "Chicago Marathon"
+      event_type: marathon
+      location: "Chicago, Illinois, USA"
+      source: zenodo_marathons
+      race_keys: [chicago-marathon]
+    - id: marinecorps-marathon
+      name: "Marine Corps Marathon"
+      event_type: marathon
+      location: "Arlington, Virginia, USA"
+      source: zenodo_marathons
+      race_keys: [marinecorps-marathon]
+    - id: la-marathon
+      name: "Los Angeles Marathon"
+      event_type: marathon
+      location: "Los Angeles, California, USA"
+      source: zenodo_marathons
+      race_keys: [la-marathon]
+    - id: philadelphia-marathon
+      name: "Philadelphia Marathon"
+      event_type: marathon
+      location: "Philadelphia, Pennsylvania, USA"
+      source: zenodo_marathons
+      race_keys: [philadelphia-marathon]
+    - id: honolulu-marathon
+      name: "Honolulu Marathon"
+      event_type: marathon
+      location: "Honolulu, Hawaii, USA"
+      source: zenodo_marathons
+      race_keys: [honolulu-marathon]
+    - id: twin-cities-marathon
+      name: "Twin Cities Marathon"
+      event_type: marathon
+      location: "Minneapolis-Saint Paul, Minnesota, USA"
+      source: zenodo_marathons
+      race_keys: [twin-cities-marathon]
+    - id: grandmas-marathon
+      name: "Grandma's Marathon"
+      event_type: marathon
+      location: "Duluth, Minnesota, USA"
+      source: zenodo_marathons
+      race_keys: [grandmas-marathon]
+    - id: houston-marathon
+      name: "Houston Marathon"
+      event_type: marathon
+      location: "Houston, Texas, USA"
+      source: zenodo_marathons
+      race_keys: [houston-marathon]
+    - id: california-international-marathon
+      name: "California International Marathon"
+      event_type: marathon
+      location: "Sacramento, California, USA"
+      source: zenodo_marathons
+      race_keys: [california-international-marathon]
   status: decision
-  source: "races that become events; filled in from the first real download (plan Task 10)"
+  source: "m7-design.md: every Australian IRONMAN 70.3 venue in the IRONMAN file and all ten marathons in the marathon file; all years pooled; chosen from the inventory of the 3 Dec 2026 download"
