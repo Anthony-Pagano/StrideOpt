@@ -1,0 +1,361 @@
+"""FastAPI application factory."""
+
+from __future__ import annotations
+
+import logging
+import multiprocessing
+import threading
+import time
+from collections.abc import AsyncIterator, Callable, Iterator
+from concurrent.futures import Future, ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
+from contextlib import asynccontextmanager, contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from starlette.datastructures import State
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from sqlalchemy.orm import Session
+
+from api.exports import to_csv, to_ics
+from api.jobs import READ_GRACE_S, JobStore
+from api.mapping import to_http_result
+from api.schemas import (
+    GENDER_FROM_ENGINE,
+    EventOut,
+    HealthOut,
+    JobCreated,
+    JobStatusOut,
+    PlanResultOut,
+    ProfileRequest,
+    StrataOut,
+)
+from api.settings import Settings
+from api.validation import ProfileInvalid, check_profile, format_errors
+from api.worker import ignore_sigint, run_job
+from optimiser.catalogue.schema import load_catalogue
+from optimiser.config.loader import load_config
+from optimiser.events.db import (
+    DistributionNotFound,
+    EventNotFound,
+    NotAnEventsDatabase,
+    get_event_distributions,
+    list_events,
+    open_db,
+)
+from optimiser.events.types import AGE_GROUPS, GENDERS, Stratum, event_type
+from optimiser.planning.result import PlanResult
+
+logger = logging.getLogger("api.main")
+
+RESTARTED = "server restarted"
+WORKER_DIED = "worker process stopped unexpectedly"
+INTERNAL_ERROR = "internal error while planning"
+
+
+@contextmanager
+def events_session(path: Path) -> Iterator[Session]:
+    """Open the events DB, yield a session, and dispose of the engine, all in the calling
+    thread. Routes call this in their (sync) bodies rather than through a yield dependency,
+    whose setup and teardown FastAPI may run in different threads; SQLite connections must
+    be closed in the thread that opened them."""
+    engine = open_db(path, create=False)
+    try:
+        with Session(engine) as session:
+            yield session
+    finally:
+        engine.dispose()
+
+
+def job_done_callback(
+    store: JobStore, job_id: str, shutting_down: Callable[[], bool] = lambda: False
+) -> Callable[[Future], None]:
+    """Fail the job if its future raised. BrokenProcessPool means the worker process died
+    ("worker process stopped unexpectedly"); any other exception means run_job failed
+    before the job was running, e.g. it could not open the job store ("internal error
+    while planning"). While the server is shutting down, or if the future was cancelled at
+    shutdown, the job is left as it is for the next startup to fail as "server restarted".
+    finish_failed is status-guarded, so a job the worker already finished is left alone."""
+
+    def done(future: Future) -> None:
+        if future.cancelled():
+            return
+        exc = future.exception()
+        if exc is None:
+            return
+        if shutting_down() or isinstance(exc, (KeyboardInterrupt, SystemExit)):
+            logger.warning("job %s: worker stopped during shutdown", job_id)
+            return
+        if isinstance(exc, BrokenProcessPool):
+            logger.error("job %s: worker process failed", job_id, exc_info=exc)
+            store.finish_failed(job_id, WORKER_DIED, time.time())
+        else:
+            logger.error("job %s: could not be started", job_id, exc_info=exc)
+            store.finish_failed(job_id, INTERNAL_ERROR, time.time())
+
+    return done
+
+
+class JsonServerErrors:
+    """ASGI middleware: turn an unhandled exception into a JSON 500 and log its traceback
+    once. HTTPException and validation errors are handled further in and never get here.
+    Unlike an `exception_handler(Exception)` (which Starlette runs in ServerErrorMiddleware,
+    outside every user middleware, and then re-raises), this runs inside CORSMiddleware."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        started = False
+
+        async def send_tracking(message: Message) -> None:
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_tracking)
+        except Exception:
+            logger.exception("unhandled error in %s %s", scope["method"], scope["path"])
+            if started:  # too late for a 500; let the server drop the connection
+                raise
+            response = JSONResponse(status_code=500, content={"detail": "internal server error"})
+            await response(scope, receive, send)
+
+
+def stop_workers(pool: ProcessPoolExecutor) -> None:
+    """Terminate the pool's worker processes now, even mid-job."""
+    terminate = getattr(pool, "terminate_workers", None)
+    if terminate is not None:  # Python 3.14+
+        terminate()
+        return
+    # Before 3.14 there is no public way to stop a busy worker: shutdown() only waits for it.
+    # Fall back to the executor's private process table (pid -> multiprocessing.Process);
+    # it is None once the pool has been shut down, and empty if nothing was ever submitted.
+    for process in list((getattr(pool, "_processes", None) or {}).values()):
+        process.terminate()
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings if settings is not None else Settings.from_env()
+    pool_lock = threading.Lock()
+
+    def new_pool() -> ProcessPoolExecutor:
+        return ProcessPoolExecutor(
+            settings.max_workers,
+            mp_context=multiprocessing.get_context("spawn"),
+            initializer=ignore_sigint,
+        )
+
+    def submit(state: State, job_id: str) -> Future:
+        """Submit run_job; if the pool is broken (a worker died), replace it and retry once."""
+        pool = state.pool
+        try:
+            return pool.submit(run_job, job_id, settings)
+        except BrokenProcessPool:
+            with pool_lock:
+                if state.pool is pool:  # not yet replaced by a concurrent request
+                    logger.warning("process pool broken; replacing it")
+                    pool.shutdown(wait=False, cancel_futures=True)
+                    state.pool = new_pool()
+                pool = state.pool
+            return pool.submit(run_job, job_id, settings)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        config = load_config()
+        catalogue = load_catalogue()
+        try:
+            # Startup check only: routes open their own engine per request (events_session).
+            open_db(settings.events_db, create=False).dispose()
+        except NotAnEventsDatabase as exc:
+            raise RuntimeError(
+                f"{exc}. Build one with: uv run optimiser events build-fixture --db {settings.events_db}"
+            ) from exc
+        store = JobStore(settings.jobs_db)
+        store.fail_unfinished(RESTARTED, time.time())
+        app.state.config = config
+        app.state.catalogue = catalogue
+        app.state.store = store
+        app.state.shutting_down = False
+        app.state.pool = new_pool()
+        try:
+            yield
+        finally:
+            # Flag first, so the callbacks of the killed jobs leave their rows for the next
+            # startup to fail as "server restarted"; then stop the workers so exit never
+            # waits for a long job.
+            app.state.shutting_down = True
+            with pool_lock:
+                stop_workers(app.state.pool)
+                app.state.pool.shutdown(wait=False, cancel_futures=True)
+
+    app = FastAPI(title="StrideOpt API", lifespan=lifespan)
+    app.state.settings = settings
+    # Starlette makes the last-added middleware the outermost, so JsonServerErrors (added
+    # first) sits inside CORSMiddleware and its 500s get CORS headers too.
+    app.add_middleware(JsonServerErrors)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(settings.cors_origins),
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    @app.exception_handler(RequestValidationError)
+    async def _validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
+        return JSONResponse(status_code=422, content={"detail": format_errors(exc.errors())})
+
+    @app.get("/api/health", response_model=HealthOut)
+    def health() -> HealthOut:
+        return HealthOut(status="ok")
+
+    @app.get("/api/events", response_model=list[EventOut])
+    def events() -> list[EventOut]:
+        with events_session(settings.events_db) as session:
+            return [
+                EventOut(
+                    id=e.id,
+                    name=e.name,
+                    event_type=e.event_type,
+                    location=e.location,
+                    sports=list(event_type(e.event_type).sports),
+                )
+                for e in list_events(session)
+            ]
+
+    @app.get("/api/events/{event_id}/strata", response_model=StrataOut)
+    def strata(event_id: str, request: Request) -> StrataOut:
+        config = request.app.state.config
+        min_n = config.value("events_min_n")
+        min_n_pooled = config.value("events_min_n_pooled")
+        genders: set[str] = set()
+        age_groups: set[str] = set()
+        with events_session(settings.events_db) as session:
+            for gender in GENDERS:
+                for age_group in AGE_GROUPS:
+                    try:
+                        get_event_distributions(
+                            session, event_id, Stratum(gender, age_group),
+                            min_n=min_n, min_n_pooled=min_n_pooled,
+                        )
+                    except EventNotFound:
+                        raise HTTPException(
+                            status_code=404, detail=f"unknown event {event_id!r}"
+                        )
+                    except DistributionNotFound:
+                        continue
+                    genders.add(gender)
+                    age_groups.add(age_group)
+        return StrataOut(
+            genders=[GENDER_FROM_ENGINE[g] for g in GENDERS if g in genders],
+            age_groups=[a for a in AGE_GROUPS if a in age_groups],
+        )
+
+    @app.post("/api/plans", status_code=202, response_model=JobCreated)
+    def create_plan(req: ProfileRequest, request: Request) -> JobCreated:
+        state = request.app.state
+        try:
+            with events_session(settings.events_db) as session:
+                profile = check_profile(req, session, state.config, state.catalogue)
+        except ProfileInvalid as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        store: JobStore = state.store
+        job_id = store.create(profile.model_dump_json(), time.time())
+        try:
+            future = submit(state, job_id)
+        except Exception:
+            # The retry on a fresh pool failed too: never leave the job queued with nothing
+            # to run it.
+            logger.exception("job %s could not be submitted", job_id)
+            store.finish_failed(job_id, WORKER_DIED, time.time())
+        else:
+            future.add_done_callback(
+                job_done_callback(store, job_id, lambda: state.shutting_down)
+            )
+        return JobCreated(job_id=job_id)
+
+    def mapped_result(state: State, result_json: str) -> PlanResultOut:
+        return to_http_result(
+            PlanResult.model_validate_json(result_json),
+            state.config.value("eps_fitness_minutes"),
+        )
+
+    def finished_plan(job_id: str, request: Request) -> tuple[PlanResultOut, datetime]:
+        row = request.app.state.store.get(job_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail=f"unknown job {job_id!r}")
+        if row.status != "done" or row.result_json is None or row.finished_at is None:
+            raise HTTPException(
+                status_code=409, detail=f"plan is not ready: status is {row.status}"
+            )
+        stamp = datetime.fromtimestamp(row.finished_at, tz=timezone.utc)
+        return mapped_result(request.app.state, row.result_json), stamp
+
+    def attachment(content: str, media_type: str, job_id: str, ext: str) -> Response:
+        return Response(
+            content=content,
+            media_type=media_type,
+            headers={
+                "Content-Disposition": f'attachment; filename="strideopt-plan-{job_id}.{ext}"'
+            },
+        )
+
+    @app.get(
+        "/api/plans/{job_id}/export.csv",
+        response_class=Response,
+        responses={200: {"content": {"text/csv": {}}}},
+    )
+    def export_csv(job_id: str, request: Request) -> Response:
+        result, _ = finished_plan(job_id, request)
+        return attachment(to_csv(result), "text/csv; charset=utf-8", job_id, "csv")
+
+    @app.get(
+        "/api/plans/{job_id}/export.ics",
+        response_class=Response,
+        responses={200: {"content": {"text/calendar": {}}}},
+    )
+    def export_ics(job_id: str, request: Request) -> Response:
+        result, stamp = finished_plan(job_id, request)
+        return attachment(
+            to_ics(job_id, result, stamp), "text/calendar; charset=utf-8", job_id, "ics"
+        )
+
+    @app.get("/api/plans/{job_id}", response_model=JobStatusOut)
+    def get_plan(job_id: str, request: Request) -> JobStatusOut:
+        state = request.app.state
+        store: JobStore = state.store
+        row = store.get(job_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail=f"unknown job {job_id!r}")
+        if row.status == "running":
+            timeout = settings.job_timeout_s
+            if store.fail_if_overdue(
+                job_id, time.time(), timeout + READ_GRACE_S, f"timed out after {timeout:g} s"
+            ):
+                row = store.get(job_id)
+                assert row is not None
+        result = None
+        if row.status == "done" and row.result_json is not None:
+            result = mapped_result(state, row.result_json)
+        return JobStatusOut(
+            job_id=row.id,
+            status=row.status,
+            progress=row.progress,
+            error=row.error,
+            result=result,
+        )
+
+    return app
+
+
+app = create_app()
