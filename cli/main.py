@@ -75,8 +75,9 @@ def _write_csv(handle, plan: dict) -> None:
 def _load_problem(path: str) -> SearchProblem:
     try:
         text = Path(path).read_text()
-    except OSError as e:
-        raise _CliError(f"cannot read instance file {path}: {e.strerror or e}")
+    except (OSError, UnicodeDecodeError) as e:
+        raise _CliError(f"cannot read instance file {path}: "
+                        f"{getattr(e, 'strerror', None) or e}")
     try:
         raw = json.loads(text)
     except ValueError as e:

@@ -54,3 +54,10 @@ def test_negative_model_parameter_exits_2(tmp_path, capsys):
     assert main(["solve-toy", "--instance", str(path)]) == 2
     captured = capsys.readouterr()
     assert captured.out == "" and "load" in captured.err
+
+def test_unreadable_instance_file_exits_2(tmp_path, capsys):
+    path = tmp_path / "instance.json"
+    path.write_bytes(b"\xff\xfe\x00\x80 not text")
+    assert main(["solve-toy", "--instance", str(path)]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == "" and len(captured.err.strip().splitlines()) == 1
