@@ -7,12 +7,13 @@ echoed in errors beyond the event id and the line number.
 from __future__ import annotations
 
 import csv
+import logging
 import math
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Mapping, Sequence
+from typing import Iterator, Mapping, Sequence
 
 import numpy as np
 from sqlalchemy import select
@@ -30,6 +31,10 @@ NORMALISED_COLUMNS: tuple[str, ...] = (
 )
 _SLUG = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 _STATUSES = ("finisher", "dnf", "dsq")
+_LOG = logging.getLogger(__name__)
+
+INGEST_REASONS: tuple[str, ...] = (
+    "read", "kept", "non_finisher", "invalid", "missing_segment", "out_of_bounds", "sum_mismatch")
 
 
 @dataclass(frozen=True)
@@ -40,6 +45,15 @@ class IngestReport:
     rows_out_of_bounds: int
     strata_skipped_small: int
     distributions_written: int
+    rows_sum_mismatch: int = 0
+
+
+class IngestDetail:
+    """Optional per-race and per-stratum counts; every row read has one outcome reason."""
+
+    def __init__(self) -> None:
+        self.per_race: dict[str, Counter[str]] = {}
+        self.per_stratum: dict[tuple[str, str, str], Counter[str]] = {}
 
 
 class _Group:
@@ -71,34 +85,41 @@ def _number(text: str) -> float | None:
     return value if math.isfinite(value) else None
 
 
+def _data_rows(path: Path) -> Iterator[tuple[int, list[str]]]:
+    """Yield (line number, row) for the non-empty data rows of one normalised file."""
+    with open(path, newline="", encoding="utf-8") as fh:
+        reader = csv.reader(fh)
+        header = next(reader, [])
+        _check_header(Path(path), header)
+        for row in reader:
+            if row:
+                yield reader.line_num, row
+
+
 def ingest_results(
     session: Session, csv_paths: Sequence[Path], *, source: str,
     bounds: Mapping[str, Mapping[str, Sequence[float]]],
+    sum_tolerance_s: float | None = None,
+    detail: IngestDetail | None = None,
 ) -> IngestReport:
     event_types = {e.id: e.event_type for e in session.scalars(select(Event))}
     col = {name: i for i, name in enumerate(NORMALISED_COLUMNS)}
 
-    # Pass 1: read and validate everything; nothing touches the database.
-    parsed: list[tuple[str, int, list[str]]] = []
+    # Pass 1: validate headers and event ids; stores no rows and touches no database state.
+    present_ids: set[str] = set()
     for path in csv_paths:
-        with open(path, newline="", encoding="utf-8") as fh:
-            reader = csv.reader(fh)
-            header = next(reader, [])
-            _check_header(Path(path), header)
-            for row in reader:
-                if not row:
-                    continue
-                event_id = row[0] if row else ""
-                if event_id not in event_types:
-                    where = f"{Path(path).name} line {reader.line_num}"
-                    if _SLUG.fullmatch(event_id):
-                        raise ValueError(f"{where}: unknown event id {event_id!r}")
-                    raise ValueError(f"{where}: event_id is not a valid id")
-                parsed.append((event_id, reader.line_num, row))
+        for line_num, row in _data_rows(Path(path)):
+            event_id = row[0]
+            if event_id not in event_types:
+                where = f"{Path(path).name} line {line_num}"
+                if _SLUG.fullmatch(event_id):
+                    raise ValueError(f"{where}: unknown event id {event_id!r}")
+                raise ValueError(f"{where}: event_id is not a valid id")
+            present_ids.add(event_id)
 
     races: dict[tuple[str, Stratum], _Group] = defaultdict(_Group)
-    rows_read = non_fin = invalid = out_of_bounds = 0
-    present_types = {event_types[eid] for eid, _, _ in parsed}
+    rows_read = non_fin = invalid = out_of_bounds = sum_mismatch = 0
+    present_types = {event_types[eid] for eid in present_ids}
     for etype_name in present_types:
         event_type(etype_name)
         if etype_name not in bounds:
@@ -107,48 +128,80 @@ def ingest_results(
             if seg not in bounds[etype_name]:
                 raise ValueError(f"bounds[{etype_name!r}] has no entry for segment {seg!r}")
 
-    for event_id, _line, row in parsed:
-        rows_read += 1
-        if len(row) != len(NORMALISED_COLUMNS):
-            invalid += 1
-            continue
-        status = row[col["status"]]
-        gender, age = row[col["gender"]], row[col["age_group"]]
-        try:
-            year = int(row[col["year"]])
-        except ValueError:
-            invalid += 1
-            continue
-        if status not in _STATUSES or gender not in GENDERS or age not in AGE_GROUPS:
-            invalid += 1
-            continue
-        group = races[(event_id, Stratum(gender, age))]
-        if status != "finisher":
-            non_fin += 1
-            group.non_finishers += 1
-            continue
-        etype = event_type(event_types[event_id])
-        times: dict[str, float] = {}
-        for seg in etype.segments:
-            value = _number(row[col[f"{seg}_s"]])
-            if value is None:
-                break
-            times[seg] = value
-        else:
-            lo_hi_ok = all(
-                bounds[etype.name][seg][0] <= t <= bounds[etype.name][seg][1]
-                for seg, t in times.items())
-            if not lo_hi_ok:
-                out_of_bounds += 1
-                continue
-            group.n += 1
-            group.years.add(year)
-            for seg, t in times.items():
-                group.times[seg].append(t)
-            continue
-        invalid += 1
+    def note(event_id: str, stratum: tuple[str, str] | None, reason: str) -> None:
+        if detail is None:
+            return
+        detail.per_race.setdefault(event_id, Counter())[reason] += 1
+        if stratum is not None:
+            detail.per_stratum.setdefault((event_id, *stratum), Counter())[reason] += 1
 
-    # Pass 2: rebuild every event type present.
+    # Pass 2: read the files again and process each row as it streams past.
+    for path in csv_paths:
+        for _line, row in _data_rows(Path(path)):
+            event_id = row[0]
+            rows_read += 1
+            if len(row) != len(NORMALISED_COLUMNS):
+                invalid += 1
+                note(event_id, None, "read")
+                note(event_id, None, "invalid")
+                continue
+            status = row[col["status"]]
+            gender, age = row[col["gender"]], row[col["age_group"]]
+            stratum_key = (gender, age) if gender in GENDERS and age in AGE_GROUPS else None
+            note(event_id, stratum_key, "read")
+            try:
+                year = int(row[col["year"]])
+            except ValueError:
+                invalid += 1
+                note(event_id, stratum_key, "invalid")
+                continue
+            if status not in _STATUSES or stratum_key is None:
+                invalid += 1
+                note(event_id, stratum_key, "invalid")
+                continue
+            group = races[(event_id, Stratum(gender, age))]
+            if status != "finisher":
+                non_fin += 1
+                group.non_finishers += 1
+                note(event_id, stratum_key, "non_finisher")
+                continue
+            etype = event_type(event_types[event_id])
+            times: dict[str, float] = {}
+            for seg in etype.segments:
+                value = _number(row[col[f"{seg}_s"]])
+                if value is None:
+                    break
+                times[seg] = value
+            else:
+                lo_hi_ok = all(
+                    bounds[etype.name][seg][0] <= t <= bounds[etype.name][seg][1]
+                    for seg, t in times.items())
+                if not lo_hi_ok:
+                    out_of_bounds += 1
+                    note(event_id, stratum_key, "out_of_bounds")
+                    continue
+                if (sum_tolerance_s is not None and len(etype.sports) > 1
+                        and abs(sum(t for seg, t in times.items() if seg != "total")
+                                - times["total"]) > sum_tolerance_s):
+                    sum_mismatch += 1
+                    note(event_id, stratum_key, "sum_mismatch")
+                    continue
+                group.n += 1
+                group.years.add(year)
+                for seg, t in times.items():
+                    group.times[seg].append(t)
+                note(event_id, stratum_key, "kept")
+                continue
+            invalid += 1
+            note(event_id, stratum_key, "missing_segment")
+
+    if detail is not None:
+        for event_id in sorted(detail.per_race):
+            counts = detail.per_race[event_id]
+            _LOG.info("%s: %s", event_id,
+                      " ".join(f"{r}={counts[r]}" for r in INGEST_REASONS))
+
+    # Rebuild every event type present.
     for etype_name in sorted(present_types):
         delete_event_type_distributions(session, etype_name)
 
@@ -186,4 +239,5 @@ def ingest_results(
     for key in sorted(pooled, key=skey):
         emit(None, key[0], key[1], pooled[key])
 
-    return IngestReport(rows_read, non_fin, invalid, out_of_bounds, skipped, written)
+    return IngestReport(rows_read, non_fin, invalid, out_of_bounds, skipped, written,
+                        sum_mismatch)
