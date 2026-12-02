@@ -265,7 +265,7 @@ def test_read_path_accepts_a_path_starting_with_two_slashes(tmp_path):
 ```
 
 - [ ] **Step 4: Run** `uv run pytest tests/unit/test_config.py tests/unit/test_events_db.py -q` — Expected: the new tests FAIL.
-- [ ] **Step 5: Implement.** Duplicate keys: a `yaml.SafeLoader` subclass whose mapping constructor raises on a repeated key. Read-only URI: normalise the path with `os.path.abspath` before quoting it.
+- [ ] **Step 5: Implement.** Duplicate keys: a `yaml.SafeLoader` subclass whose mapping constructor raises on a repeated key. Read-only URI: do not normalise the path (no `abspath`: it would collapse `..` through a symlink and open a different file from the one checked); prefix the current directory to a relative path and collapse only the leading run of slashes.
 - [ ] **Step 6: Run** `uv run pytest -q` — Expected: `278 passed` (272 + 6).
 - [ ] **Step 7: Append to `docs/decisions.md`** this section, verbatim:
 
@@ -323,7 +323,7 @@ def gain_curve(params: Mapping[str, Any], sport: str) -> GainCurve
 
 def steady_state_fitness(curve: GainCurve, decay: float, daily_stimulus: float) -> float
     # the f ≥ 0 solving f · (1 − decay) = curve.gain(daily_stimulus, f); 0.0 when daily_stimulus is 0;
-    # bisection on [0, gain(daily, 0) / (1 − decay)] until the bracket is narrower than 1e-12
+    # bisection on [0, gain(daily, 0) / (1 − decay)] until the bracket is narrower than 1e-12, or the midpoint is no longer strictly inside it; a non-finite upper bracket is a `ValueError`
 ```
 
 - [ ] **Step 1: Write the failing tests** in `tests/unit/test_response.py`
@@ -677,6 +677,8 @@ def test_flat_curve_cannot_size_a_box():
 - Consumes: `check_markov`, `check_non_negative_cost`, `check_monotone`, `check_reflexive` from `tests/property/contract.py` (M1); `simulate` from `tests/property/checks.py` (M1); `solve`, `brute_force`, `SearchProblem`, `NoFeasibleSchedule`; the model builders of Task 3.
 
 Strategies (in the test file):
+
+Superseded during execution — see the test file and decision log: states come from three branches (ordinary, near the caps, very fit); small problems start from a random state three times in four and are full weeks one time in three; the P4 test compares boxes across block lengths.
 
 - `states(model)`: fitness per sport uniform in [0, 1.5]; fatigue per component uniform in [0, cap].
 - `dominating_pairs(model)`: draw `b` from `states`; build `a` by adding to each fitness either exactly 0 or a value in [1e-6, 0.5], and multiplying each fatigue by either exactly 1 or a value in [0, 0.999999]. (A difference is either exactly zero or far above floating-point rounding. The fitness update is a sum of an increasing and a decreasing term, so a difference of one unit in the last place could otherwise flip by rounding.)
@@ -1054,7 +1056,7 @@ uv run optimiser events build-fixture --db /tmp/strideopt-events.sqlite
 time uv run optimiser plan --profile cli/examples/profile_703_3weeks.json --db /tmp/strideopt-events.sqlite --eps-scale 2 --progress
 ```
 
-Expected: a 20-day plan in well under a minute.
+Expected: a 20-day plan in well under a minute. `--eps-scale 2` is a run-time setting, not a recommendation for accuracy: see decision M3-16.
 
 - [ ] **Step 6: Update `CLAUDE.md` on disk** — status "M3 complete; next M4 (benchmarks)" and the `plan` command — then commit: `git commit -m "feat: the plan command"`.
 
