@@ -63,8 +63,11 @@ class NotAnEventsDatabase(LookupError):
 def _open_read_only(path: str | Path) -> Engine:
     if str(path) == ":memory:" or not Path(path).is_file():
         raise NotAnEventsDatabase(f"{path} is not an events database: file not found")
-    # abspath keeps a leading "//" on POSIX, which a URI reads as an authority; collapse it
-    absolute = "/" + os.path.abspath(path).lstrip("/") if os.sep == "/" else os.path.abspath(path)
+    # No normpath/realpath: open exactly the file is_file() checked (".." must resolve physically).
+    text = str(path)
+    if not os.path.isabs(text):
+        text = os.getcwd() + "/" + text
+    absolute = "/" + text.lstrip("/")  # a leading "//" would read as a URI authority
     uri = f"file:{quote(absolute)}?mode=ro"
     engine = create_engine("sqlite://", creator=lambda: sqlite3.connect(uri, uri=True))
     opened = False

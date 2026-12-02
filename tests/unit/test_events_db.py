@@ -122,3 +122,18 @@ def test_read_path_accepts_a_path_starting_with_two_slashes(tmp_path):
         s.commit()
     with Session(open_db("/" + str(path), create=False)) as s:        # str(path) is absolute, so this starts with //
         assert [e.id for e in list_events(s)] == ["m1"]
+
+def test_read_path_opens_the_file_it_names_through_a_symlinked_parent(tmp_path, monkeypatch):
+    real, other = tmp_path / "real", tmp_path / "other"
+    (real / "sub").mkdir(parents=True)
+    other.mkdir()
+    for folder, event in ((real, "in-real"), (other, "in-other")):
+        with Session(open_db(folder / "events.sqlite")) as s:
+            upsert_event(s, id=event, name=event, event_type="marathon")
+            s.commit()
+    (other / "link").symlink_to(real / "sub")                 # other/link/.. is really `real`
+    with Session(open_db(other / "link" / ".." / "events.sqlite", create=False)) as s:
+        assert [e.id for e in list_events(s)] == ["in-real"]
+    monkeypatch.chdir(real)
+    with Session(open_db("events.sqlite", create=False)) as s:   # a relative path still works
+        assert [e.id for e in list_events(s)] == ["in-real"]
