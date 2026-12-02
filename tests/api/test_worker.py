@@ -1,0 +1,145 @@
+import logging
+import sqlite3
+import time
+from concurrent.futures import Future
+from dataclasses import replace
+
+import pytest
+from api_fixtures import engine_profile_json
+from physio_fixtures import fixture_db_path
+
+import api.worker as worker
+from api.jobs import JobStore
+from api.main import job_done_callback
+from api.mapping import to_http_result
+from api.settings import Settings
+from optimiser.config.loader import load_config
+from optimiser.planning.result import PlanResult
+from optimiser.search.problem import NoFeasibleSchedule
+
+
+@pytest.fixture
+def settings(tmp_path):
+    return Settings(
+        events_db=fixture_db_path(), jobs_db=tmp_path / "jobs.sqlite3",
+        max_workers=1, job_timeout_s=60.0, eps_scale=8.0,
+    )
+
+
+@pytest.fixture
+def store(settings):
+    return JobStore(settings.jobs_db)
+
+
+def new_job(store):
+    return store.create(engine_profile_json(), time.time())
+
+
+def test_run_job_done(store, settings):
+    job_id = new_job(store)
+    worker.run_job(job_id, settings)
+    row = store.get(job_id)
+    assert row.status == "done" and row.progress == 1.0
+    result = PlanResult.model_validate_json(row.result_json)
+    assert len(result.days) == 7
+    to_http_result(result, load_config().value("eps_fitness_minutes"))
+
+
+def test_progress_is_reported_per_day(store, settings, monkeypatch):
+    seen = []
+    orig = JobStore.set_progress
+
+    def rec(self, job_id, p):
+        seen.append(p)
+        orig(self, job_id, p)
+
+    monkeypatch.setattr(JobStore, "set_progress", rec)
+    worker.run_job(new_job(store), settings)
+    assert seen == pytest.approx([i / 7 for i in range(1, 8)])
+
+
+def test_timeout(store, settings):
+    job_id = new_job(store)
+    worker.run_job(job_id, replace(settings, job_timeout_s=0))
+    row = store.get(job_id)
+    assert row.status == "failed" and row.error == "timed out after 0 s"
+
+
+def test_no_feasible_schedule(store, settings, monkeypatch):
+    def boom(*a, **k):
+        raise NoFeasibleSchedule("merged away")
+
+    monkeypatch.setattr(worker, "make_plan", boom)
+    job_id = new_job(store)
+    worker.run_job(job_id, settings)
+    assert store.get(job_id).error == "no feasible schedule: merged away"
+
+
+def test_unexpected_error_hides_details(store, settings, monkeypatch, caplog):
+    def boom(*a, **k):
+        raise RuntimeError("secret internals")
+
+    monkeypatch.setattr(worker, "make_plan", boom)
+    job_id = new_job(store)
+    with caplog.at_level(logging.ERROR, logger="api.worker"):
+        worker.run_job(job_id, settings)
+    row = store.get(job_id)
+    assert row.status == "failed" and row.error == "internal error while planning"
+    assert "secret internals" in caplog.text
+
+
+class StoreWontOpen:
+    def __init__(self, *a, **k):
+        raise sqlite3.OperationalError("unable to open database file")
+
+
+class StoreWontRead(JobStore):
+    def get(self, job_id):
+        raise sqlite3.OperationalError("database is locked")
+
+
+def run_through_callback(store, job_id, settings) -> None:
+    """Run the job in-process and hand its outcome to the server's done-callback, as the
+    pool would."""
+    future: Future = Future()
+    try:
+        worker.run_job(job_id, settings)
+    except Exception as exc:
+        future.set_exception(exc)
+    else:
+        future.set_result(None)
+    job_done_callback(store, job_id)(future)
+
+
+@pytest.mark.parametrize("broken_store", [StoreWontOpen, StoreWontRead])
+def test_failure_before_start_fails_the_job(store, settings, monkeypatch, broken_store):
+    job_id = new_job(store)
+    monkeypatch.setattr(worker, "JobStore", broken_store)
+    run_through_callback(store, job_id, settings)
+    row = store.get(job_id)
+    assert row.status == "failed"
+    assert row.error == "internal error while planning"
+
+
+def test_failure_after_start_never_raises(store, settings, monkeypatch, caplog):
+    def broken_finish(self, *a, **k):
+        raise sqlite3.OperationalError("disk I/O error")
+
+    monkeypatch.setattr(JobStore, "finish_done", broken_finish)
+    job_id = new_job(store)
+    with caplog.at_level(logging.ERROR, logger="api.worker"):
+        worker.run_job(job_id, settings)  # does not raise
+    assert "disk I/O error" in caplog.text
+    # Left running for the read-side timeout; the callback must not overwrite it.
+    run_through_callback(store, job_id, settings)
+    assert store.get(job_id).status == "running"
+
+
+def test_skips_a_job_that_is_not_queued(store, settings, monkeypatch):
+    calls = []
+    monkeypatch.setattr(worker, "make_plan", lambda *a, **k: calls.append(1))
+    job_id = new_job(store)
+    store.finish_failed(job_id, "server restarted", time.time())
+    worker.run_job(job_id, settings)
+    assert calls == []
+    assert store.get(job_id).error == "server restarted"
