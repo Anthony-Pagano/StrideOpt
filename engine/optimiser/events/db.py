@@ -1,0 +1,161 @@
+"""SQLite store of race-time quantile curves and the specific-or-pooled lookup (spec §5.1)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from types import MappingProxyType
+from typing import Mapping, Sequence
+
+from sqlalchemy import JSON, ForeignKey, Engine, create_engine, delete, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+from sqlalchemy.pool import StaticPool
+
+from optimiser.events.quantiles import QuantileDistribution
+from optimiser.events.types import EventType, Stratum, event_type as lookup_event_type
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Event(Base):
+    __tablename__ = "event"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    event_type: Mapped[str]
+    location: Mapped[str] = mapped_column(default="")
+    course_notes: Mapped[str] = mapped_column(default="")
+
+
+class EventDistribution(Base):
+    __tablename__ = "event_distribution"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    event_id: Mapped[str | None] = mapped_column(ForeignKey("event.id"), index=True)
+    event_type: Mapped[str]
+    segment: Mapped[str]
+    gender: Mapped[str]
+    age_group: Mapped[str]
+    quantiles: Mapped[list[float]] = mapped_column(JSON)
+    n: Mapped[int]
+    n_non_finishers: Mapped[int]
+    source: Mapped[str]
+    years: Mapped[str]
+
+
+class EventNotFound(LookupError):
+    pass
+
+
+class DistributionNotFound(LookupError):
+    pass
+
+
+def open_db(path: str | Path) -> Engine:
+    if str(path) == ":memory:":
+        engine = create_engine(
+            "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+        )
+    else:
+        engine = create_engine(f"sqlite:///{path}")
+    Base.metadata.create_all(engine)  # touches the file, so open errors surface here
+    return engine
+
+
+def upsert_event(
+    session: Session, *, id: str, name: str, event_type: str,
+    location: str = "", course_notes: str = "",
+) -> None:
+    lookup_event_type(event_type)  # ValueError for an unknown type
+    row = session.get(Event, id)
+    if row is None:
+        session.add(Event(id=id, name=name, event_type=event_type,
+                          location=location, course_notes=course_notes))
+    else:
+        row.name, row.event_type = name, event_type
+        row.location, row.course_notes = location, course_notes
+    session.flush()
+
+
+def list_events(session: Session) -> list[Event]:
+    return list(session.scalars(select(Event).order_by(Event.name, Event.id)))
+
+
+def write_distribution(
+    session: Session, *, event_id: str | None, event_type: str, segment: str,
+    stratum: Stratum, quantiles: Sequence[float], n: int, n_non_finishers: int,
+    source: str, years: str,
+) -> None:
+    session.add(EventDistribution(
+        event_id=event_id, event_type=event_type, segment=segment,
+        gender=stratum.gender, age_group=stratum.age_group,
+        quantiles=[float(q) for q in quantiles], n=n, n_non_finishers=n_non_finishers,
+        source=source, years=years,
+    ))
+    session.flush()
+
+
+def delete_event_type_distributions(session: Session, event_type: str) -> None:
+    session.execute(delete(EventDistribution).where(EventDistribution.event_type == event_type))
+    session.flush()
+
+
+@dataclass(frozen=True)
+class EventDistributions:
+    event_id: str
+    event_type: EventType
+    stratum: Stratum
+    segments: Mapping[str, QuantileDistribution]
+    pooled: bool
+    n: int
+    source: str
+    years: str
+
+
+def _rows(session: Session, event_id: str | None, etype: str, stratum: Stratum) -> dict[str, EventDistribution]:
+    cond = EventDistribution.event_id.is_(None) if event_id is None else EventDistribution.event_id == event_id
+    stmt = select(EventDistribution).where(
+        cond,
+        EventDistribution.event_type == etype,
+        EventDistribution.gender == stratum.gender,
+        EventDistribution.age_group == stratum.age_group,
+    ).order_by(EventDistribution.id)
+    return {r.segment: r for r in session.scalars(stmt)}
+
+
+def get_event_distributions(
+    session: Session, event_id: str, stratum: Stratum, min_n: int
+) -> EventDistributions:
+    event = session.get(Event, event_id)
+    if event is None:
+        raise EventNotFound(f"unknown event {event_id!r}")
+    etype = lookup_event_type(event.event_type)
+
+    rows = _rows(session, event_id, event.event_type, stratum)
+    pooled = not ("total" in rows and rows["total"].n >= min_n)
+    if pooled:
+        rows = _rows(session, None, event.event_type, stratum)
+
+    where = f"event {event_id!r}, stratum {stratum.gender} {stratum.age_group}"
+    if "total" not in rows:
+        raise DistributionNotFound(f"no 'total' distribution for {where}")
+    for seg in etype.segments:
+        if seg not in rows:
+            raise DistributionNotFound(f"no {seg!r} distribution for {where}")
+
+    total = rows["total"]
+    return EventDistributions(
+        event_id=event_id,
+        event_type=etype,
+        stratum=stratum,
+        segments=MappingProxyType({
+            seg: QuantileDistribution(tuple(float(q) for q in rows[seg].quantiles))
+            for seg in etype.segments
+        }),
+        pooled=pooled,
+        n=total.n,
+        source=total.source,
+        years=total.years,
+    )
