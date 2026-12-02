@@ -2,7 +2,7 @@
 name = "strideopt"
 version = "0.1.0"
 requires-python = ">=3.12"
-dependencies = ["numpy>=2.0", "pydantic>=2.7"]
+dependencies = ["numpy>=2.0", "pydantic>=2.7", "sqlalchemy>=2.0", "pyyaml>=6.0"]
 
 [project.scripts]
 optimiser = "cli.main:main"

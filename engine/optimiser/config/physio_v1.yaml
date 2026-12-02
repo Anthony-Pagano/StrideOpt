@@ -1,0 +1,53 @@
+# StrideOpt configuration, V1.
+# Every entry has: value, status (decision | assumption | evidence), source.
+events_min_n:
+  value: 200
+  status: assumption
+  source: "spec §5.1 proposed default; not tuned"
+ingest_segment_bounds_s:
+  value:
+    ironman_70_3: {swim: [600, 7200], t1: [30, 3600], bike: [5400, 28800], t2: [30, 3600], run: [3600, 28800], total: [10800, 61200]}
+    marathon: {total: [7200, 43200]}
+    half_marathon: {total: [3400, 21600]}
+    10k: {total: [1500, 10800]}
+  status: assumption
+  source: "generous plausibility limits for dropping impossible times; these are not race cut-offs"
+bike_ftp_from_20min_factor:
+  value: 0.95
+  status: assumption
+  source: "common field-test convention, FTP ≈ 95 % of 20-minute power; spec §5.3"
+run_threshold_speed_from_5k_factor:
+  value: 0.94
+  status: assumption
+  source: "placeholder: threshold speed as a fraction of 5 km race speed; not validated"
+run_threshold_speed_from_10k_factor:
+  value: 0.97
+  status: assumption
+  source: "placeholder: threshold speed as a fraction of 10 km race speed; not validated"
+missing_benchmark_z_penalty:
+  value: 0.5
+  status: assumption
+  source: "spec §5.2 conservativeness for extrapolated sports, as a z offset below the strongest sport; not validated"
+bike_race_fraction_of_ftp:
+  value: {ironman_70_3: 0.80}
+  status: assumption
+  source: "placeholder: sustainable fraction of FTP over the bike leg; not validated"
+run_race_fraction_of_threshold_speed:
+  value: {ironman_70_3: 0.88, marathon: 0.90, half_marathon: 0.96, 10k: 1.03}
+  status: assumption
+  source: "placeholder: race speed as a fraction of threshold speed (70.3 value is off the bike); not validated"
+swim_race_fraction_of_css:
+  value: {ironman_70_3: 0.95}
+  status: assumption
+  source: "placeholder: open-water race speed as a fraction of CSS; not validated"
+bike_speed_model:
+  value: {cda_m2: 0.32, crr: 0.005, system_mass_kg: 85.0, air_density_kg_m3: 1.2, drivetrain_efficiency: 0.975, gravity_m_s2: 9.81}
+  status: assumption
+  source: "placeholder flat-course model: power = (½·ρ·CdA·v³ + Crr·m·g·v) / efficiency; rider values are generic, not the athlete's"
+catalogue_placeholder:
+  value:
+    recovery_intensity_pct: 50
+    leg_factor: {swim: 0.2, bike: 1.0, run: 1.3}
+    upper_factor: {swim: 1.0, bike: 0.1, run: 0.1}
+  status: assumption
+  source: "placeholder load formula for catalogue v1: 100 · hours · (intensity/100)² per sport, split to legs/upper by these factors; not validated"

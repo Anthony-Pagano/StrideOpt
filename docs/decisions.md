@@ -39,3 +39,24 @@
 | M1-9 | Model contract additions the search relies on: `overnight` is monotone (`dominates(a, b)` ⇒ `dominates(overnight(a), overnight(b))`), `dominates` is reflexive, step cost is finite. Documented on `AthleteModel`; checked by the contract property tests. Proposed as an amendment to spec §6.1 P3. | Exact final selection (§7.5) applies `overnight` after pruning, so pruning is only exact if dominance survives it. |
 | M1-10 | Known limitation, open: ε-mode can report "no schedule found" when exact mode finds one, because keeping the cheapest label per box can drop the only label able to meet the one-session-per-full-week rule. M1 reports this honestly in the error message and pins a regression test; the remedy (retry with finer ε or exact mode, or keep a second label per box) is an owner decision for spec §7.3 / §8. | Found in the M1 final review: 9 of ~7,800 random ε runs. |
 | M1-11 | The CLI rejects negative toy parameters, NaN/infinite numbers, and zero-minute workouts that carry gain or load. | Negative values break P3 (and so exact pruning) silently; the zero-minute rule enforces M1-2. |
+
+## M2 implementation details [PROPOSED — flag in the PR]
+
+| # | Detail | Why |
+|---|---|---|
+| M2-1 | The config loader with status labels is built in M2, not M3. | Anchors and baselines already need config values; M3 adds its parameters to the same file. |
+| M2-2 | Added dependencies: SQLAlchemy 2 (spec §3 proposes it) and PyYAML (spec §6.3 shows a YAML config). | Needed for the events DB and the config file. |
+| M2-3 | Quantile curves are interpolated piecewise-linearly in p. A time equal to several consecutive stored quantiles gets the mean of their levels. `minutes_per_z` is a finite difference over z ± 0.1. | Linear interpolation is monotone and hand-checkable; the tie rule keeps `time_to_z` defined for whole-second transition times. |
+| M2-4 | "Specific race or pooled" is decided once per (event, stratum) from the `total` row's n, and every segment then comes from that same source. | Mixing a specific swim curve with a pooled bike curve would make the splits inconsistent. |
+| M2-5 | Ingest rebuilds every event type it touches: one call must contain all results for those types. A row with any out-of-bounds segment is dropped whole. A stratum with fewer than 2 finishers is not stored. The CSV header must match the normalised columns exactly. | Only quantiles are stored, so pooling needs all raw rows at once; the header check is the guard against names reaching the DB. |
+| M2-6 | The synthetic fixture is generated without a random number generator: evenly spaced lognormal quantiles per stratum, from parameters in a labelled JSON. | Byte-identical on every machine and library version. |
+| M2-7 | Catalogue segments have two fields the spec does not list: `recovery_s` (easy recovery after each repeat) and, for bricks, `sport`. Intensity means % of threshold power on the bike and % of threshold speed for run and swim. | Interval sessions and bricks cannot be written without them. |
+| M2-8 | Catalogue v1 has 41 time-based workouts. Its placeholder stimulus/load numbers come from one formula, 100 · hours · (intensity/100)² per sport, with leg/upper factors from config. | Keeps 41 × 6 placeholder numbers on one consistent, explainable scale until they are fitted. |
+| M2-9 | The "conservativeness factor" for missing benchmarks is a z offset subtracted from the strongest sport's z, not a multiplier. | A multiplier would make below-median athletes look better, not worse. |
+| M2-10 | When both 5 km and 10 km times are given, the run threshold comes from the 10 km. A known FTP wins over 20-minute power. | The longer effort is closer to threshold; spec §5.3 already says known FTP wins. |
+| M2-11 | Placeholder benchmark → split models: bike uses a flat-course physics model with generic rider values from config; run and swim use a fixed fraction of threshold speed per event type. | Spec §5.3 asks for a placeholder behind a swappable interface. |
+| M2-12 | An extrapolated sport also gets an anchor, by inverting the split model. | Without it, that sport's workouts could not show absolute targets. |
+| M2-13 | Strata: gender M/F; eleven age groups 18-24, 25-29, …, 65-69, 70+. | Spec §5.1 names the stratum fields but not their values. |
+| M2-14 | Segment distances live on the event-type registry in code (70.3: 1900 m, 90 km, 21.0975 km). | They are facts of the event type, not tunable assumptions. |
+| M2-15 | New CLI commands: `optimiser events build-fixture --db PATH` and `optimiser profile check --profile PATH --db PATH`. | Lets the data chain be run and inspected before M3 exists. |
+| M2-16 | `recent_weekly_hours` is part of the profile, as spec §5.2 proposes. Owner still to confirm. | M3 needs it for the initial state. |
