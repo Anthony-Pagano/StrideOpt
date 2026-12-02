@@ -212,7 +212,12 @@ The contract's shape is unchanged; these are the agreed additions and clarificat
 - Extra fields: `baseline_finish_seconds`, `search_meta.eps_scale`, `search_meta.retries` (O3).
 - `search_meta.eps` always has the three keys, `null` for sports not in the event.
 - Segment lists include separate `"Recovery"` rows with target `"easy"`; warm-up and cool-down show real targets.
-- Progress may drop back towards 0 once if the engine retries with finer boxes.
+- Progress may drop back towards 0 if the engine retries with finer boxes, up to `search_eps_retries` times
+  (currently 2, `engine/optimiser/config/physio_v1.yaml`).
+- The contract's example profile has a goal of 7:00, which is easy for its benchmarks: predicted about 5:32,
+  `qualified: true`. Once the goal is met the optimiser minimises fatigue (spec decision 2), so the plan is
+  deliberately minimal: 15 workouts in 111 days and no swims. A goal of 18000 s gives a full calendar (107
+  workouts at `eps_scale` 8). The ε-mode under-training bias (M3-16) is a separate caveat.
 - The contract's example event `im703-port-macquarie` does not exist yet; the fixture events are `synthetic-703`
   and `synthetic-marathon`.
 
