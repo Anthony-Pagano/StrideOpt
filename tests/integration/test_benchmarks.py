@@ -204,6 +204,37 @@ def test_failed_eps_row_has_the_header_cell_count(results):
 def test_sig3_rounds_before_choosing_decimals():
     assert report.sig3(0.9996) == "1.00" and report.sig3(9.996) == "10.0" and report.sig3(1234) == "1230"
     assert report.sig3(0.00408) == "0.00408"
+    assert report.sig3(99.96) == "100" and report.sig3(999.6) == "1000" and report.sig3(0.09996) == "0.100"
+
+
+def _with_physio_ratio(results, ratio):
+    import copy
+    edited = copy.deepcopy(results)
+    row = edited["speedup"]["rows"][1]
+    row["ratio"] = ratio
+    row["first"]["runtime_s"], row["second"]["runtime_s"] = ratio, 1.0
+    return report.render(edited)
+
+
+def test_m3_13_sentence_follows_the_displayed_ratio(results):
+    same = _with_physio_ratio(results, 0.9996)
+    assert "Decision M3-13" not in same and "about the same time" in same
+    assert "was slower than engine A" not in same.split("**physio_exact_vs_brute_force**")[1].split("**physio_batch")[0]
+    slower = _with_physio_ratio(results, 0.5)
+    assert "Decision M3-13" in slower
+
+
+def test_section4_describes_the_time_column_truthfully(results):
+    sec4 = _section(report.render(results), "## 4.")
+    assert "ε time − brute-force time (s)" in sec4 and "best achievable" in sec4
+    assert "On a `far` row brute force's time is the best achievable time" in sec4
+    assert "cheapest schedule that meets the goal, not the fastest" in sec4
+    assert "ε time − best achievable time" not in sec4
+    sentences = [x for x in sec4.replace("\n", " ").split(". ") if "best achievable" in x]
+    assert all(("far" in x or "tightest" in x.lower() or "Tightest" in x) for x in sentences)
+    inst = results["eps_gap"]["instance"]
+    closing = _section(report.render(results), "## What these numbers do not show")
+    assert f"{inst['days']} training days with {len(inst['workout_ids'])} workouts" in closing
 
 
 def test_from_json_renders_the_same_text(results, tmp_path):

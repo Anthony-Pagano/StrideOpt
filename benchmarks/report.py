@@ -189,7 +189,7 @@ def _section3(r: dict) -> list[str]:
                     f"{secs(b['runtime_s'])} (A/B = {shown}).", verdict,
                     "- The two engines returned the same answer." if c["same_answer"] else
                     "- The two engines returned different answers."]
-            if c["instance"] == "physio_exact_vs_brute_force" and c["ratio"] < 1:
+            if c["instance"] == "physio_exact_vs_brute_force" and float(shown) < 1:
                 physio_slower = True
         else:
             out.append(f"- {c['note']}")
@@ -236,7 +236,7 @@ def _instance_text(inst: dict) -> list[str]:
 
 
 EPS_HEADER = ["athlete", "goal", "ε scale", "goal time", "t*", "brute force: qualified, time, sessions",
-              "ε: qualified, time, sessions", "ε time − best achievable time", "cost ratio (ε / brute force)",
+              "ε: qualified, time, sessions", "ε time − brute-force time (s)", "cost ratio (ε / brute force)",
               "brute force run time", "ε run time", "note"]
 
 
@@ -287,9 +287,11 @@ def _section4(r: dict) -> list[str]:
             f"lost on the out-of-reach goal (same athlete, same scale) exceeds the {margin:g}-second margin. The "
             f"just_inside count is not an independent result.", ""]
     out += ["**All rows.**", ""] + _eps_rows(g["rows"])
-    out += ["A negative value in the column \"ε time − best achievable time\" on a row where ε qualified means the goal "
-            "was easier than the best achievable time by that much, so a slower time already qualified; it is not a "
-            "gain.", ""]
+    out += ["The column \"ε time − brute-force time (s)\" compares the two engines' schedules for the same goal. On a "
+            "`far` row brute force's time is the best achievable time, so the value is the time ε-mode lost. On the "
+            "other rows brute force returns the cheapest schedule that meets the goal, not the fastest; a negative "
+            "value there means ε-mode's schedule was faster than that one, at a higher cost wherever the cost ratio "
+            "is above 1, and is not a gain.", ""]
     return out
 
 
@@ -337,8 +339,8 @@ def _closing(r: dict) -> list[str]:
            "- Every model parameter is an unfitted placeholder (see model_provenance), so section 5 describes the "
            "machinery, not good training.",
            "- Run times are single runs on one machine; they are not averaged and vary between runs.",
-           "- Section 4 uses brute force as the truth, so it covers only blocks of about a week with five workouts. "
-           "It says nothing measured about the ε gap on full-length blocks.",
+           f"- Section 4 uses brute force as the truth, so it covers only a block of {inst['days']} training days with "
+           f"{len(inst['workout_ids'])} workouts. It says nothing measured about the ε gap on full-length blocks.",
            "- The spec's latency target (a 16-week block in about a minute) is compared against section 1 as measured; "
            "nothing here is extrapolated.",
            f"- Section 4 measures {len(inst['athletes'])} athletes that differ only in recent training volume, on one "
