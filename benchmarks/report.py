@@ -12,10 +12,12 @@ from pathlib import Path
 
 from benchmarks import diagnostics, eps_gap, scaling, speedup
 from benchmarks.harness import REPO_ROOT, machine_info
+from benchmarks.problems import fixture_db
 
 DEFAULT_TIMEOUT_S = 900.0
-DEFAULT_OUT = "benchmarks/report.md"
-TARGET_DAYS = 112                      # 16 weeks
+DEFAULT_OUT = REPO_ROOT / "benchmarks" / "report.md"
+TARGET_DAYS = 112                      # 16 weeks: section 1's 16-week row
+TARGET_WEEKS = 16                      # the spec's target block: 16 calendar weeks
 TARGET_RUNTIME_S = 60.0                # the spec's working target, "about one minute"
 ENGINES = {"batch": "batch ε-mode", "reference": "reference ε-mode", "exact": "exact mode",
            "brute_force": "brute force"}
@@ -25,12 +27,14 @@ def build(quick: bool, timeout_s: float, progress: Callable[[str], None] | None 
     """Run every benchmark module once and collect the results with the machine description."""
     say = progress or (lambda _msg: None)
     out = {"machine": machine_info(), "quick": quick, "timeout_s": timeout_s}
-    for name, module in (("scaling", scaling), ("speedup", speedup), ("eps_gap", eps_gap),
-                         ("diagnostics", diagnostics)):
-        say(f"running {name} ...")
-        t0 = time.perf_counter()
-        out[name] = module.run(quick, timeout_s)
-        say(f"finished {name} in {time.perf_counter() - t0:.0f} s")
+    say("building the events fixture database ...")
+    with fixture_db() as db:            # once per run, removed when the run ends (also on an exception)
+        for name, module in (("scaling", scaling), ("speedup", speedup), ("eps_gap", eps_gap),
+                             ("diagnostics", diagnostics)):
+            say(f"running {name} ...")
+            t0 = time.perf_counter()
+            out[name] = module.run(quick, timeout_s, str(db))
+            say(f"finished {name} in {time.perf_counter() - t0:.0f} s")
     return out
 
 
@@ -78,13 +82,33 @@ def table(header: list[str], rows: list[list[str]]) -> list[str]:
 
 
 def _k(row: dict) -> str:
-    return "catalogue default" if row["k"] is None else str(row["k"])
+    """The number of workouts the instance had: as the worker counted it, else as requested."""
+    if row.get("workouts") is not None:
+        return str(row["workouts"])
+    return "—" if row["k"] is None else str(row["k"])
+
+
+def _mix(row: dict) -> str:
+    """Workouts per sport group, as the worker counted them."""
+    by_sport = row.get("workouts_by_sport")
+    return "—" if not by_sport else ", ".join(f"{sport} {n}" for sport, n in by_sport.items())
+
+
+def _boxes(boxes: dict | None) -> str:
+    return "" if not boxes else f"boxes: fitness {boxes['fitness']:g}, fatigue {boxes['fatigue']:g}"
 
 
 def _engine(row: dict) -> str:
     name = ENGINES.get(row["engine"], row["engine"])
     scale = row.get("eps_scale")
-    return f"{name}, ε scale {scale:g}" if row["engine"] in ("batch", "reference") and scale is not None else name
+    if row["engine"] not in ("batch", "reference") or scale is None:
+        return name
+    boxes = _boxes(row.get("eps_boxes"))
+    return f"{name}, ε scale {scale:g}" + (f" ({boxes})" if boxes else "")
+
+
+def _ratio(x: float | None) -> str:
+    return "—" if x is None else sig3(x)
 
 
 # ---------------------------------------------------------------- sections
@@ -93,10 +117,13 @@ def _header(r: dict) -> list[str]:
     m = r["machine"]
     kind = ("This was a quick run: smaller sizes than the full report, for checking the generator, not for judging speed."
             if r["quick"] else "This was a full-size run.")
+    dirty = " with uncommitted changes" if m.get("uncommitted_changes") else ""
+    cpu = m.get("cpu_model") or m["processor"] or "unknown"
+    numpy = f", NumPy {m['numpy']}" if m.get("numpy") else ""
     return ["# StrideOpt benchmark report", "",
-            f"- Commit: {m['commit']}", f"- Date: {m['date']}",
-            f"- Machine: {m['platform']}; processor {m['processor'] or 'unknown'}; {m['cpu_count']} logical CPUs; "
-            f"Python {m['python']}",
+            f"- Commit: {m['commit']}{dirty}", f"- Date: {m['date']}",
+            f"- Machine: {m['platform']}; processor {cpu}; {m['cpu_count']} logical CPUs; "
+            f"Python {m['python']}{numpy}",
             f"- Timeout per measurement: {r['timeout_s']:g} s", f"- {kind}", ""]
 
 
@@ -114,56 +141,75 @@ def _fit_line(fit: dict | None) -> str:
             f"{sig3(fit['slope'])} s · days, R² = {fit['r2']:.3f}. It describes these points only and is not extrapolated.")
 
 
-def _length_table(title: str, block: dict) -> list[str]:
+def _measured(x: dict) -> list[str]:
+    return ([secs(x["runtime_s"]), mem(x["peak_rss_mb"]), count(x["max_labels"]), count(x["total_labels"])]
+            if x["ok"] else [x["note"], "", "", ""])
+
+
+def _length_table(title: str, block: dict, physio: bool) -> list[str]:
     rows = []
     for x in block["rows"]:
-        head = [str(x["days"]), _k(x), _engine(x)]
-        rows.append(head + ([secs(x["runtime_s"]), mem(x["peak_rss_mb"]), count(x["max_labels"]),
-                             count(x["total_labels"])] if x["ok"] else [x["note"], "", "", ""]))
-    return [f"**{title}**", ""] + table(
-        ["days", "workouts in catalogue (k)", "engine", "run time", "peak memory", "max labels", "total labels"], rows) \
-        + [_fit_line(block["fit"]), ""]
-
-
-def _target_sentence(r: dict) -> str:
-    if r["quick"]:
-        return "16-week run against the spec's working target of about one minute: not measured in a quick run."
-    row = next((x for x in r["scaling"]["block_length_physio"]["rows"] if x["days"] == TARGET_DAYS), None)
-    if row is None or not row["ok"]:
-        return "16-week run against the spec's working target of about one minute: the 16-week run did not finish."
-    verdict = "met" if row["runtime_s"] <= TARGET_RUNTIME_S else "not met"
-    return (f"16-week run against the spec's working target of about one minute ({TARGET_RUNTIME_S:g} s): "
-            f"measured {secs(row['runtime_s'])}, target {verdict}.")
+        rows.append([str(x["days"]), _k(x)] + ([_mix(x)] if physio else []) + [_engine(x)] + _measured(x))
+    base = block.get("without_search")
+    if base is not None:
+        rows.append([str(base["days"]), _k(base)] + ([_mix(base)] if physio else [])
+                    + ["the same process without the search"]
+                    + (["no search", mem(base["peak_rss_mb"]), "—", "—"] if base["ok"] else [base["note"], "", "", ""]))
+    header = ["days", "workouts (K)"] + (["workouts by sport"] if physio else []) + [
+        "engine", "run time", "peak memory", "max labels", "total labels"]
+    return [f"**{title}**", ""] + table(header, rows) + [_fit_line(block["fit"]), ""]
 
 
 def _section1(r: dict) -> list[str]:
     s = r["scaling"]
-    return (["## 1. Run time and memory against block length", "",
-             "Each row is one run in a fresh process. Run time is the search call only. Memory is the peak resident "
-             "memory of the measuring process (interpreter, NumPy and instance building included).", ""]
-            + _length_table("PhysioModelV1", s["block_length_physio"]) + [_target_sentence(r), ""]
-            + _length_table("Toy model", s["block_length_toy"]))
+    sixteen = any(x["days"] == TARGET_DAYS for x in s["block_length_physio"]["rows"])
+    out = ["## 1. Run time and memory against block length", "",
+           "Each row is one run in a fresh process. Run time is the search call only: it leaves out building the "
+           "instance, so it is not the time to produce a plan (section 5 gives that for one plan). Memory is the "
+           "peak resident memory of the measuring process (interpreter, NumPy and instance building included). The "
+           "row \"the same process without the search\" builds the instance of the table's smallest row the same "
+           "way and stops before searching; its peak memory is what a measuring process uses without a search.", ""]
+    out += _length_table("PhysioModelV1", s["block_length_physio"], physio=True)
+    if sixteen:
+        out += [f"The {TARGET_DAYS}-day row is a 16-week block; its run time is the search alone.", ""]
+    return out + _length_table("Toy model", s["block_length_toy"], physio=False)
 
 
 def _section2(r: dict) -> list[str]:
     rows = []
     for x in r["scaling"]["catalogue_size"]["rows"]:
-        head = [_k(x), str(x["days"]), _engine(x)]
-        rows.append(head + ([secs(x["runtime_s"]), mem(x["peak_rss_mb"]), count(x["max_labels"]),
-                             count(x["total_labels"])] if x["ok"] else [x["note"], "", "", ""]))
+        rows.append([_k(x), _mix(x), str(x["days"]), _engine(x)] + _measured(x))
     return ["## 2. Run time against catalogue size", "",
-            "PhysioModelV1, block length fixed, the number of workouts offered (k) varied.", ""] + table(
-        ["workouts in catalogue (k)", "days", "engine", "run time", "peak memory", "max labels", "total labels"], rows)
+            "PhysioModelV1, block length fixed, the number of workouts offered (K) varied. An instance with K "
+            "workouts holds rest plus K − 1 workouts taken round-robin across the catalogue's sports, in catalogue "
+            "order within each sport; the column \"workouts by sport\" gives what each run actually had.", ""] + table(
+        ["workouts (K)", "workouts by sport", "days", "engine", "run time", "peak memory", "max labels",
+         "total labels"], rows)
 
 
 def _describe_engine(x: dict) -> str:
-    return f"{_engine(x)} ({x['model']} model, {x['days']} days, k = {_k(x)})"
+    mix = f", workouts by sport: {_mix(x)}" if x.get("workouts_by_sport") else ""
+    return f"{_engine(x)} ({x['model']} model, {x['days']} days, K = {_k(x)}{mix})"
+
+
+def _agreement(c: dict) -> list[str]:
+    tol = f"{speedup.REL_TOL:g}"
+    if c["same_algorithm"]:
+        if c["same_answer"]:
+            return [f"- The two engines returned the same answer: identical schedules, and the same qualified "
+                    f"flag, total cost and predicted time (cost and time to a relative {tol})."]
+        what = [w for w, same in (("schedules", c["same_schedule"]),
+                                  ("qualified flag, total cost or predicted time", c["same_values"])) if not same]
+        return ["- The two engines did not return the same answer: their " + " and ".join(what) + " differed."]
+    values = ("agreed" if c["same_values"] else "did not agree")
+    return [f"- Compared: qualified flag, total cost and predicted time (cost and time to a relative {tol}); the "
+            f"two engines {values} on them.",
+            "- Their schedules were identical." if c["same_schedule"] else "- Their schedules differed."]
 
 
 def _section3(r: dict) -> list[str]:
     out = ["## 3. Speed-up", "",
            "Each ratio is a single comparison on the stated instance and says nothing about other instances.", ""]
-    physio_slower = False
     for c in r["speedup"]["rows"]:
         a, b = c["first"], c["second"]
         out += [f"**{c['instance']}**", ""]
@@ -172,11 +218,18 @@ def _section3(r: dict) -> list[str]:
             if not x["ok"]:
                 line += f" Did not finish: {x['note']}"
             elif x["engine"] == "brute_force":
-                full = f"{x['k'] ** x['days']:,}" if x["k"] is not None else "—"
+                k = x.get("workouts") or x["k"]
+                full = f"{k ** x['days']:,}" if k is not None else "—"
                 line += (f" Schedules that passed every rule (schedules_evaluated): {count(x['schedules_evaluated'])}; "
-                         f"size of the full space K^D = {x['k']}^{x['days']} = {full}.")
+                         f"size of the full space K^D = {k}^{x['days']} = {full}.")
             out.append(line)
-        if c["ok"]:
+        if not c["ok"]:
+            out += [f"- {c['note']}", ""]
+            continue
+        timing = f"- On this instance, engine A took {secs(a['runtime_s'])} and engine B took {secs(b['runtime_s'])}"
+        if c["ratio"] is None:
+            out.append(timing + "; engine B's timer read 0 s, so there is no ratio (A/B = —).")
+        else:
             shown = sig3(c["ratio"])
             if float(shown) == 1:
                 verdict = "- The two engines took about the same time on this instance."
@@ -185,19 +238,12 @@ def _section3(r: dict) -> list[str]:
                            "instance; this is not a speed-up.")
             else:
                 verdict = "- Engine B was faster than engine A on this instance."
-            out += [f"- On this instance, engine A took {secs(a['runtime_s'])} and engine B took "
-                    f"{secs(b['runtime_s'])} (A/B = {shown}).", verdict,
-                    "- The two engines returned the same answer." if c["same_answer"] else
-                    "- The two engines returned different answers."]
+            out += [timing + f" (A/B = {shown}).", verdict]
             if c["instance"] == "physio_exact_vs_brute_force" and float(shown) < 1:
-                physio_slower = True
-        else:
-            out.append(f"- {c['note']}")
-        out.append("")
-    if physio_slower:
-        out += ["Decision M3-13 gives this as the reason exact mode is not expected to beat brute force on "
-                "PhysioModelV1; here it is measured on this one instance. Exact mode keeps every label whose state "
-                "is not dominated; with continuous states almost none are.", ""]
+                out.append(f"- Exact mode's largest layer held {count(b['max_labels'])} labels; brute force evaluated "
+                           f"{count(a['schedules_evaluated'])} schedules. On this instance dominance pruning removed "
+                           "too few labels to pay for its own cost.")
+        out += _agreement(c) + [""]
     return out
 
 
@@ -259,7 +305,10 @@ def _eps_rows(rows: list[dict]) -> list[str]:
 def _section4(r: dict) -> list[str]:
     g = r["eps_gap"]
     all_rows = g["rows"]
-    out = ["## 4. ε-mode against brute force", ""]
+    out = ["## 4. ε-mode against the optimum", "",
+           "Two parts: ε-mode against brute force on small PhysioModelV1 blocks, and ε-mode against exact mode on "
+           "ToyModel instances (decision M4-9).", "",
+           "### ε-mode against brute force on PhysioModelV1 blocks", ""]
     bad = {s: v["truth_violations"] for s, v in g["summary"].items() if v["truth_violations"] > 0}
     if bad:
         out += ["**WARNING: truth violations. " + "; ".join(
@@ -292,7 +341,51 @@ def _section4(r: dict) -> list[str]:
             "other rows brute force returns the cheapest schedule that meets the goal, not the fastest; a negative "
             "value there means ε-mode's schedule was faster than that one, at a higher cost wherever the cost ratio "
             "is above 1, and is not a gain.", ""]
+    return out + _toy_part(g["toy_vs_exact"])
+
+
+TOY_HEADER = ["days", "workouts (K)", "ε scale (box sizes)", "exact: qualified, cost, time",
+              "ε: qualified, cost, time", "cost ratio (ε / exact)", "ε time − exact time (s)", "exact run time",
+              "ε run time", "exact max labels", "ε max labels", "same schedule", "truth violated", "note"]
+
+
+def _toy_outcome_cell(o: dict) -> str:
+    return f"{'yes' if o['qualified'] else 'no'}, {o['total_cost']:g}, {day_s(o['predicted_seconds'])}"
+
+
+def _toy_part(t: dict) -> list[str]:
+    out = ["### ε-mode vs exact mode on ToyModel instances", "",
+           "The ToyModel is a search test model, so this part shows how ε-merging behaves in the search and says "
+           "nothing about PhysioModelV1 plans. Exact mode is the truth in this part. Each row solves one toy "
+           "instance in exact mode and in ε-mode, in one fresh process.", ""]
+    violations = sum(1 for x in t["rows"] if x["truth_violated"])
+    if violations:
+        out += [f"**WARNING: truth violations in {violations} row(s): ε-mode beat exact mode on the objective, which "
+                "exact mode as the truth makes impossible. The numbers in this part cannot be relied on until this is "
+                "explained.**", ""]
+    scales = {}
+    for x in t["rows"]:
+        scales.setdefault(f"{x['eps_scale']:g}", x["eps_boxes"])
+    out += ["ε scales used and the box sizes they stand for: " + "; ".join(
+        f"scale {s} = {_boxes(b) or 'box sizes not recorded'}" for s, b in scales.items()) + ".", ""]
+    body = []
+    for x in t["rows"]:
+        head = [str(x["days"]), str(x["k"]), f"{x['eps_scale']:g} ({_boxes(x['eps_boxes'])})"]
+        if not x["ok"]:
+            body.append(head + [x["note"]] + [""] * (len(TOY_HEADER) - len(head) - 1))
+            continue
+        ex, e = x["exact"], x["eps"]
+        body.append(head + [_toy_outcome_cell(ex), _toy_outcome_cell(e), _ratio(x["cost_ratio"]),
+                            day_s(x["time_diff_s"]), secs(ex["runtime_s"]), secs(e["runtime_s"]),
+                            count(ex["max_labels"]), count(e["max_labels"]), "yes" if x["same_schedule"] else "no",
+                            "yes" if x["truth_violated"] else "no", x["note"]])
+    out += table(TOY_HEADER, body)
+    out += ["Cost ratio: ε-mode's total cost over exact mode's, when both qualified and exact mode's cost is not zero "
+            "(otherwise \"—\"). A row is a truth violation when ε-mode qualified and exact mode did not, or both "
+            "qualified and ε-mode's cost was lower.", ""]
     return out
+
+
 
 
 def _section5(r: dict) -> list[str]:
@@ -301,8 +394,11 @@ def _section5(r: dict) -> list[str]:
     if not d["ok"]:
         return out + [d["note"], ""]
     t = d["taper"]
-    out += [f"Profile {d['profile']}. ε scale used: {d['eps_scale']:g}; retries: {d['retries']}. One plan, one run: "
-            f"{secs(d['runtime_s'])}, peak memory {mem(d['peak_rss_mb'])} (whole measuring process).",
+    out += [f"Profile {d['profile']}: {d['days']} days in {len(d['weekly_hours'])} calendar weeks. ε scale used: "
+            f"{d['eps_scale']:g}; retries: {d['retries']}. One plan, one run: {secs(d['runtime_s'])}, peak memory "
+            f"{mem(d['peak_rss_mb'])} (whole measuring process). The run time is the whole of make_plan: preparing "
+            f"the inputs, the search, any retries and the replay check.",
+            _target_sentence(d),
             f"Predicted finish {day_s(d['predicted_finish_seconds'])}; goal {day_s(d['goal_seconds'])}; baseline "
             f"(the race time estimated from the profile's benchmarks: each sport's predicted split plus the median "
             f"transition times) {day_s(d['baseline_finish_seconds'])}; goal {'met' if d['qualified'] else 'not met'}.", ""]
@@ -325,12 +421,32 @@ def _section5(r: dict) -> list[str]:
     return out
 
 
-def _untrained_over_trained_under(rows: list[dict]) -> bool:
-    def seen(athlete: str, more: bool) -> bool:
-        return any(x["ok"] and x["goal"] == "far" and x["athlete"] == athlete and
-                   (x["eps"]["sessions"] > x["brute_force"]["sessions"] if more else
-                    x["eps"]["sessions"] < x["brute_force"]["sessions"]) for x in rows)
-    return seen("untrained", True) and seen("trained", False)
+def _target_sentence(d: dict) -> str:
+    """The spec's latency target against the end-to-end time of this plan, when its block is 16 weeks."""
+    weeks = len(d["weekly_hours"])
+    if weeks != TARGET_WEEKS:
+        return ("Spec latency target (a 16-week block in about one minute): not measured in this run; this plan's "
+                f"block is {weeks} calendar weeks.")
+    verdict = "met" if d["runtime_s"] <= TARGET_RUNTIME_S else "not met"
+    return (f"Spec latency target (a 16-week block in about one minute, {TARGET_RUNTIME_S:g} s): this plan's block is "
+            f"{TARGET_WEEKS} calendar weeks ({d['days']} days); make_plan took {secs(d['runtime_s'])}, target {verdict}.")
+
+
+def _session_scales(rows: list[dict], athlete: str, more: bool) -> list[str]:
+    """The ε scales at which, on a `far` goal, ε-mode scheduled more (or fewer) sessions than brute force."""
+    found = []
+    for x in rows:
+        if x["ok"] and x["goal"] == "far" and x["athlete"] == athlete and (
+                x["eps"]["sessions"] > x["brute_force"]["sessions"] if more else
+                x["eps"]["sessions"] < x["brute_force"]["sessions"]):
+            scale = f"{x['eps_scale']:g}"
+            if scale not in found:
+                found.append(scale)
+    return found
+
+
+def _at(scales: list[str]) -> str:
+    return ("at ε scale " if len(scales) == 1 else "at ε scales ") + ", ".join(scales)
 
 
 def _closing(r: dict) -> list[str]:
@@ -339,16 +455,20 @@ def _closing(r: dict) -> list[str]:
            "- Every model parameter is an unfitted placeholder (see model_provenance), so section 5 describes the "
            "machinery, not good training.",
            "- Run times are single runs on one machine; they are not averaged and vary between runs.",
-           f"- Section 4 uses brute force as the truth, so it covers only a block of {inst['days']} training days with "
-           f"{len(inst['workout_ids'])} workouts. It says nothing measured about the ε gap on full-length blocks.",
-           "- The spec's latency target (a 16-week block in about a minute) is compared against section 1 as measured; "
-           "nothing here is extrapolated.",
-           f"- Section 4 measures {len(inst['athletes'])} athletes that differ only in recent training volume, on one "
+           f"- Section 4's first part uses brute force as the truth, so it covers only a block of {inst['days']} "
+           f"training days with {len(inst['workout_ids'])} workouts. It says nothing measured about the ε gap on "
+           "full-length PhysioModelV1 blocks.",
+           "- The spec's latency target (a 16-week block in about a minute) is compared in section 5 against one "
+           "measured make_plan run; nothing here is extrapolated.",
+           f"- Section 4's first part measures {len(inst['athletes'])} athletes that differ only in recent training volume, on one "
            f"{inst['days']}-day block with {len(inst['workout_ids'])} workouts. It supports no rate, no claim about 16-week blocks, and no claim that a finer scale is "
            "always better."]
-    if _untrained_over_trained_under(r["eps_gap"]["rows"]):
-        out.append("- In section 4 ε-mode trained more than the optimum for the untrained athlete and less for the "
-                   "trained one; \"under-trains\" is not a general description.")
+    rows = r["eps_gap"]["rows"]
+    more, fewer = _session_scales(rows, "untrained", True), _session_scales(rows, "trained", False)
+    if more and fewer:
+        out.append(f"- In section 4, on the out-of-reach (`far`) goals, ε-mode scheduled more sessions than the "
+                   f"optimum for the untrained athlete ({_at(more)}) and fewer for the trained one ({_at(fewer)}); "
+                   "\"under-trains\" is not a general description.")
     out.append("- Peak memory is the whole measuring process, not the search alone.")
     return out + [""]
 
@@ -365,8 +485,11 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--quick", action="store_true", help="small sizes, for checking the generator")
     ap.add_argument("--timeout", type=float, default=None, metavar="S",
                     help="seconds allowed per measurement (default 900)")
-    ap.add_argument("--out", default=DEFAULT_OUT, help="Markdown report path")
-    ap.add_argument("--json", default=None, metavar="PATH", help="also write the raw results as JSON")
+    ap.add_argument("--out", default=None, metavar="PATH",
+                    help="Markdown report path, relative to the current directory "
+                         "(default: the repository's benchmarks/report.md)")
+    ap.add_argument("--json", default=None, metavar="PATH",
+                    help="also write the raw results as JSON (relative to the current directory)")
     ap.add_argument("--from-json", default=None, metavar="PATH",
                     help="render results saved earlier with --json instead of measuring (no --quick/--timeout)")
     args = ap.parse_args(argv)
@@ -377,12 +500,19 @@ def main(argv: list[str] | None = None) -> None:
     else:
         results = build(args.quick, DEFAULT_TIMEOUT_S if args.timeout is None else args.timeout,
                         progress=lambda msg: print(msg, file=sys.stderr, flush=True))
-    out = Path(args.out)
-    if not out.is_absolute():
-        out = REPO_ROOT / out
-    out.write_text(render(results), encoding="utf-8")
-    if args.json:
+    out = DEFAULT_OUT if args.out is None else Path(args.out)
+    if args.json:                       # the measurements are saved before anything can fail in rendering
         Path(args.json).write_text(json.dumps(results, indent=2), encoding="utf-8")
+    try:
+        text = render(results)
+    except Exception as exc:
+        if args.json or args.from_json:
+            raise
+        saved = out.with_name(out.stem + ".unrendered.json")
+        saved.write_text(json.dumps(results, indent=2), encoding="utf-8")
+        raise RuntimeError(f"rendering the report failed; the results were saved to {saved} "
+                           f"(render them with --from-json once fixed)") from exc
+    out.write_text(text, encoding="utf-8")
     print(f"wrote {out}", file=sys.stderr)
 
 

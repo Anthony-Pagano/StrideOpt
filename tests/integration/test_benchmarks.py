@@ -1,13 +1,39 @@
+import copy
+import json
+import tempfile
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from benchmarks import diagnostics, eps_gap, report
+from benchmarks import diagnostics, eps_gap, report, scaling, speedup
+from benchmarks.problems import FIXTURE_PREFIX
+
+_BUILD = {}
+
+
+def _fixture_dirs() -> set[str]:
+    return {p.name for p in Path(tempfile.gettempdir()).glob(FIXTURE_PREFIX + "*")}
 
 
 @pytest.fixture(scope="module")
 def results():
-    return report.build(quick=True, timeout_s=180)
+    before = _fixture_dirs()
+    out = report.build(quick=True, timeout_s=180)
+    _BUILD["fixture_dirs"] = (before, _fixture_dirs())
+    return out
+
+
+def test_a_benchmark_run_leaves_no_fixture_directory_behind(results):
+    before, after = _BUILD["fixture_dirs"]
+    assert after == before
+
+
+def test_results_and_report_hold_no_host_user_or_home_path(results):
+    import getpass
+    import socket
+    text = json.dumps(results) + report.render(results)
+    assert str(Path.home()) not in text and socket.gethostname() not in text and getpass.getuser() not in text
 
 
 def test_scaling_quick(results):
@@ -16,14 +42,24 @@ def test_scaling_quick(results):
     for name in out:
         rows = out[name]["rows"]
         assert len(rows) == 2 and all(r["ok"] and r["runtime_s"] > 0 and r["peak_rss_mb"] > 0 and r["max_labels"] > 0 for r in rows)
+        assert all(r["workouts"] == (r["k"] or 41) for r in rows)
     assert out["block_length_physio"]["rows"][1]["days"] == 14
     assert out["block_length_physio"]["fit"] is None                 # two rows: no fit claimed
+    assert [r["workouts_by_sport"] for r in out["catalogue_size"]["rows"]] == [
+        {"rest": 1, "bike": 1, "run": 1}, {"rest": 1, "bike": 1, "run": 1, "swim": 1, "brick": 1}]
+    assert out["block_length_toy"]["rows"][0]["eps_boxes"] == {"fitness": 2.0, "fatigue": 2.0}
+    for name in ("block_length_physio", "block_length_toy"):         # the same process without the search
+        base = out[name]["without_search"]
+        assert base["ok"] and base["days"] == 7 and base["peak_rss_mb"] > 0 and base["max_labels"] is None
 
 
 def test_speedup_quick(results):
     out = results["speedup"]
     assert [r["instance"] for r in out["rows"]] == ["toy_exact_vs_brute_force", "physio_exact_vs_brute_force", "physio_batch_vs_reference"]
-    assert all(r["ok"] and r["same_answer"] and r["ratio"] > 0 for r in out["rows"])
+    assert all(r["ok"] and r["same_values"] and r["ratio"] > 0 for r in out["rows"])
+    assert [r["same_answer"] for r in out["rows"]] == [None, None, True]     # only batch vs reference is one algorithm
+    batch = out["rows"][2]
+    assert batch["same_schedule"] and batch["first"]["schedule"] == batch["second"]["schedule"]
 
 
 def test_eps_gap_quick(results):
@@ -51,6 +87,12 @@ def test_eps_gap_quick(results):
     assert one["truth_violations"] == 0
     assert one["tightest_goal_margin_s"] == one["far_time_lost_s"]["max"]
     assert out["instance"]["days"] == 5
+    toy = out["toy_vs_exact"]
+    assert toy["instance"] == {"model": "toy", "k": 6, "days": [7], "eps_scales": [1.0]}
+    (row,) = toy["rows"]
+    assert row["ok"] and not row["truth_violated"] and row["eps_boxes"] == {"fitness": 2.0, "fatigue": 2.0}
+    assert row["exact"]["qualified"] and row["eps"]["total_cost"] >= row["exact"]["total_cost"]
+    assert row["cost_ratio"] == row["eps"]["total_cost"] / row["exact"]["total_cost"]
 
 
 def test_truth_violation_flag():
@@ -87,10 +129,17 @@ def test_sport_share_distance_only_day():
 def test_report_quick(results):
     text = report.render(results)
     for heading in ("## 1. Run time and memory against block length", "## 2. Run time against catalogue size",
-                    "## 3. Speed-up", "## 4. ε-mode against brute force", "## 5. Plan diagnostics",
+                    "## 3. Speed-up", "## 4. ε-mode against the optimum",
+                    "### ε-mode against brute force on PhysioModelV1 blocks",
+                    "### ε-mode vs exact mode on ToyModel instances", "## 5. Plan diagnostics",
                     "## What these numbers do not show"):
         assert heading in text
     assert "quick run" in text and "no fit" in text and results["machine"]["commit"] in text
+    assert "catalogue default" not in text
+    assert "rest 1, bike 1, run 1, swim 1, brick 1" in _section(text, "## 2.")
+    assert "ε scale 1 (boxes: fitness 2, fatigue 2)" in _section(text, "## 1.")
+    assert "the same process without the search" in _section(text, "## 1.")
+    assert "says nothing about PhysioModelV1 plans" in _section(text, "## 4.")
 
 
 def _section(text: str, heading: str) -> str:
@@ -100,7 +149,6 @@ def _section(text: str, heading: str) -> str:
 
 
 def test_report_shows_a_timed_out_row_instead_of_numbers(results):
-    import copy
     broken = copy.deepcopy(results)
     row = broken["scaling"]["block_length_physio"]["rows"][0]
     numbers = (report.secs(row["runtime_s"]), report.mem(row["peak_rss_mb"]), report.count(row["max_labels"]))
@@ -114,20 +162,19 @@ def test_report_shows_a_timed_out_row_instead_of_numbers(results):
 
 
 def test_render_is_a_pure_function_of_the_results(results):
-    import copy
     edited = copy.deepcopy(results)
     edited["eps_gap"]["summary"]["1"]["truth_violations"] = 2
     edited["scaling"]["block_length_physio"]["fit"] = {"slope": 0.5, "intercept": 1.0, "r2": 0.99, "points": 5}
     snapshot = copy.deepcopy(edited)
     text = report.render(edited)
     assert edited == snapshot and report.render(edited) == text
-    sec4 = _section(text, "## 4. ε-mode against brute force")
-    assert sec4.split("\n\n")[1].startswith("**WARNING: truth violations. scale 1: 2 case(s)")
+    sec4 = _section(text, "## 4. ε-mode against the optimum")
+    part1 = sec4.split("### ε-mode against brute force on PhysioModelV1 blocks")[1]
+    assert part1.split("\n\n")[1].startswith("**WARNING: truth violations. scale 1: 2 case(s)")
     assert "run time ≈ 1.00 s + 0.500 s · days, R² = 0.990" in text
 
 
 def test_a_rest_only_plan_has_no_taper_fraction(results):
-    import copy
     edited = copy.deepcopy(results)
     edited["diagnostics"]["taper"] |= {"final_week_fraction_of_peak": None, "present": False}
     sec5 = _section(report.render(edited), "## 5.")
@@ -152,7 +199,6 @@ def _ratio_cell(text: str, scale: str, column: int) -> str:
 
 
 def test_empty_cost_ratio_cells_say_what_the_rows_show(results):
-    import copy
     edited = copy.deepcopy(results)
     _blank_kind(edited, "easy", "1", ok=False, note="timed out")           # nothing finished
     _blank_kind(edited, "eps_reachable", "1", eps={"qualified": False})    # finished, never both qualified
@@ -177,7 +223,6 @@ def test_empty_cost_ratio_cells_say_what_the_rows_show(results):
 
 
 def test_speedup_failure_path_and_table_safety(results):
-    import copy
     edited = copy.deepcopy(results)
     row = edited["speedup"]["rows"][1]
     row["second"] |= {"ok": False, "runtime_s": None, "note": "timed out after 900 s"}
@@ -192,7 +237,6 @@ def test_speedup_failure_path_and_table_safety(results):
 
 
 def test_failed_eps_row_has_the_header_cell_count(results):
-    import copy
     edited = copy.deepcopy(results)
     edited["eps_gap"]["rows"][0] |= {"ok": False, "note": "ε found no schedule: x"}
     sec4 = _section(report.render(edited), "## 4.")
@@ -208,20 +252,25 @@ def test_sig3_rounds_before_choosing_decimals():
 
 
 def _with_physio_ratio(results, ratio):
-    import copy
     edited = copy.deepcopy(results)
     row = edited["speedup"]["rows"][1]
     row["ratio"] = ratio
     row["first"]["runtime_s"], row["second"]["runtime_s"] = ratio, 1.0
+    row["first"]["schedules_evaluated"], row["second"]["max_labels"] = 15625, 11019
     return report.render(edited)
 
 
-def test_m3_13_sentence_follows_the_displayed_ratio(results):
+PRUNING = "On this instance dominance pruning removed too few labels to pay for its own cost."
+
+
+def test_the_pruning_sentence_follows_the_displayed_ratio_and_gives_the_numbers(results):
     same = _with_physio_ratio(results, 0.9996)
-    assert "Decision M3-13" not in same and "about the same time" in same
+    assert PRUNING not in same and "about the same time" in same
     assert "was slower than engine A" not in same.split("**physio_exact_vs_brute_force**")[1].split("**physio_batch")[0]
     slower = _with_physio_ratio(results, 0.5)
-    assert "Decision M3-13" in slower
+    assert ("Exact mode's largest layer held 11,019 labels; brute force evaluated 15,625 schedules. " + PRUNING) in slower
+    for text in (same, slower):
+        assert "M3-13" not in text and "almost none" not in text and "continuous states" not in text
 
 
 def test_section4_describes_the_time_column_truthfully(results):
@@ -248,3 +297,198 @@ def test_from_json_renders_the_same_text(results, tmp_path):
         report.main(["--from-json", str(saved), "--quick"])
     with pytest.raises(SystemExit):
         report.main(["--from-json", str(saved), "--timeout", "5"])
+
+
+# ---------------------------------------------------------------- hand-made rows
+
+
+def _row(days, runtime, ok=True, **extra):
+    return {"model": "physio", "days": days, "k": None, "engine": "batch", "eps_scale": 1.0, "ok": ok,
+            "note": "" if ok else "timed out after 900 s", "runtime_s": runtime if ok else None,
+            "peak_rss_mb": 100.0 if ok else None, "max_labels": 10 if ok else None,
+            "total_labels": 50 if ok else None, "qualified": True, "predicted_seconds": 19000.0,
+            "total_cost": 1.0, "schedule": ["rest"] * days, "schedules_evaluated": None, "workouts": 41,
+            "workouts_by_sport": {"rest": 1, "bike": 40}} | extra
+
+
+def test_fit_over_three_or_more_rows_counts_its_points():
+    fit = scaling._fit([_row(7, 1.0), _row(14, 2.0), _row(21, 3.0), _row(28, 4.0)])
+    assert fit["points"] == 4 and fit["slope"] == pytest.approx(1 / 7) and fit["r2"] == pytest.approx(1.0)
+
+
+def test_no_fit_after_a_failed_row_leaves_fewer_than_three():
+    assert scaling._fit([_row(7, 1.0), _row(14, 2.0), _row(21, None, ok=False)]) is None
+
+
+def test_no_fit_when_every_row_has_the_same_length():
+    assert scaling._fit([_row(7, 1.0), _row(7, 2.0), _row(7, 3.0)]) is None
+
+
+def test_a_comparison_with_a_missing_engine_is_reported_not_raised(results):
+    c = speedup.compare("physio_batch_vs_reference", _row(5, None, ok=False, engine="reference"), _row(5, 0.1),
+                        same_algorithm=True)
+    assert (c["ok"], c["ratio"], c["same_answer"], c["note"]) == (False, None, None, "did not finish: reference")
+    edited = copy.deepcopy(results)
+    edited["speedup"]["rows"][2] = c
+    sec3 = _section(report.render(edited), "## 3.")
+    assert "did not finish: reference" in sec3 and "Did not finish: timed out after 900 s" in sec3
+
+
+def test_a_zero_timer_gives_no_ratio(results):
+    c = speedup.compare("physio_batch_vs_reference", _row(5, 0.1, engine="reference"), _row(5, 0.0),
+                        same_algorithm=True)
+    assert c["ok"] and c["ratio"] is None and c["same_answer"]
+    edited = copy.deepcopy(results)
+    edited["speedup"]["rows"][2] = c
+    sec3 = _section(report.render(edited), "## 3.")
+    assert "engine B's timer read 0 s, so there is no ratio (A/B = —)" in sec3
+
+
+def test_same_answer_needs_the_same_schedule_for_one_algorithm_only():
+    a, b = _row(3, 0.1, engine="reference"), _row(3, 0.1, schedule=["rest", "rest", "bike"])
+    one = speedup.compare("x", a, b, same_algorithm=True)
+    assert one["same_values"] and not one["same_schedule"] and one["same_answer"] is False
+    two = speedup.compare("x", a, b, same_algorithm=False)
+    assert two["same_values"] and not two["same_schedule"] and two["same_answer"] is None
+
+
+def test_the_agreement_sentences_say_what_was_compared(results):
+    text = _section(report.render(results), "## 3.")
+    assert "Compared: qualified flag, total cost and predicted time" in text
+    assert "The two engines returned the same answer: identical schedules" in text
+    edited = copy.deepcopy(results)
+    edited["speedup"]["rows"][2] |= {"same_schedule": False, "same_answer": False}
+    assert "their schedules differed" in _section(report.render(edited), "## 3.")
+
+
+def test_a_worker_value_error_row_is_printed_with_its_note(results):
+    edited = copy.deepcopy(results)
+    edited["scaling"]["catalogue_size"]["rows"][0] |= {
+        "ok": False, "note": "failed: ValueError: k must be between 1 and 41, got 50", "runtime_s": None,
+        "peak_rss_mb": None, "max_labels": None, "total_labels": None, "workouts": None, "workouts_by_sport": None}
+    sec2 = _section(report.render(edited), "## 2.")
+    line = next(ln for ln in sec2.splitlines() if "ValueError" in ln)
+    assert line.startswith("| 3 | — | 7 |") and "MB" not in line
+
+
+def test_main_saves_the_json_before_rendering(results, tmp_path, monkeypatch):
+    saved = tmp_path / "in.json"
+    saved.write_text(json.dumps(results))
+    monkeypatch.setattr(report, "build", lambda *a, **k: copy.deepcopy(results))
+    monkeypatch.setattr(report, "render", lambda r: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        report.main(["--quick", "--out", str(tmp_path / "a.md"), "--json", str(tmp_path / "a.json")])
+    assert json.loads((tmp_path / "a.json").read_text()) == results and not (tmp_path / "a.md").exists()
+    with pytest.raises(RuntimeError, match="b.unrendered.json"):
+        report.main(["--quick", "--out", str(tmp_path / "b.md")])
+    assert json.loads((tmp_path / "b.unrendered.json").read_text()) == results
+
+
+def test_out_and_json_are_relative_to_the_current_directory(results, tmp_path, monkeypatch):
+    saved = tmp_path / "in.json"
+    saved.write_text(json.dumps(results))
+    monkeypatch.chdir(tmp_path)
+    report.main(["--from-json", str(saved), "--out", "r.md", "--json", "r.json"])
+    assert (tmp_path / "r.md").read_text(encoding="utf-8") == report.render(results)
+    assert json.loads((tmp_path / "r.json").read_text()) == results
+    assert report.DEFAULT_OUT == report.REPO_ROOT / "benchmarks" / "report.md"
+
+
+def test_the_header_says_when_the_tree_had_uncommitted_changes(results):
+    edited = copy.deepcopy(results)
+    edited["machine"] |= {"commit": "abc1234", "uncommitted_changes": True, "cpu_model": "Some CPU", "numpy": "9.9"}
+    head = report.render(edited).split("## How to reproduce")[0]
+    assert "- Commit: abc1234 with uncommitted changes" in head and "Some CPU" in head and "NumPy 9.9" in head
+    edited["machine"]["uncommitted_changes"] = False
+    assert "uncommitted" not in report.render(edited).split("## How to reproduce")[0]
+
+
+def _with_plan_weeks(results, weeks, runtime_s):
+    edited = copy.deepcopy(results)
+    d = edited["diagnostics"]
+    d["weekly_hours"] = [dict(d["weekly_hours"][0]) for _ in range(weeks)]
+    d |= {"days": 7 * weeks - 1, "runtime_s": runtime_s}
+    return _section(report.render(edited), "## 5.")
+
+
+def test_the_latency_target_uses_the_end_to_end_plan_time_of_a_16_week_block(results):
+    assert "Spec latency target" not in _section(report.render(results), "## 1.")
+    sec5 = _section(report.render(results), "## 5.")
+    assert "not measured in this run" in sec5 and "the whole of make_plan" in sec5
+    met = _with_plan_weeks(results, 16, 42.0)
+    assert "this plan's block is 16 calendar weeks (111 days); make_plan took 42.0 s, target met." in met
+    assert "target not met." in _with_plan_weeks(results, 16, 61.0)
+
+
+def test_section_1_says_its_16_week_row_is_the_search_alone(results):
+    edited = copy.deepcopy(results)
+    edited["scaling"]["block_length_physio"]["rows"][1]["days"] = 112
+    sec1 = _section(report.render(edited), "## 1.")
+    assert "The 112-day row is a 16-week block; its run time is the search alone." in sec1
+
+
+def test_the_session_count_sentence_names_the_scales(results):
+    edited = copy.deepcopy(results)
+    for x in edited["eps_gap"]["rows"]:
+        if x["goal"] == "far" and x["athlete"] == "untrained" and x["eps_scale"] == 2.0:
+            x["eps"] = x["eps"] | {"sessions": x["brute_force"]["sessions"] + 1}
+        if x["goal"] == "far" and x["athlete"] == "trained":
+            x["brute_force"] = x["brute_force"] | {"sessions": x["eps"]["sessions"] + 1}
+    closing = _section(report.render(edited), "## What these numbers do not show")
+    assert ("scheduled more sessions than the optimum for the untrained athlete (at ε scale 2) and fewer for the "
+            "trained one (at ε scales 1, 2)") in closing
+    assert "trained more" not in closing
+
+
+def test_toy_truth_violation_flag():
+    exact_q = {"qualified": True, "total_cost": 10.0}
+    assert eps_gap.toy_truth_violation({"qualified": False, "total_cost": 10.0}, {"qualified": True, "total_cost": 20.0})
+    assert eps_gap.toy_truth_violation(exact_q, {"qualified": True, "total_cost": 9.0})
+    assert not eps_gap.toy_truth_violation(exact_q, {"qualified": True, "total_cost": 10.0})
+    assert not eps_gap.toy_truth_violation(exact_q, {"qualified": False, "total_cost": 1.0})
+
+
+def test_a_failed_toy_row_keeps_its_place_and_box_sizes(results):
+    edited = copy.deepcopy(results)
+    row = edited["eps_gap"]["toy_vs_exact"]["rows"][0]
+    row |= {"ok": False, "note": "timed out after 900 s", "exact": None, "eps": None, "cost_ratio": None,
+            "time_diff_s": None, "same_schedule": None, "truth_violated": None}
+    part = _section(report.render(edited), "## 4.").split("### ε-mode vs exact mode on ToyModel instances")[1]
+    line = next(ln for ln in part.splitlines() if ln.startswith("| 7 |"))
+    assert "timed out after 900 s" in line and "fitness 2, fatigue 2" in line
+    header = next(ln for ln in part.splitlines() if ln.startswith("| days |"))
+    assert line.count(" | ") == header.count(" | ")
+
+
+def test_sport_share_brick_without_timed_segments_splits_bike_and_run():
+    seg = SimpleNamespace(sport="bike", duration_s=None, repeats=1, recovery_s=0)
+    days = [SimpleNamespace(sport="brick", duration_min=60, segments_absolute=(seg,)),
+            SimpleNamespace(sport="swim", duration_min=60, segments_absolute=())]
+    assert diagnostics._sport_share(days) == pytest.approx({"swim": 0.5, "bike": 0.25, "run": 0.25})
+
+
+def _case(goal):
+    return {"athlete": "trained", "goal": goal, "days": 3, "workout_ids": ["rest", "bike_endurance_60"],
+            "eps_scales": [2.0], "profile_changes": {"block_start_date": "2027-04-05", "race_date": "2027-04-08"}}
+
+
+def test_eps_gap_labels_each_engines_failure_as_its_own(monkeypatch):
+    import optimiser.search.batch as batch_module
+    import optimiser.search.brute_force as bf_module
+    from optimiser.search.problem import NoFeasibleSchedule
+    real_bf = bf_module.brute_force
+
+    def bf_fails_on_a_goal(problem):
+        if problem.goal_seconds != 0.0:
+            raise NoFeasibleSchedule("bf says no")
+        return real_bf(problem)
+    monkeypatch.setattr(bf_module, "brute_force", bf_fails_on_a_goal)
+    (row,) = eps_gap.run_case(_case("eps_reachable"))["rows"]
+    assert not row["ok"] and row["note"].startswith("brute force found no schedule: bf says no")
+    monkeypatch.setattr(bf_module, "brute_force", real_bf)
+
+    def eps_fails(problem, eps, progress=None):
+        raise NoFeasibleSchedule("eps says no")
+    monkeypatch.setattr(batch_module, "solve_batch", eps_fails)
+    (row,) = eps_gap.run_case(_case("eps_reachable"))["rows"]
+    assert not row["ok"] and row["note"].startswith("ε found no schedule: eps says no")

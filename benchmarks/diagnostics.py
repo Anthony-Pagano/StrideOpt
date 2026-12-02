@@ -62,14 +62,15 @@ def plan_metrics(params: dict) -> dict:
 
     profile = Profile.model_validate(json.loads((REPO_ROOT / PROFILES_DIR / params["profile"]).read_text()))
     config, catalogue = load_config(), load_catalogue()
-    engine = open_db(fixture_db(), create=False)
-    try:
-        with Session(engine) as session:
-            t0 = time.perf_counter()
-            plan = make_plan(profile, session, config, catalogue, mode="eps", eps_scale=params["eps_scale"])
-            runtime = time.perf_counter() - t0
-    finally:
-        engine.dispose()
+    with fixture_db(params.get("fixture_db")) as db:
+        engine = open_db(db, create=False)
+        try:
+            with Session(engine) as session:
+                t0 = time.perf_counter()        # the whole of make_plan: inputs, search, retries, replay check
+                plan = make_plan(profile, session, config, catalogue, mode="eps", eps_scale=params["eps_scale"])
+                runtime = time.perf_counter() - t0
+        finally:
+            engine.dispose()
 
     weeks = [(w.week_start, w.minutes_used / 60, w.ceiling_minutes / 60) for w in plan.weekly_summary]
     sessions: dict = {}
@@ -84,6 +85,7 @@ def plan_metrics(params: dict) -> dict:
     return {
         "runtime_s": runtime,
         "profile": params["profile"],
+        "days": len(plan.days),
         "eps_scale": plan.search_meta.eps_scale,
         "retries": plan.search_meta.retries,
         "predicted_finish_seconds": plan.predicted_finish_seconds,
@@ -105,8 +107,9 @@ def plan_metrics(params: dict) -> dict:
     }
 
 
-def run(quick: bool, timeout_s: float) -> dict:
-    m = measure("plan_diagnostics", QUICK if quick else FULL, timeout_s)
+def run(quick: bool, timeout_s: float, fixture_db: str | None = None) -> dict:
+    params = (QUICK if quick else FULL) | ({"fixture_db": fixture_db} if fixture_db is not None else {})
+    m = measure("plan_diagnostics", params, timeout_s)
     if not m.ok:
         return {"ok": False, "note": m.note}
     return m.result | {"ok": True, "note": "", "runtime_s": m.runtime_s, "peak_rss_mb": m.peak_rss_mb}
