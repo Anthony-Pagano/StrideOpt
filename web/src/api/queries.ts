@@ -1,0 +1,68 @@
+import {
+  QueryClient,
+  useMutation,
+  useQuery,
+  type UseMutationResult,
+  type UseQueryResult,
+} from "@tanstack/react-query";
+import { ApiError, apiFetch } from "./client";
+import type { EventSummary, JobCreated, JobStatus, Profile, Strata } from "./types";
+
+const POLL_MS = 1000;
+const MAX_RETRIES = 2;
+export const PLAN_NOT_FOUND = "This plan doesn't exist or has expired.";
+
+export function createQueryClient(): QueryClient {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        retry: (failureCount, error) => {
+          if (error instanceof ApiError && error.status !== null) {
+            if (error.status >= 400 && error.status < 500) return false;
+          }
+          return failureCount < MAX_RETRIES;
+        },
+        refetchOnWindowFocus: false,
+      },
+    },
+  });
+}
+
+export function useEvents(): UseQueryResult<EventSummary[]> {
+  return useQuery({
+    queryKey: ["events"],
+    queryFn: () => apiFetch<EventSummary[]>("/api/events"),
+  });
+}
+
+export function useStrata(eventId: string | undefined): UseQueryResult<Strata> {
+  return useQuery({
+    queryKey: ["strata", eventId],
+    queryFn: () => apiFetch<Strata>(`/api/events/${encodeURIComponent(eventId ?? "")}/strata`),
+    enabled: eventId !== undefined && eventId !== "",
+  });
+}
+
+export function useCreatePlan(): UseMutationResult<JobCreated, Error, Profile> {
+  return useMutation({
+    mutationFn: (profile: Profile) =>
+      apiFetch<JobCreated>("/api/plans", { method: "POST", body: JSON.stringify(profile) }),
+  });
+}
+
+export function usePlanJob(jobId: string): UseQueryResult<JobStatus> {
+  return useQuery({
+    queryKey: ["plan", jobId],
+    queryFn: () =>
+      apiFetch<JobStatus>(`/api/plans/${encodeURIComponent(jobId)}`, {
+        notFoundMessage: PLAN_NOT_FOUND,
+      }),
+    refetchInterval: (query) => {
+      const error = query.state.error;
+      if (error instanceof ApiError && error.status === 404) return false;
+      const status = query.state.data?.status;
+      if (status === "done" || status === "failed") return false;
+      return POLL_MS;
+    },
+  });
+}
