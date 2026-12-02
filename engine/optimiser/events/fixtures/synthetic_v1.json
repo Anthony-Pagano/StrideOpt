@@ -1,0 +1,22 @@
+{
+  "source": "synthetic fixture — not real data",
+  "year": 2025,
+  "finishers_per_stratum": 300,
+  "dnf_per_stratum": 12,
+  "dsq_per_stratum": 3,
+  "gender_factor": {"M": 1.00, "F": 1.10},
+  "age_factor": {"18-24": 1.02, "25-29": 1.00, "30-34": 1.00, "35-39": 1.01, "40-44": 1.03, "45-49": 1.06,
+                 "50-54": 1.10, "55-59": 1.15, "60-64": 1.21, "65-69": 1.29, "70+": 1.40},
+  "events": [
+    {"id": "synthetic-703", "name": "Synthetic 70.3 (not a real race)", "event_type": "ironman_70_3",
+     "location": "Nowhere", "course_notes": "Synthetic fixture for development. Not real data.",
+     "segments": {"swim": {"median_s": 2280, "sigma": 0.18, "rank_multiplier": 7},
+                  "t1":   {"median_s": 300,  "sigma": 0.30, "rank_multiplier": 11},
+                  "bike": {"median_s": 10200, "sigma": 0.12, "rank_multiplier": 1},
+                  "t2":   {"median_s": 240,  "sigma": 0.30, "rank_multiplier": 13},
+                  "run":  {"median_s": 7500, "sigma": 0.17, "rank_multiplier": 1}}},
+    {"id": "synthetic-marathon", "name": "Synthetic Marathon (not a real race)", "event_type": "marathon",
+     "location": "Nowhere", "course_notes": "Synthetic fixture for development. Not real data.",
+     "segments": {"total": {"median_s": 14700, "sigma": 0.19, "rank_multiplier": 1}}}
+  ]
+}
