@@ -367,7 +367,8 @@ def _toy_part(t: dict) -> list[str]:
     for x in t["rows"]:
         scales.setdefault(f"{x['eps_scale']:g}", x["eps_boxes"])
     out += ["ε scales used and the box sizes they stand for: " + "; ".join(
-        f"scale {s} = {_boxes(b) or 'box sizes not recorded'}" for s, b in scales.items()) + ".", ""]
+        f"scale {s} = {_boxes(b) or 'box sizes not recorded'}" for s, b in scales.items()) + " (fitness and "
+        "fatigue in the ToyModel's own units).", ""]
     body = []
     for x in t["rows"]:
         head = [str(x["days"]), str(x["k"]), f"{x['eps_scale']:g} ({_boxes(x['eps_boxes'])})"]
@@ -382,7 +383,9 @@ def _toy_part(t: dict) -> list[str]:
     out += table(TOY_HEADER, body)
     out += ["Cost ratio: ε-mode's total cost over exact mode's, when both qualified and exact mode's cost is not zero "
             "(otherwise \"—\"). A row is a truth violation when ε-mode qualified and exact mode did not, or both "
-            "qualified and ε-mode's cost was lower.", ""]
+            "qualified and ε-mode's cost was lower. When exact mode qualified it returned the cheapest schedule that "
+            "meets the goal, not the fastest, so a negative \"ε time − exact time\" on such a row means ε-mode's "
+            "schedule was faster than that one and is not a gain.", ""]
     return out
 
 
