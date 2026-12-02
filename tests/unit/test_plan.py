@@ -74,26 +74,41 @@ def test_marathon_plan_has_one_split():
     assert list(r.predicted_splits) == ["run"] and {d.sport for d in r.days} <= {"rest", "run"}
 
 def test_eps_mode_retries_with_a_finer_eps(monkeypatch):
-    real, scales = plan_module.solve, []
-    def flaky(problem, mode, eps, progress=None):
+    real, scales = plan_module.solve_batch, []
+    def flaky(problem, eps, progress=None):
         scales.append(eps.fitness[0][2])
         if len(scales) == 1:
             raise NoFeasibleSchedule("merged away")
-        return real(problem, mode, eps, progress)
-    monkeypatch.setattr(plan_module, "solve", flaky)
+        return real(problem, eps, progress)
+    monkeypatch.setattr(plan_module, "solve_batch", flaky)
     r = plan(3, SMALL, eps_scale=2.0)
     assert (r.search_meta.retries, r.search_meta.eps_scale) == (1, 1.0)
     assert scales[1] == pytest.approx(scales[0] / 2)
 
 def test_eps_mode_gives_up_after_the_configured_retries(monkeypatch):
     calls = []
-    def never(problem, mode, eps, progress=None):
+    def never(problem, eps, progress=None):
         calls.append(1)
         raise NoFeasibleSchedule("still nothing")
-    monkeypatch.setattr(plan_module, "solve", never)
+    monkeypatch.setattr(plan_module, "solve_batch", never)
     with pytest.raises(NoFeasibleSchedule, match="still nothing"):
         plan(3, SMALL)
     assert len(calls) == 3                                   # the first attempt + search_eps_retries (2)
+
+def test_batch_and_reference_search_give_the_same_plan():
+    fast, slow = plan(7, eps_scale=2.0), plan(7, eps_scale=2.0, use_batch=False)
+    assert [d.workout_id for d in fast.days] == [d.workout_id for d in slow.days]
+    assert fast.predicted_finish_seconds == pytest.approx(slow.predicted_finish_seconds, rel=1e-12)
+    assert fast.total_fatigue_cost == pytest.approx(slow.total_fatigue_cost, rel=1e-9)
+    assert fast.search_meta.max_labels == slow.search_meta.max_labels
+
+def test_exact_mode_never_uses_the_batch_search(monkeypatch):
+    monkeypatch.setattr(plan_module, "solve_batch", lambda *a, **k: pytest.fail("batch search used in exact mode"))
+    assert len(plan(2, SMALL, mode="exact").days) == 2
+
+def test_use_batch_false_uses_the_reference_search(monkeypatch):
+    monkeypatch.setattr(plan_module, "solve_batch", lambda *a, **k: pytest.fail("batch search used"))
+    assert len(plan(3, SMALL, eps_scale=2.0, use_batch=False).days) == 3
 
 def test_replay_mismatch_is_refused(monkeypatch):
     import dataclasses
