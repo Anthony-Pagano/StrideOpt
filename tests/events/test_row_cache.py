@@ -53,6 +53,20 @@ def test_is_complete_needs_matching_url_and_md5(tmp_path):
     assert not cache.is_complete("https://zenodo.org/other", M)
 
 
+def test_is_complete_needs_a_matching_parser_version(tmp_path):
+    cache = RowCache(tmp_path, "src")
+    w = RowCacheWriter(tmp_path, "src")
+    w.add(_race(), _row())
+    w.commit({"url": U, "md5": M})  # no parser_version: written by version 1
+    assert cache.is_complete(U, M) and cache.is_complete(U, M, parser_version=1)
+    assert not cache.is_complete(U, M, parser_version=2)
+    w = RowCacheWriter(tmp_path, "src")
+    w.add(_race(), _row())
+    w.commit({"url": U, "md5": M, "parser_version": 2})
+    assert cache.is_complete(U, M, parser_version=2)
+    assert not cache.is_complete(U, M)
+
+
 def test_abort_leaves_nothing_on_disk(tmp_path):
     w = RowCacheWriter(tmp_path, "src")
     w.add(_race(), _row())

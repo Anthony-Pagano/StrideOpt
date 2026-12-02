@@ -61,6 +61,7 @@ class ZenodoCsvSource:
     md5: str
     attribution: str
     required_columns: tuple[str, ...]  # every column map_record reads
+    parser_version: int = 1  # raise it when map_record changes; older caches are refetched
 
     def __init__(self, cache_root: Path, client: PoliteClient | None = None, *,
                  md5: str | None = None) -> None:
@@ -74,13 +75,13 @@ class ZenodoCsvSource:
 
     def materialise(self) -> dict:
         cache = RowCache(self._root, self.source_id)
-        if cache.is_complete(self.url, self.md5):
+        if cache.is_complete(self.url, self.md5, parser_version=self.parser_version):
             manifest = cache.manifest()
             assert manifest is not None
             return manifest
         if self._client is None:
             raise FetchError(
-                f"no cache for {self.source_id}; run the fetch command to download it")
+                f"no up-to-date cache for {self.source_id}; run the fetch command to download it")
         writer = RowCacheWriter(self._root, self.source_id)
         try:
             manifest = self._download(writer)
@@ -127,6 +128,7 @@ class ZenodoCsvSource:
                 f"{self.source_id}: expected md5 {self.md5} but got {actual}; "
                 "the published file has changed")
         return {"source_id": self.source_id, "url": self.url, "md5": actual,
+                "parser_version": self.parser_version,
                 "fetched_on": date.today().isoformat(), "attribution": self.attribution,
                 "counts": {"read": read, "kept": kept, "excluded": excluded}}
 

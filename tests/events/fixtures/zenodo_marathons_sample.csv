@@ -9,3 +9,15 @@ index,Name,Sex,Age,Gun Time,Place,Sex Place,Div Place,Sex1,Agegroup,Time,Country
 8,Test Athlete 8,M,16,3:40:00,8,8,8,M,M16,220.0,"Fakeburg,","FB, USA",2018,Chicago
 9,Test Athlete 9,U,30,3:40:00,9,9,9,U,U30,220.0,"Fakeburg,","FB, USA",2018,Chicago
 10,Test Athlete 10,M,35,,10,10,10,M,M35,,"Fakeburg,","FB, USA",2018,Chicago
+11,Test Athlete 11,M,NA,3:50:00,11,11,11,M,35-39,230.0,"Fakeburg,","FB, USA",2018,Chicago
+12,Test Athlete 12,F,NA,5:10:00,12,12,12,F,75-79,310.0,"Fakeburg,","FB, USA",2018,Chicago
+13,Test Athlete 13,M,NA,5:20:00,13,13,13,M,80+,320.0,"Fakeburg,","FB, USA",2019,Chicago
+14,Test Athlete 14,F,NA,4:10:00,14,14,14,F,18-34,250.0,"Fakeburg,","FB, USA",2018,Chicago
+15,Test Athlete 15,M,NA,4:30:00,15,15,15,M,0-17,270.0,"Fakeburg,","FB, USA",2018,Chicago
+16,Test Athlete 16,F,NA,4:40:00,16,16,16,F,NA,280.0,"Fakeburg,","FB, USA",2018,Chicago
+17,Test Athlete 17,M,NA,4:15:00,17,17,17,M,39-35,255.0,"Fakeburg,","FB, USA",2018,Chicago
+18,Test Athlete 18,M,x,4:05:00,18,18,18,M,Test Athlete,245.0,"Fakeburg,","FB, USA",2018,Chicago
+19,Test Athlete 19,M,120,4:05:00,19,19,19,M,M120,245.0,"Fakeburg,","FB, USA",2018,Chicago
+20,Test Athlete 20,F,33,3:45:30,20,20,20,F,F33,nan,"Fakeburg,","FB, USA",2018,Chicago
+21,Test Athlete 21,M,44,3:55:10,21,21,21,M,M44,-5,"Fakeburg,","FB, USA",2018,Chicago
+22,Test Athlete 22,M,38,NA,22,22,22,M,M38,nan,"Fakeburg,","FB, USA",2018,Chicago

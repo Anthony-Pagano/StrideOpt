@@ -234,6 +234,7 @@ def test_an_oversized_field_raises_a_fetch_error_without_its_cause(tmp_path):
 
 @pytest.mark.parametrize("source_id, header", [
     ("zenodo_marathons", ("Marathon", "Race")),
+    ("zenodo_marathons", ("Agegroup", "AgeBand")),
     ("zenodo_ironman", ("event_name", "race_name")),
     ("zenodo_ironman", ("overall_sec", "total_sec")),
 ])
@@ -251,7 +252,7 @@ def test_a_header_missing_a_required_column_is_refused(source_id, header, tmp_pa
 
 def test_required_columns_name_what_map_record_reads():
     assert set(ZenodoMarathons.required_columns) == {
-        "Marathon", "Year", "Sex", "Age", "Time", "Gun Time"}
+        "Marathon", "Year", "Sex", "Age", "Agegroup", "Time", "Gun Time"}
     assert set(ZenodoIronman.required_columns) == {
         "race_type", "finish_status", "event_name", "race_year", "age_group", "swim_sec",
         "t1_sec", "bike_sec", "t2_sec", "run_sec", "overall_sec"}

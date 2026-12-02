@@ -257,9 +257,10 @@ def ingest_scraped(
 
     Everything is checked before anything is written. Returns one report per event type.
     """
+    from optimiser.events.scrapers import SOURCES
     from optimiser.events.scrapers.cache import RowCache
 
-    selected = [r for r in settings.races if r.source in sources and r.event_type in event_types]
+    selected =[r for r in settings.races if r.source in sources and r.event_type in event_types]
     if not selected:
         raise ValueError(
             f"no race in the settings has source in {list(sources)} and event type in "
@@ -275,6 +276,9 @@ def ingest_scraped(
             raise ValueError(
                 f"no cache for source {source_id!r}; run "
                 f"'python -m optimiser.events.scrapers fetch --source {source_id}' first")
+        if manifest.get("parser_version", 1) != SOURCES[source_id].parser_version:
+            raise ValueError(
+                f"{source_id}: the cache was built by an older parser; fetch the source again")
         caches[source_id] = cache
         attributions[source_id] = manifest["attribution"]
         years: dict[str, list[int]] = defaultdict(list)

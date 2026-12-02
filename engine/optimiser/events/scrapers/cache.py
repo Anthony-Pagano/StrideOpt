@@ -100,9 +100,14 @@ class RowCache:
         except FileNotFoundError:
             return None
 
-    def is_complete(self, url: str, md5: str) -> bool:
+    def is_complete(self, url: str, md5: str, *, parser_version: int = 1) -> bool:
+        """True if the cache was built from this file by this parser version.
+
+        A manifest without parser_version was written by version 1.
+        """
         m = self.manifest()
-        return m is not None and m.get("url") == url and m.get("md5") == md5
+        return (m is not None and m.get("url") == url and m.get("md5") == md5
+                and m.get("parser_version", 1) == parser_version)
 
     def races(self) -> list[RaceRef]:
         m = self.manifest()

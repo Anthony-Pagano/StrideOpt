@@ -17,7 +17,7 @@ from optimiser.events.types import AGE_GROUPS, GENDERS
 
 EXCLUSION_REASONS: tuple[str, ...] = (
     "professional", "relay_or_team", "other_subevent", "no_stratum", "under_18",
-    "did_not_start", "unknown_status", "other_race_type", "malformed")
+    "did_not_start", "unknown_status", "other_race_type", "malformed", "age_band_straddles")
 
 _STATUSES = ("finisher", "dnf", "dsq")
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")

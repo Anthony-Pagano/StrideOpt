@@ -18,7 +18,7 @@ from optimiser.events.db import (
 )
 from optimiser.events.fixture import build_fixture_db
 from optimiser.events.ingest import IngestDetail, ingest_scraped, main
-from optimiser.events.scrapers import get_source
+from optimiser.events.scrapers import SOURCES, get_source
 from optimiser.events.scrapers import __main__ as scrapers_main
 from optimiser.events.scrapers.base import RaceRef, ResultRow
 from optimiser.events.scrapers.cache import RowCacheWriter
@@ -49,7 +49,7 @@ def marathon_row(race_id, year, total):
                      "finisher")
 
 
-def build_cache(root, source_id, races, attribution=ATTRIBUTION):
+def build_cache(root, source_id, races, attribution=ATTRIBUTION, parser_version=None):
     """races: {(race_id, year): [ResultRow, ...]}; every race is typed by its first row."""
     writer = RowCacheWriter(root, source_id)
     for (race_id, year), rows in races.items():
@@ -57,7 +57,9 @@ def build_cache(root, source_id, races, attribution=ATTRIBUTION):
         race = RaceRef(race_id, race_id.title(), etype, year, "https://zenodo.org/x")
         for row in rows:
             writer.add(race, row)
-    writer.commit({"attribution": attribution, "url": "u", "md5": "m", "counts": {}})
+    version = SOURCES[source_id].parser_version if parser_version is None else parser_version
+    writer.commit({"attribution": attribution, "url": "u", "md5": "m", "counts": {},
+                   "parser_version": version})
 
 
 def sel(id, keys, event_type="ironman_70_3", source="zenodo_ironman", **kw):
@@ -166,6 +168,18 @@ def test_unselected_event_type_is_left_alone(session, tmp_path):
 def test_missing_cache_is_refused_before_any_write(session, tmp_path):
     with pytest.raises(ValueError, match="zenodo_ironman"):
         run(session, tmp_path, settings(sel("tri-a", ["alpha"])))
+    assert session.scalars(select(Event)).all() == []
+
+
+def test_a_cache_from_an_older_parser_is_refused_before_any_write(session, tmp_path):
+    build_cache(tmp_path, "zenodo_marathons",
+                {("city", 2019): [marathon_row("city", 2019, 10000 + 100 * i) for i in range(4)]},
+                parser_version=1)
+    cfg = settings(sel("mar-c", ["city"], "marathon", "zenodo_marathons"))
+    with pytest.raises(ValueError) as exc:
+        run(session, tmp_path, cfg, sources=("zenodo_marathons",), types=("marathon",))
+    assert str(exc.value) == (
+        "zenodo_marathons: the cache was built by an older parser; fetch the source again")
     assert session.scalars(select(Event)).all() == []
 
 
