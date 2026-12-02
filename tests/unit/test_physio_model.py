@@ -110,3 +110,29 @@ def test_rest_is_feasible_even_far_above_the_caps():
 def test_workout_the_model_was_not_built_with_is_an_error():
     with pytest.raises(ValueError, match="bike_easy_60"):
         marathon_model().step(marathon_model().initial_state(), DAY, CAT.by_id("bike_easy_60"))
+
+@pytest.mark.parametrize("name, value", [
+    ("fitness_tau_days", {"swim": 42, "bike": 0, "run": 42}),
+    ("fatigue_tau_days", {"overall": 7, "legs": -5, "upper": 4}),
+    ("transfer", PINNED["transfer"] | {"bike": {"swim": 0.0, "bike": 1.0, "run": -0.25}}),
+    ("fatigue_fitness_relief", -0.5),
+    ("fatigue_cap", {"overall": 900, "legs": 0, "upper": 400}),
+    ("session_tolerance", PINNED["session_tolerance"] | {"per_fitness_z": {"swim": 60, "bike": -100, "run": 70}}),
+    ("fatigue_cost", PINNED["fatigue_cost"] | {"exponent": -1}),
+    ("fatigue_cost", PINNED["fatigue_cost"] | {"weight": {"overall": -1.0, "legs": 0.5, "upper": 0.25}}),
+    ("race_fatigue_penalty_z", PINNED["race_fatigue_penalty_z"] | {"run": {"overall": 0.3, "legs": -0.5, "upper": 0.0}}),
+    ("recent_training", PINNED["recent_training"] | {"stimulus_per_hour": -50}),
+    ("eps_fitness_minutes", {"swim": 1, "bike": 0, "run": 2}),
+    ("eps_fatigue_boxes", {"overall": 15, "legs": 0, "upper": 5}),
+    ("fitness_box_range_pct", {"slower": 5, "faster": 100}),
+    ("fatigue_cap", {"overall": float("inf"), "legs": 800, "upper": 400}),
+])
+def test_config_that_would_break_the_contract_is_refused_naming_the_parameter(name, value):
+    with pytest.raises(ConfigError, match=name):
+        tri_model(**{name: value})
+
+def test_values_outside_the_event_are_not_checked():
+    # a marathon has no swim and no upper component, so their values are never used
+    bad_swim = PINNED["session_tolerance"] | {"per_fitness_z": {"swim": -1, "bike": 120, "run": 70}}
+    PhysioModelV1(physio_inputs(goal_event_id="synthetic-marathon", goal_time_seconds=13000),
+                  physio_config(session_tolerance=bad_swim))

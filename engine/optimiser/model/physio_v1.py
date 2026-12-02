@@ -8,6 +8,7 @@ import math
 from datetime import date
 from typing import Any, NamedTuple
 
+from optimiser.catalogue.schema import Workout
 from optimiser.model.interface import StepResult
 from optimiser.config.loader import Config, ConfigError
 from optimiser.model.response import GainCurve, gain_curve, steady_state_fitness
@@ -28,12 +29,67 @@ class PhysioModelV1:
     def __init__(self, inputs: PlanInputs, config: Config) -> None:
         self.sports: tuple[str, ...] = tuple(inputs.event_type.sports)
         self.components: tuple[str, ...] = ("overall", "legs") + (("upper",) if "swim" in self.sports else ())
+        self._validate_parameters(config)
         self._read_parameters(config)
         self._workouts = {w.id: self._workout_table(w) for w in inputs.workouts}
         self._check_contract()
         self._set_initial_state(inputs)
 
     # ---- construction helpers -------------------------------------------------------------
+
+    def _validate_parameters(self, config: Config) -> None:
+        """Refuse parameter values under which the model could not meet the search's contract (P2, P3).
+
+        Only the sports and components in scope are checked. Runs before any value is used, so a bad
+        value is a ConfigError and never a ZeroDivisionError or a math domain error.
+        """
+        sports, comps = self.sports, self.components
+
+        def number(name: str, value: Any, what: str) -> float:
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                raise ConfigError(f"{name}: {what} must be a finite number, got {value!r}")
+            return float(value)
+
+        def check(name: str, value: Any, what: str, ok: Any, rule: str) -> None:
+            if not ok(number(name, value, what)):
+                raise ConfigError(f"{name}: {what} must be {rule}, got {value!r}")
+
+        positive, non_negative = (lambda v: v > 0.0), (lambda v: v >= 0.0)
+        for name, keys in (("fitness_tau_days", sports), ("fatigue_tau_days", comps),
+                           ("fatigue_cap", comps), ("eps_fitness_minutes", sports)):
+            table = config.value(name)
+            for k in keys:
+                check(name, table[k], f"[{k}]", positive, "greater than 0")
+        transfer = config.value("transfer")
+        for t in sports:
+            for s in sports:
+                check("transfer", transfer[t][s], f"[{t}][{s}]", non_negative, "at least 0")
+        check("fatigue_fitness_relief", config.value("fatigue_fitness_relief"), "value", non_negative, "at least 0")
+        tolerance = config.value("session_tolerance")
+        for field in ("base", "per_fitness_z"):
+            for s in sports:
+                check("session_tolerance", tolerance[field][s], f"{field}[{s}]", non_negative, "at least 0")
+        cost = config.value("fatigue_cost")
+        for c in comps:
+            check("fatigue_cost", cost["weight"][c], f"weight[{c}]", non_negative, "at least 0")
+        check("fatigue_cost", cost["exponent"], "exponent", positive, "greater than 0")
+        penalty = config.value("race_fatigue_penalty_z")
+        for s in sports:
+            for c in comps:
+                check("race_fatigue_penalty_z", penalty[s][c], f"[{s}][{c}]", non_negative, "at least 0")
+        recent = config.value("recent_training")
+        check("recent_training", recent["stimulus_per_hour"], "stimulus_per_hour", non_negative, "at least 0")
+        for field in ("leg_factor", "upper_factor"):
+            for s in sports:
+                check("recent_training", recent[field][s], f"{field}[{s}]", non_negative, "at least 0")
+        boxes = config.value("eps_fatigue_boxes")
+        for c in comps:
+            check("eps_fatigue_boxes", boxes[c], f"[{c}]", lambda v: v >= 1.0 and v == int(v),
+                  "a whole number, at least 1")
+        box_range = config.value("fitness_box_range_pct")
+        check("fitness_box_range_pct", box_range["slower"], "slower", non_negative, "at least 0")
+        check("fitness_box_range_pct", box_range["faster"], "faster", lambda v: 0.0 <= v < 100.0,
+              "at least 0 and below 100")
 
     def _read_parameters(self, config: Config) -> None:
         """Read every model parameter once, into plain floats and tuples ordered by sport/component."""
@@ -116,7 +172,7 @@ class PhysioModelV1:
         """The athlete's state on day 0; the arguments are ignored (the inputs fixed it)."""
         return self._initial
 
-    def step(self, state: PhysioState, day: date, workout: Any) -> StepResult[PhysioState]:
+    def step(self, state: PhysioState, day: date, workout: Workout) -> StepResult[PhysioState]:
         """One day: tomorrow's state, feasibility and cost. `day` is unused (P1: Markov)."""
         table = self._workouts.get(workout.id)
         if table is None:
@@ -125,6 +181,12 @@ class PhysioModelV1:
         n = len(own)
         fitness = state[:n]
         fatigue = state[n:]
+        is_rest = workout.sport == "rest"
+
+        if not is_rest:
+            for o, base, per_z, f in zip(own, self._tolerance_base, self._tolerance_per_z, fitness):
+                if o > 0.0 and o > base + per_z * f:
+                    return StepResult(False, None, 0.0)
 
         next_fitness = tuple(
             lam * f + curve.gain(e, f)
@@ -137,10 +199,7 @@ class PhysioModelV1:
         next_fatigue = tuple(
             mu * x + l * relief for mu, x, l in zip(self._fatigue_decay, fatigue, load))
 
-        if workout.sport != "rest":
-            for o, base, per_z, f in zip(own, self._tolerance_base, self._tolerance_per_z, fitness):
-                if o > 0.0 and o > base + per_z * f:
-                    return StepResult(False, None, 0.0)
+        if not is_rest:
             for x, cap in zip(next_fatigue, self._fatigue_cap):
                 if x > cap:
                     return StepResult(False, None, 0.0)
