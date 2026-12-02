@@ -15,6 +15,20 @@ from optimiser.search.problem import (
     NoFeasibleSchedule, SearchMeta, SearchProblem, SearchResult)
 
 _INT64_MAX = int(np.iinfo(np.int64).max)
+_UINT32_ROWS = int(np.iinfo(np.uint32).max) + 1     # a uint32 parent index can address this many rows
+
+
+class EpsTooFine(ValueError):
+    """ε divides the state space into more boxes than the batch search's int64 group key can number.
+
+    The reference search (`dp.solve`) keys boxes by tuples and has no such limit, so a caller can
+    fall back to it for this ε."""
+
+
+def check_parent_index(rows: int) -> None:
+    """Refuse a layer whose rows a uint32 parent index cannot address (the reference raises too)."""
+    if rows > _UINT32_ROWS:
+        raise OverflowError(f"a layer of {rows} labels cannot be addressed by a uint32 parent index")
 
 
 def solve_batch(problem: SearchProblem, eps: Any,
@@ -35,7 +49,7 @@ def solve_batch(problem: SearchProblem, eps: Any,
     units = [w.duration_min // 15 for w in workouts]
     box_count = model.box_count(eps)
     if (ceiling + 1) * box_count > _INT64_MAX:
-        raise ValueError(f"eps gives {box_count} boxes; with a weekly ceiling of {ceiling} units the "
+        raise EpsTooFine(f"eps gives {box_count} boxes; with a weekly ceiling of {ceiling} units the "
                          f"(week counter, box) group key does not fit in int64")
 
     states = np.asarray(problem.initial_state, dtype=np.float64).reshape(1, -1)
@@ -111,7 +125,8 @@ def solve_batch(problem: SearchProblem, eps: Any,
                 f"discard the only labels able to meet the weekly rules, so exact mode "
                 f"(or a finer eps) may find one")
 
-        # 6. backpointers
+        # 6. backpointers (a parent indexes the previous layer, which has states.shape[0] rows)
+        check_parent_index(states.shape[0])
         parents.append(parent.astype(np.uint32))
         codes.append(code.astype(np.uint8))
         sizes.append(int(parent.size))

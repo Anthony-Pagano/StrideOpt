@@ -10,6 +10,7 @@ from optimiser.model.physio_v1 import PhysioModelV1
 from optimiser.planning.plan import build_problem, make_plan, replay
 from optimiser.profile.prepare import prepare_inputs
 from optimiser.profile.schema import Profile
+from optimiser.search.batch import EpsTooFine
 from optimiser.search.problem import NoFeasibleSchedule
 from physio_fixtures import fixture_db_path, physio_config
 
@@ -95,8 +96,11 @@ def test_eps_mode_gives_up_after_the_configured_retries(monkeypatch):
         plan(3, SMALL)
     assert len(calls) == 3                                   # the first attempt + search_eps_retries (2)
 
-def test_batch_and_reference_search_give_the_same_plan():
-    fast, slow = plan(7, eps_scale=2.0), plan(7, eps_scale=2.0, use_batch=False)
+def test_batch_and_reference_search_give_the_same_plan(monkeypatch):
+    slow = plan(7, eps_scale=2.0, use_batch=False)
+    seen = _engine_spy(monkeypatch)
+    fast = plan(7, eps_scale=2.0)
+    assert seen == ["batch"]                                 # the batch path ran, and only it
     assert [d.workout_id for d in fast.days] == [d.workout_id for d in slow.days]
     assert fast.predicted_finish_seconds == pytest.approx(slow.predicted_finish_seconds, rel=1e-12)
     assert fast.total_fatigue_cost == pytest.approx(slow.total_fatigue_cost, rel=1e-9)
@@ -173,3 +177,68 @@ def test_athlete_who_starts_above_the_fatigue_caps_is_told_to_rest():
     assert model.initial_state()[3] > 900                          # overall fatigue starts above its cap
     r = plan(3, SMALL, mode="exact", profile=heavy)
     assert r.days[0].workout_id == "rest" and len(r.days) == 3
+
+def _engine_spy(monkeypatch, fail_first_batch=False):
+    """Record which search ran each attempt ("batch", "batch refused", "reference")."""
+    real_batch, real_solve, seen = plan_module.solve_batch, plan_module.solve, []
+    def batch(problem, eps, progress=None):
+        if fail_first_batch and not seen:
+            seen.append("batch")
+            raise NoFeasibleSchedule("merged away")
+        try:
+            result = real_batch(problem, eps, progress)
+        except EpsTooFine:
+            seen.append("batch refused")
+            raise
+        seen.append("batch")
+        return result
+    def reference(problem, mode, eps=None, progress=None):
+        seen.append("reference")
+        return real_solve(problem, mode, eps, progress)
+    monkeypatch.setattr(plan_module, "solve_batch", batch)
+    monkeypatch.setattr(plan_module, "solve", reference)
+    return seen
+
+@pytest.mark.parametrize("scale", [0.009, 0.005])     # beyond the group key (0.009) and the box index (0.005)
+def test_an_eps_too_fine_for_the_batch_search_falls_back_to_the_reference(monkeypatch, scale):
+    slow = plan(3, SMALL, eps_scale=scale, use_batch=False)
+    seen = _engine_spy(monkeypatch)
+    fast = plan(3, SMALL, eps_scale=scale)
+    assert seen == ["batch refused", "reference"]
+    assert fast.model_dump() == slow.model_dump() | {"search_meta": fast.search_meta.model_dump()}
+    assert fast.search_meta.model_dump(exclude={"runtime_s"}) == slow.search_meta.model_dump(exclude={"runtime_s"})
+
+def test_a_retry_that_crosses_the_batch_limit_completes(monkeypatch):
+    seen = _engine_spy(monkeypatch, fail_first_batch=True)
+    r = plan(3, SMALL, eps_scale=0.02)                     # 0.02 fits the group key, 0.01 does not
+    assert seen == ["batch", "batch refused", "reference"]
+    assert (r.search_meta.retries, r.search_meta.eps_scale) == (1, 0.01) and len(r.days) == 3
+
+def test_an_unrelated_value_error_from_the_batch_search_propagates(monkeypatch):
+    def broken(problem, eps, progress=None):
+        raise ValueError("something else")
+    monkeypatch.setattr(plan_module, "solve_batch", broken)
+    monkeypatch.setattr(plan_module, "solve", lambda *a, **k: pytest.fail("reference search used"))
+    with pytest.raises(ValueError, match="something else"):
+        plan(3, SMALL, eps_scale=2.0)
+
+def test_eps_too_fine_is_a_value_error():
+    assert issubclass(EpsTooFine, ValueError)
+
+def _replay_with(monkeypatch, **offsets):
+    import dataclasses
+    real = plan_module.solve
+    def shifted(*a, **k):
+        r = real(*a, **k)
+        return dataclasses.replace(r, **{f: getattr(r, f) + d(getattr(r, f)) for f, d in offsets.items()})
+    monkeypatch.setattr(plan_module, "solve", shifted)
+    return plan(2, SMALL, mode="exact")
+
+def _tolerance(x):
+    return max(plan_module._REPLAY_REL_TOLERANCE * abs(x), plan_module._REPLAY_ABS_TOLERANCE)
+
+@pytest.mark.parametrize("field", ["predicted_seconds", "total_cost"])   # relative tolerance, then absolute
+def test_replay_tolerance_boundary(monkeypatch, field):
+    _replay_with(monkeypatch, **{field: lambda x: 0.9 * _tolerance(x)})
+    with pytest.raises(RuntimeError, match="replay disagrees"):
+        _replay_with(monkeypatch, **{field: lambda x: 1.1 * _tolerance(x)})

@@ -19,7 +19,7 @@ from optimiser.profile.prepare import PlanInputs, prepare_inputs
 from optimiser.profile.schema import Profile
 from optimiser.profile.targets import absolute_segments
 from optimiser.model.batch import BatchModel
-from optimiser.search.batch import solve_batch
+from optimiser.search.batch import EpsTooFine, solve_batch
 from optimiser.search.dp import solve
 from optimiser.search.problem import NoFeasibleSchedule, SearchProblem, SearchResult, weekly_minutes
 
@@ -87,20 +87,32 @@ def _eps_retries(config: Config) -> int:
 
 def _solve_eps(problem: SearchProblem, model: PhysioModelV1, scale: float, max_retries: int,
                progress: Progress | None, use_batch: bool = True) -> tuple[SearchResult, float, int]:
-    """Search in eps mode, halving the scale after each NoFeasibleSchedule."""
+    """Search in eps mode, halving the scale after each NoFeasibleSchedule.
+
+    Each attempt uses the batch search when the model supports it, and the reference search when the
+    batch search refuses that attempt's eps as too fine for its group key (EpsTooFine).
+    """
     retries = 0
     batch = use_batch and isinstance(model, BatchModel)
     while True:
         eps = model.default_eps(scale)
         try:
-            if batch:
-                return solve_batch(problem, eps, progress), scale, retries
-            return solve(problem, "eps", eps, progress), scale, retries
+            return _solve_eps_once(problem, eps, progress, batch), scale, retries
         except NoFeasibleSchedule:
             if retries >= max_retries:
                 raise
         retries += 1
         scale /= 2
+
+
+def _solve_eps_once(problem: SearchProblem, eps: object, progress: Progress | None,
+                    batch: bool) -> SearchResult:
+    if batch:
+        try:
+            return solve_batch(problem, eps, progress)
+        except EpsTooFine:
+            pass                    # the reference search keys boxes by tuple and has no such limit
+    return solve(problem, "eps", eps, progress)
 
 
 def _checked_replay(model: PhysioModelV1, problem: SearchProblem, result: SearchResult) -> PhysioState:

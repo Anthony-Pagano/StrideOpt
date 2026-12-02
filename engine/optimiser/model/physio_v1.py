@@ -17,6 +17,7 @@ from optimiser.model.interface import StepResult
 from optimiser.config.loader import Config, ConfigError
 from optimiser.model.response import GainCurve, gain_curve, steady_state_fitness
 from optimiser.profile.prepare import PlanInputs
+from optimiser.search.batch import EpsTooFine
 
 PhysioState = tuple[float, ...]
 
@@ -362,7 +363,7 @@ class PhysioModelV1:
         """The number of boxes `eps` divides the state space into: every box index is below it."""
         count = math.prod(self._box_radices(eps))
         if count > _MAX_BOX_COUNT:
-            raise ValueError(f"eps gives {count} boxes, more than a box index can hold (2**62)")
+            raise EpsTooFine(f"eps gives {count} boxes, more than a box index can hold (2**62)")
         return count
 
     def box_index_batch(self, states: np.ndarray, eps: PhysioEps) -> np.ndarray:
@@ -370,6 +371,8 @@ class PhysioModelV1:
 
         Mixed radix over box_key's per-dimension keys, in box_key's order.
         """
+        # Fatigue is never negative on states the model produces (loads, relief and initial fatigue are
+        # all non-negative), so every fatigue key lies in [0, boxes) and the mixed radix is injective.
         radices = self._box_radices(eps)
         self.box_count(eps)
         self._check_states(states)

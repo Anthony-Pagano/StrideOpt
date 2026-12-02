@@ -6,7 +6,7 @@ from hypothesis import given, settings, strategies as st
 from checks import simulate
 from optimiser.catalogue.schema import Workout
 from optimiser.model.physio_v1 import PhysioModelV1
-from optimiser.search.batch import solve_batch
+from optimiser.search.batch import check_parent_index, solve_batch
 from optimiser.search.dp import solve
 from optimiser.search.problem import NoFeasibleSchedule, SearchProblem
 from physio_fixtures import PINNED, marathon_model, physio_config, physio_inputs, tri_model
@@ -22,6 +22,13 @@ POWER = tri_model(**POWER_CONFIG)
 def twin(workout, **changes):
     """The same workout under a new id: steps from equal states give exactly equal states and costs."""
     return workout.model_copy(update={"id": workout.id + "_twin"} | changes)
+
+def short_twin(workout, minutes):
+    """A valid twin that is shorter: same stimulus and fatigue load, one segment of `minutes`."""
+    (segment,) = workout.segments
+    return Workout.model_validate(workout.model_dump() | {
+        "id": workout.id + "_twin", "total_duration_min": minutes,
+        "segments": [segment.model_dump() | {"duration_s": minutes * 60}]})
 
 def model_with(inputs, extra, **config):
     """A model whose catalogue also holds `extra`, so it can step them."""
@@ -46,7 +53,11 @@ def problems(draw):
     k = draw(st.integers(3, 7))
     chosen = (pool[0],) + tuple(draw(st.permutations(pool[1:]))[: k - 1])           # rest + k−1 others
     if draw(st.integers(0, 2)) == 0:                     # one time in three a twin, so cost ties occur
-        chosen += (twin(draw(st.sampled_from(chosen[1:]))),)
+        original = draw(st.sampled_from(chosen[1:]))
+        # sometimes 15 minutes shorter: equal states then sit in different week groups, so a tie can
+        # cross parents and only the generation order decides it (see the cross-parent test below)
+        shorter = len(original.segments) == 1 and original.total_duration_min >= 30 and draw(st.booleans())
+        chosen += (short_twin(original, original.total_duration_min - 15) if shorter else twin(original),)
         model = twin_model(name)
     caps = [PINNED["fatigue_cap"][c] for c in model.components]
     if draw(st.booleans()):
@@ -130,15 +141,9 @@ def test_a_cost_tie_keeps_the_earliest_candidate():
     for p in (first, swapped):
         assert outcome(solve_batch(p, eps)) == outcome(solve(p, "eps", eps))
     # the reference itself picks whichever twin is listed first: the tie rule decided the schedule
-    assert "bike_easy_60" in solve(first, "eps", eps).schedule
-    assert "bike_easy_60_twin" in solve(swapped, "eps", eps).schedule
-
-def short_twin(workout, minutes):
-    """A valid twin that is shorter: same stimulus and fatigue load, one segment of `minutes`."""
-    (segment,) = workout.segments
-    return Workout.model_validate(workout.model_dump() | {
-        "id": workout.id + "_twin", "total_duration_min": minutes,
-        "segments": [segment.model_dump() | {"duration_s": minutes * 60}]})
+    ref_first, ref_swapped = solve(first, "eps", eps).schedule, solve(swapped, "eps", eps).schedule
+    assert "bike_easy_60" in ref_first and "bike_easy_60_twin" not in ref_first
+    assert "bike_easy_60_twin" in ref_swapped and "bike_easy_60" not in ref_swapped
 
 def test_a_cross_parent_tie_follows_generation_order():
     """Saturday's bike (60 min) and its 45-min twin give equal states in different week groups; on
@@ -157,3 +162,8 @@ def test_a_cross_parent_tie_follows_generation_order():
     assert ref.schedule[1:3] == ("bike_easy_60", "run_easy_45_twin")
     other = ref.schedule[:1] + ("bike_easy_60_twin", "run_easy_45") + ref.schedule[3:]
     assert simulate(p, other) == simulate(p, ref.schedule)                       # an exact tie
+
+def test_a_layer_too_large_for_a_uint32_parent_index_is_refused():
+    check_parent_index(2**32)                                    # indices 0 .. 2**32 − 1 fit
+    with pytest.raises(OverflowError, match="uint32"):
+        check_parent_index(2**32 + 1)
