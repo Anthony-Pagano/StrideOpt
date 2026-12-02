@@ -66,6 +66,15 @@ describe("WorkoutDetail", () => {
     expect(within(dialog).getByText("1:50/100m")).toBeInTheDocument();
   });
 
+  it("the scrollable segment table is a labelled, keyboard-focusable region", async () => {
+    const id = await doneJob();
+    renderApp(`/plans/${id}/days/2027-01-06`);
+    const dialog = await screen.findByRole("dialog", { name: "Endurance swim" });
+    const region = within(dialog).getByRole("region", { name: "Segments" });
+    expect(region).toHaveAttribute("tabindex", "0");
+    expect(within(region).getByRole("table")).toBeInTheDocument();
+  });
+
   it("closing returns to the plan and focuses the opening day link", async () => {
     const id = await doneJob();
     const { user } = renderApp(`/plans/${id}`);

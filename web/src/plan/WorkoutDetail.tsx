@@ -21,6 +21,9 @@ export function WorkoutDetail() {
   const day = data?.result?.days.find((d) => d.date === date && d.sport !== "rest");
 
   const close = useCallback(() => {
+    // Close the modal first: while it is open the rest of the page is inert,
+    // so the opening link cannot take focus back.
+    ref.current?.close();
     void navigate("..");
     // Focus the opening day link once the plan view has re-rendered.
     requestAnimationFrame(() => {
@@ -73,7 +76,9 @@ export function WorkoutDetail() {
             <SportBadge sport={day.sport} />
             <span>{formatMinutes(day.duration_min)}</span>
           </p>
-          <div className="overflow-x-auto">
+          {/* Scrolls sideways on narrow screens, so it must be reachable by keyboard (axe: scrollable-region-focusable). */}
+          {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+          <div className="overflow-x-auto" role="region" aria-label="Segments" tabIndex={0}>
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-gray-300">
