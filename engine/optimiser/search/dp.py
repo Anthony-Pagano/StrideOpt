@@ -55,6 +55,12 @@ def solve(problem: SearchProblem,
 
         layer = prune_exact(cands, model) if mode == "exact" else prune_eps(cands, model, eps)
         if not layer:
+            if mode == "eps":
+                raise NoFeasibleSchedule(
+                    f"eps mode found no schedule satisfying the feasibility, weekly-ceiling and "
+                    f"one-session-per-full-week rules up to {day.isoformat()}; eps merging can "
+                    f"discard the only labels able to meet the weekly rules, so exact mode "
+                    f"(or a finer eps) may find one")
             raise NoFeasibleSchedule(
                 f"no schedule satisfies the feasibility, weekly-ceiling and "
                 f"one-session-per-full-week rules up to {day.isoformat()}")

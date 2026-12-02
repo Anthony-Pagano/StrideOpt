@@ -29,3 +29,8 @@ def check_monotone(model, a, b, day, workout, event=None, stratum=None) -> None:
     assert model.race_performance(a, event, stratum) <= model.race_performance(b, event, stratum), \
         "race_performance(a) slower than race_performance(b)"
     assert model.dominates(model.overnight(a), model.overnight(b)), "overnight breaks dominance"
+
+
+def check_reflexive(model, state) -> None:
+    """dominates is reflexive (contract point (b) on AthleteModel)."""
+    assert model.dominates(state, state), f"dominates(state, state) is False for {state}"

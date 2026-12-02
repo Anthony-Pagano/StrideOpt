@@ -1,3 +1,4 @@
+from hypothesis import given, strategies as st
 from optimiser.model.toy import ToyEps
 from optimiser.search.labels import Candidate, prune_eps, prune_exact
 from toy_fixtures import MODEL
@@ -40,3 +41,25 @@ def test_exact_drops_equal_cost_dominated_label_whatever_the_order():
     a, b = c(5, 2, 3), c(4, 3, 3)
     assert prune_exact([a, b], MODEL) == [a]
     assert prune_exact([b, a], MODEL) == [a]
+
+
+candidate_lists = st.lists(
+    st.builds(lambda fit, fat, cost, week: c(fit, fat, cost, week=week),
+              st.integers(0, 4), st.integers(0, 4), st.integers(0, 3), st.integers(0, 1)),
+    max_size=12)                    # small ranges so ties and duplicates are common
+
+@given(candidate_lists)
+def test_exact_pruning_matches_literal_rule(cands):
+    cands = [cand._replace(parent=i) for i, cand in enumerate(cands)]   # tell duplicates apart
+    # spec §7.3 read literally: drop i iff some other j with the same week_units dominates it at
+    # cost <= its own, not as an exact tie, or is an exact tie (mutual dominance, equal cost) with j < i
+    def beats(j, i):
+        a, b = cands[j], cands[i]
+        if a.week_units != b.week_units:
+            return False
+        j_covers_i = MODEL.dominates(a.state, b.state) and a.cost <= b.cost
+        i_covers_j = MODEL.dominates(b.state, a.state) and b.cost <= a.cost
+        return (j_covers_i and not i_covers_j) or (j_covers_i and i_covers_j and j < i)
+    expected = [cand for i, cand in enumerate(cands)
+                if not any(beats(j, i) for j in range(len(cands)) if j != i)]
+    assert prune_exact(cands, MODEL) == expected

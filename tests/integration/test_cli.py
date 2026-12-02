@@ -61,3 +61,43 @@ def test_unreadable_instance_file_exits_2(tmp_path, capsys):
     assert main(["solve-toy", "--instance", str(path)]) == 2
     captured = capsys.readouterr()
     assert captured.out == "" and len(captured.err.strip().splitlines()) == 1
+
+def fails_with_one_line(argv, capsys):
+    assert main(argv) == 2
+    captured = capsys.readouterr()
+    assert captured.out == "" and len(captured.err.strip().splitlines()) == 1
+    return captured.err
+
+def test_brute_force_with_eps_mode_exits_2(capsys):
+    fails_with_one_line(["solve-toy", "--instance", str(EXAMPLE), "--brute-force",
+                         "--mode", "eps", "--eps-fitness", "1", "--eps-fatigue", "1"], capsys)
+
+def test_out_with_unknown_suffix_exits_2(capsys):
+    fails_with_one_line(["solve-toy", "--instance", str(EXAMPLE), "--out", "plan.txt"], capsys)
+
+def test_missing_instance_file_exits_2(tmp_path, capsys):
+    fails_with_one_line(["solve-toy", "--instance", str(tmp_path / "missing.json")], capsys)
+
+def test_instance_file_with_invalid_json_exits_2(tmp_path, capsys):
+    path = tmp_path / "instance.json"
+    path.write_text("{not json")
+    fails_with_one_line(["solve-toy", "--instance", str(path)], capsys)
+
+def test_missing_instance_flag_exits_2(capsys):
+    fails_with_one_line(["solve-toy"], capsys)
+
+def test_nan_number_exits_2(tmp_path, capsys):
+    path = edited(tmp_path, goal_seconds=float("nan"))        # json.dumps writes NaN
+    assert "NaN" in Path(path).read_text()
+    assert main(["solve-toy", "--instance", path]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == "" and "goal_seconds" in captured.err
+
+def test_zero_minute_workout_with_gain_or_load_exits_2(tmp_path, capsys):
+    instance = json.loads(EXAMPLE.read_text())
+    instance["workouts"][1]["duration_min"] = 0
+    path = tmp_path / "instance.json"
+    path.write_text(json.dumps(instance))
+    assert main(["solve-toy", "--instance", str(path)]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == "" and "duration_min" in captured.err

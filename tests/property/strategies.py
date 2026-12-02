@@ -65,3 +65,29 @@ def dominating_toy_pairs(draw, model: ToyModel) -> tuple[ToyState, ToyState]:
     a_fit = min(model.fitness_cap, b_fit + draw(st.integers(0, 30)))
     a_fat = max(0, b_fat - draw(st.integers(0, 15)))
     return (a_fit, a_fat), (b_fit, b_fat)
+
+
+@st.composite
+def full_week_toy_problems(draw) -> SearchProblem:
+    """Blocks that always contain at least one full Monday–Sunday week, so the session rule can decide."""
+    model = draw(toy_models())
+    start = date(2026, 1, 1) + timedelta(days=draw(st.integers(0, 364)))
+    lead = (7 - start.weekday()) % 7            # days before the first Monday in the block
+    num_days = lead + 7 + draw(st.integers(0, 2))
+    k = 1 if num_days > 10 else draw(st.integers(1, 2))     # keeps the brute force under ~60k schedules
+    workouts = [ToyWorkout("w0", 0, 0, 0)]
+    for i in range(1, k + 1):
+        workouts.append(ToyWorkout(
+            f"w{i}",
+            draw(st.integers(1, 8)) * 15,
+            draw(st.integers(0, 5)),
+            draw(st.integers(1, 8))))
+    return SearchProblem(
+        model=model,
+        workouts=tuple(workouts),
+        start_date=start,
+        num_days=num_days,
+        ceiling_minutes=draw(st.integers(0, 300)),
+        goal_seconds=1000 + draw(st.integers(-60, 20)),
+        initial_state=model.initial_state(None, None),
+    )

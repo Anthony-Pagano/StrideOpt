@@ -1,9 +1,9 @@
 import dataclasses, pytest
 from datetime import date
 from toy_fixtures import REST, tiny_problem
-from optimiser.model.toy import ToyEps, ToyWorkout
+from optimiser.model.toy import ToyEps, ToyModel, ToyWorkout
 from optimiser.search.dp import solve
-from optimiser.search.problem import NoFeasibleSchedule
+from optimiser.search.problem import NoFeasibleSchedule, SearchProblem
 
 EASY = ToyWorkout("easy", 30, gain=1, load=1)
 
@@ -55,6 +55,11 @@ def test_ceiling_not_multiple_of_15_rounds_down():
     r = solve(p)
     assert "hard" not in r.schedule and r.schedule.count("easy") == 1
 
+def test_ceiling_rounds_down_not_up():
+    # 50 min → 45 usable: hard (60) never fits, so nothing beats all rest; rounding up to 60 would give r r h at 988
+    r = solve(tiny_problem(900, ceiling_minutes=50))
+    assert outcome(r) == (False, ("rest", "rest", "rest"), 0, 1000)
+
 def test_no_feasible_schedule_raises():
     with pytest.raises(NoFeasibleSchedule):
         solve(tiny_problem(2000, ceiling_minutes=45, num_days=7))
@@ -69,6 +74,10 @@ def test_mode_and_eps_must_agree():
     with pytest.raises(ValueError):
         solve(tiny_problem(990), "exact", ToyEps(1, 1))
 
+def test_unknown_mode_raises():
+    with pytest.raises(ValueError):
+        solve(tiny_problem(990), "greedy")
+
 def test_progress_and_meta():
     calls = []
     r = solve(tiny_problem(990), progress=lambda done, total: calls.append((done, total)))
@@ -79,3 +88,17 @@ def test_progress_and_meta():
 def test_same_input_gives_same_schedule():
     p = with_easy(tiny_problem(985, num_days=10))
     assert solve(p).schedule == solve(p).schedule
+
+def test_eps_merging_can_lose_feasibility_and_says_so():
+    # Pins a known limitation (docs/decisions.md M1-10): keeping the cheapest label per box can drop
+    # the only label able to meet the one-session-per-full-week rule, so eps mode finds no schedule
+    # where exact mode does. The error message must say so and point to exact mode.
+    model = ToyModel(fitness_decay=1, fatigue_decay=1, fatigue_cap=10, fitness_cap=20, base_time_s=1000,
+                     seconds_per_fitness=10, race_fatigue_penalty_s=1, initial_fitness=0, initial_fatigue=0)
+    p = SearchProblem(model=model, workouts=(ToyWorkout("rest", 0, 0, 0), ToyWorkout("hard", 60, gain=1, load=9)),
+                      start_date=date(2026, 1, 5), num_days=14, ceiling_minutes=180, goal_seconds=2000,
+                      initial_state=model.initial_state(None, None))
+    r = solve(p)
+    assert r.qualified is True and r.total_cost == 54
+    with pytest.raises(NoFeasibleSchedule, match="exact mode"):
+        solve(p, "eps", ToyEps(2.0, 2.0))

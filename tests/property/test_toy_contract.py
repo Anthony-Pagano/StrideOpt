@@ -1,6 +1,6 @@
 from datetime import date
 from hypothesis import given, strategies as st
-from contract import check_markov, check_monotone, check_non_negative_cost
+from contract import check_markov, check_monotone, check_non_negative_cost, check_reflexive
 from strategies import dominating_toy_pairs, toy_models, toy_workouts
 from optimiser.model.toy import ToyEps
 
@@ -10,6 +10,8 @@ DAY = date(2026, 1, 5)
 def test_toy_model_satisfies_p1_p2_p3(data):
     model = data.draw(toy_models())
     a, b = data.draw(dominating_toy_pairs(model))
+    check_reflexive(model, a)
+    check_reflexive(model, b)
     for w in data.draw(toy_workouts(max_k=4)):
         check_markov(model, b, DAY, w)
         check_non_negative_cost(model, b, DAY, w)
