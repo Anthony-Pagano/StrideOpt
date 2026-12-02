@@ -1,6 +1,18 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
-import { afterEach, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, vi } from "vitest";
+import { mockServer } from "../mocks/server";
+
+// MSW 3 renamed `onUnhandledRequest` to `onUnhandledFrame`.
+beforeAll(() => {
+  mockServer.listen({ onUnhandledFrame: "error" });
+});
+afterEach(() => {
+  mockServer.resetHandlers();
+});
+afterAll(() => {
+  mockServer.close();
+});
 
 Object.defineProperty(window, "matchMedia", {
   writable: true,

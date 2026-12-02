@@ -1,0 +1,353 @@
+// Writes the mock API's sample plans: src/mocks/sample_plan.json (qualified) and
+// src/mocks/sample_plan_not_qualified.json. Run with plain `node` (Node 22+ strips
+// types), so keep to erasable syntax. Deterministic: a fixed weekly pattern, no
+// randomness and no clock. The contract test checks the output against openapi.json.
+import { writeFile } from "node:fs/promises";
+
+const BLOCK_START = "2027-01-04"; // a Monday
+const BLOCK_DAYS = 111; // race day 2027-04-25 is the day after the last day
+const CEILING_MINUTES = 600;
+const GOAL_SECONDS = 25200;
+
+// --- UTC calendar dates --------------------------------------------------------
+
+function addDays(date: string, n: number): string {
+  const [y, m, d] = date.split("-").map(Number);
+  const t = Date.UTC(y ?? 0, (m ?? 1) - 1, d ?? 1) + n * 86_400_000;
+  return new Date(t).toISOString().slice(0, 10);
+}
+
+// --- Segments, shaped like the real API's rows ----------------------------------
+
+function row(
+  label: string,
+  durationS: number | null,
+  distanceM: number | null,
+  target: string,
+  repeats = 1,
+) {
+  return { label, duration_s: durationS, distance_m: distanceM, target, repeats };
+}
+
+function recovery(durationS: number, repeats: number) {
+  return row("Recovery", durationS, null, "easy", repeats);
+}
+
+type Row = ReturnType<typeof row>;
+
+interface Session {
+  sport: "swim" | "bike" | "run" | "brick";
+  workoutId: string;
+  name: string;
+  seconds: number;
+  rows: Row[];
+}
+
+const SWIM_PACE_S_PER_100M = { easy: 125, endurance: 110, css: 105 };
+
+function clamp(n: number, lo: number, hi: number): number {
+  return Math.min(hi, Math.max(lo, n));
+}
+
+function roundTo(n: number, step: number): number {
+  return Math.round(n / step) * step;
+}
+
+function thresholdRun(scale: number): Session {
+  const reps = clamp(Math.round(5 * scale), 3, 6);
+  return {
+    sport: "run",
+    workoutId: "run_threshold_intervals",
+    name: "Threshold intervals",
+    seconds: 900 + reps * (360 + 120) + 600,
+    rows: [
+      row("Warm-up", 900, null, "5:40/km"),
+      row("Threshold intervals", 360, null, "4:10/km", reps),
+      recovery(120, reps),
+      row("Cool-down", 600, null, "5:40/km"),
+    ],
+  };
+}
+
+function enduranceSwim(scale: number): Session {
+  const reps = clamp(Math.round(5 * scale), 3, 6);
+  const repS = 4 * SWIM_PACE_S_PER_100M.endurance;
+  return {
+    sport: "swim",
+    workoutId: "swim_endurance_400s",
+    name: "Endurance swim",
+    seconds: 600 + reps * (repS + 30) + 300,
+    rows: [
+      row("Warm-up", 600, null, "2:05/100m"),
+      row("Endurance swim", null, 400, "1:50/100m", reps),
+      recovery(30, reps),
+      row("Cool-down", 300, null, "2:05/100m"),
+    ],
+  };
+}
+
+function cssSwim(scale: number): Session {
+  const reps = clamp(Math.round(12 * scale), 8, 16);
+  return {
+    sport: "swim",
+    workoutId: "swim_css_100s",
+    name: "CSS intervals",
+    seconds: 600 + reps * (SWIM_PACE_S_PER_100M.css + 15) + 300,
+    rows: [
+      row("Warm-up", 600, null, "2:05/100m"),
+      row("CSS intervals", null, 100, "1:45/100m", reps),
+      recovery(15, reps),
+      row("Cool-down", 300, null, "2:05/100m"),
+    ],
+  };
+}
+
+function sweetSpotBike(scale: number): Session {
+  const reps = clamp(Math.round(4 * scale), 2, 5);
+  return {
+    sport: "bike",
+    workoutId: "bike_sweet_spot",
+    name: "Sweet spot intervals",
+    seconds: 900 + reps * (600 + 300) + 600,
+    rows: [
+      row("Warm-up", 900, null, "150 W"),
+      row("Sweet spot intervals", 600, null, "250 W", reps),
+      recovery(300, reps),
+      row("Cool-down", 600, null, "150 W"),
+    ],
+  };
+}
+
+function enduranceRide(scale: number): Session {
+  const seconds = roundTo(180 * scale, 15) * 60;
+  return {
+    sport: "bike",
+    workoutId: "bike_endurance",
+    name: "Endurance ride",
+    seconds,
+    rows: [row("Endurance ride", seconds, null, "190 W")],
+  };
+}
+
+function longRun(scale: number): Session {
+  const seconds = roundTo(100 * scale, 5) * 60;
+  return {
+    sport: "run",
+    workoutId: "run_long",
+    name: "Long run",
+    seconds,
+    rows: [row("Long run", seconds, null, "5:20/km")],
+  };
+}
+
+function brick(scale: number): Session {
+  const bikeS = roundTo(120 * scale, 15) * 60;
+  const runS = roundTo(30 * scale, 5) * 60;
+  return {
+    sport: "brick",
+    workoutId: "brick_bike_run",
+    name: "Bike-run brick",
+    seconds: bikeS + runS,
+    rows: [row("Bike", bikeS, null, "200 W"), row("Run", runS, null, "4:50/km")],
+  };
+}
+
+function raceWeekOpeners(sport: "run" | "bike" | "swim"): Session {
+  if (sport === "run") {
+    return {
+      sport,
+      workoutId: "run_openers",
+      name: "Race-pace openers",
+      seconds: 600 + 3 * (180 + 120) + 600,
+      rows: [
+        row("Warm-up", 600, null, "5:40/km"),
+        row("Race-pace openers", 180, null, "4:30/km", 3),
+        recovery(120, 3),
+        row("Cool-down", 600, null, "5:40/km"),
+      ],
+    };
+  }
+  if (sport === "bike") {
+    return {
+      sport,
+      workoutId: "bike_openers",
+      name: "Bike openers",
+      seconds: 600 + 3 * (120 + 180) + 600,
+      rows: [
+        row("Warm-up", 600, null, "150 W"),
+        row("Bike openers", 120, null, "260 W", 3),
+        recovery(180, 3),
+        row("Cool-down", 600, null, "150 W"),
+      ],
+    };
+  }
+  return {
+    sport,
+    workoutId: "swim_easy",
+    name: "Easy swim",
+    seconds: 1200,
+    rows: [row("Easy swim", 1200, null, "2:05/100m")],
+  };
+}
+
+// --- The block -------------------------------------------------------------------
+
+// Per week: volume scale, whether it is a recovery or taper week (no Friday swim),
+// and whether Saturday is a brick. Builds to a peak in weeks 10-11, with recovery
+// weeks 4, 8 and 12 and a taper in weeks 14-15. Week 16 is the 6-day race week.
+const WEEKS = [
+  { scale: 0.7, light: false, brick: false },
+  { scale: 0.76, light: false, brick: false },
+  { scale: 0.82, light: false, brick: false },
+  { scale: 0.62, light: true, brick: false },
+  { scale: 0.84, light: false, brick: false },
+  { scale: 0.9, light: false, brick: true },
+  { scale: 0.96, light: false, brick: false },
+  { scale: 0.66, light: true, brick: false },
+  { scale: 0.98, light: false, brick: true },
+  { scale: 1.0, light: false, brick: false },
+  { scale: 1.0, light: false, brick: true },
+  { scale: 0.7, light: true, brick: false },
+  { scale: 0.94, light: false, brick: true },
+  { scale: 0.78, light: false, brick: false },
+  { scale: 0.55, light: true, brick: false },
+];
+
+// Monday-first slots of a training week; null is a rest day.
+function trainingWeek(w: (typeof WEEKS)[number]): (Session | null)[] {
+  return [
+    null,
+    thresholdRun(w.scale),
+    enduranceSwim(w.scale),
+    sweetSpotBike(w.scale),
+    w.light ? null : cssSwim(w.scale),
+    w.brick ? brick(w.scale) : enduranceRide(w.scale),
+    longRun(w.scale),
+  ];
+}
+
+const RACE_WEEK: (Session | null)[] = [
+  null,
+  raceWeekOpeners("run"),
+  raceWeekOpeners("swim"),
+  raceWeekOpeners("bike"),
+  null,
+  null, // the day before the race
+];
+
+const slots: (Session | null)[] = [...WEEKS.flatMap(trainingWeek), ...RACE_WEEK];
+if (slots.length !== BLOCK_DAYS) {
+  throw new Error(`expected ${String(BLOCK_DAYS)} days, got ${String(slots.length)}`);
+}
+
+const days = slots.map((s, i) => {
+  const date = addDays(BLOCK_START, i);
+  if (s === null) {
+    const rest: Row[] = [];
+    return {
+      date,
+      sport: "rest",
+      workout_id: null,
+      name: "Rest",
+      duration_min: 0,
+      segments_absolute: rest,
+    };
+  }
+  return {
+    date,
+    sport: s.sport,
+    workout_id: s.workoutId,
+    name: s.name,
+    duration_min: Math.round(s.seconds / 60),
+    segments_absolute: s.rows,
+  };
+});
+
+const weekly_summary: { week_start: string; minutes_used: number; ceiling_minutes: number }[] = [];
+days.forEach((d, i) => {
+  if (i % 7 === 0) {
+    weekly_summary.push({ week_start: d.date, minutes_used: 0, ceiling_minutes: CEILING_MINUTES });
+  }
+  const week = weekly_summary[weekly_summary.length - 1];
+  if (week) week.minutes_used += d.duration_min;
+});
+for (const w of weekly_summary) {
+  if (w.minutes_used > CEILING_MINUTES) throw new Error(`week ${w.week_start} is over the ceiling`);
+}
+
+// Splits for a 70.3 that sum to `predicted`; the run absorbs the remainder.
+function splits(predicted: number): Record<string, number> {
+  const swim = 2400;
+  const t1 = 240;
+  const bike = 13_200;
+  const t2 = 180;
+  return { swim, t1, bike, t2, run: predicted - swim - t1 - bike - t2 };
+}
+
+const model_provenance = [
+  {
+    parameter: "bike_ftp_from_20min_factor",
+    value: 0.95,
+    status: "assumption",
+    source: "mock: common field-test convention",
+  },
+  {
+    parameter: "run_race_fraction_of_threshold_speed",
+    value: { ironman_70_3: 0.88, marathon: 0.9 },
+    status: "assumption",
+    source: "mock: placeholder, not validated",
+  },
+  {
+    parameter: "events_min_n",
+    value: 200,
+    status: "decision",
+    source: "mock: fixed for the sample plan",
+  },
+  {
+    parameter: "catalogue",
+    value: "mock-v1",
+    status: "evidence",
+    source: "mock: sample workout catalogue",
+  },
+];
+
+const search_meta = {
+  mode: "mock",
+  eps: null,
+  eps_scale: null,
+  retries: 0,
+  layers: BLOCK_DAYS,
+  max_labels: 0,
+  runtime_s: 0,
+};
+
+function plan(qualified: boolean) {
+  const predicted = qualified ? GOAL_SECONDS - 120 : GOAL_SECONDS + 180;
+  return {
+    qualified,
+    goal_seconds: GOAL_SECONDS,
+    predicted_finish_seconds: predicted,
+    miss_seconds: qualified ? null : predicted - GOAL_SECONDS,
+    baseline_finish_seconds: predicted + 1500,
+    predicted_splits: splits(predicted),
+    total_fatigue_cost: qualified ? 412.5 : 455.25,
+    days,
+    weekly_summary,
+    model_provenance,
+    search_meta,
+  };
+}
+
+async function write(name: string, body: unknown): Promise<void> {
+  const out = new URL(`../src/mocks/${name}`, import.meta.url);
+  await writeFile(out, JSON.stringify(body, null, 2) + "\n");
+  console.log(`Wrote ${out.pathname}`);
+}
+
+await write("sample_plan.json", plan(true));
+await write("sample_plan_not_qualified.json", plan(false));
+for (const w of weekly_summary) {
+  const week = days.filter((d) => d.date >= w.week_start && d.date < addDays(w.week_start, 7));
+  const sessions = week.filter((d) => d.sport !== "rest").length;
+  console.log(`${w.week_start}  ${String(sessions)} sessions  ${String(w.minutes_used)} min`);
+}
