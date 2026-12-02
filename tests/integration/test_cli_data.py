@@ -63,3 +63,14 @@ def test_profile_check_missing_files_exit_2(db, capsys, tmp_path):
                  ["--profile", str(EXAMPLE), "--db", str(tmp_path / "none.sqlite")]):
         code, io = check(capsys, *argv)
         assert code == 2 and io.out == "" and len(io.err.strip().splitlines()) == 1
+
+def test_db_file_that_is_not_sqlite_exits_2(capsys, tmp_path):
+    bogus = tmp_path / "events.sqlite"
+    bogus.write_text("this is not a database, just a text file that is long enough to fail the header check\n" * 20)
+    for argv in (["profile", "check", "--profile", str(EXAMPLE), "--db", str(bogus)],
+                 ["events", "build-fixture", "--db", str(bogus)]):
+        capsys.readouterr()
+        assert main(argv) == 2
+        io = capsys.readouterr()
+        assert io.out == "" and len(io.err.strip().splitlines()) == 1
+    assert bogus.read_text().startswith("this is not a database")

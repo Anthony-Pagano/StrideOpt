@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 from pydantic import ValidationError
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import DatabaseError
 from sqlalchemy.orm import Session
 
 from cli.errors import CliError
@@ -35,7 +35,7 @@ def _print_json(obj) -> None:
 def _build_fixture(args) -> int:
     try:
         report = build_fixture_db(args.db, load_config())
-    except (OperationalError, OSError) as e:
+    except (DatabaseError, OSError) as e:
         detail = getattr(e, "strerror", None) or getattr(e, "orig", None) or e
         raise CliError(f"cannot write database {args.db}: {detail}")
     sys.stdout.write(json.dumps(dataclasses.asdict(report)) + "\n")
@@ -90,7 +90,7 @@ def _profile_check(args) -> int:
         raise CliError(str(e))
     except ValueError as e:
         raise CliError(f"cannot prepare profile: {e}")
-    except OperationalError as e:
+    except DatabaseError as e:
         raise CliError(f"cannot read database {args.db}: {getattr(e, 'orig', None) or e}")
     _print_json(_summary(inputs))
     return 0
