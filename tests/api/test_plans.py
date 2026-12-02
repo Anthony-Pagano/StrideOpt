@@ -1,3 +1,5 @@
+import logging
+import os
 import sqlite3
 import time
 import uuid
@@ -7,6 +9,7 @@ from concurrent.futures.process import BrokenProcessPool
 import pytest
 from api_fixtures import engine_profile_json, profile_body, wait_for
 from fastapi.testclient import TestClient
+from optimiser.config.loader import ConfigError
 from optimiser.events.db import DistributionNotFound
 
 import api.main as main
@@ -174,15 +177,79 @@ def test_done_callback_leaves_finished_and_cancelled_jobs_alone(api_settings):
     assert store.get(cancelled).status == "queued"
 
 
-def test_failed_submit_fails_the_job(client, api_settings, monkeypatch):
-    def broken(*a, **k):
+class BrokenPool:
+    def __init__(self, *a, **k):
+        pass
+
+    def submit(self, *a, **k):
         raise BrokenProcessPool("a child process terminated abruptly")
 
-    monkeypatch.setattr(client.app.state.pool, "submit", broken)
+    def shutdown(self, *a, **k):
+        pass
+
+
+def test_failed_submit_retry_fails_the_job(client, monkeypatch):
+    # The pool is broken, and so is the replacement: the job fails rather than staying queued.
+    monkeypatch.setattr(client.app.state.pool, "submit", BrokenPool().submit)
+    monkeypatch.setattr(main, "ProcessPoolExecutor", BrokenPool)
     job_id = post_plan(client, profile_body())
+    assert isinstance(client.app.state.pool, BrokenPool)
     body = client.get(f"/api/plans/{job_id}").json()
     assert body["status"] == "failed"
     assert body["error"] == "worker process stopped unexpectedly"
+
+
+def test_dead_worker_during_shutdown_leaves_the_job_for_restart(api_settings):
+    store = JobStore(api_settings.jobs_db)
+    job_id = store.create(engine_profile_json(), time.time())
+    future: Future = Future()
+    future.set_exception(BrokenProcessPool())
+    job_done_callback(store, job_id, shutting_down=lambda: True)(future)
+    row = store.get(job_id)
+    assert row.status == "queued"
+    assert row.error is None
+
+
+def test_shutdown_sets_the_flag_before_the_pool_stops(api_settings, monkeypatch):
+    seen = []
+    with TestClient(create_app(api_settings)) as c:
+        app = c.app
+        assert app.state.shutting_down is False
+        pool = app.state.pool
+        orig = pool.shutdown
+
+        def spy(*a, **k):
+            seen.append(app.state.shutting_down)
+            orig(*a, **k)
+
+        monkeypatch.setattr(pool, "shutdown", spy)
+    assert seen == [True]
+
+
+def test_broken_pool_is_replaced(client):
+    old = client.app.state.pool
+    dead = old.submit(os._exit, 1)
+    with pytest.raises(BrokenProcessPool):
+        dead.result(timeout=60)
+    job_id = post_plan(client, profile_body())
+    assert client.app.state.pool is not old
+    body = wait_for(client, job_id)
+    assert body["status"] == "done", body
+
+
+def test_unexpected_error_is_a_json_500(api_settings, monkeypatch, caplog):
+    def boom(*a, **k):
+        raise ConfigError("x")
+
+    monkeypatch.setattr(validation, "prepare_inputs", boom)
+    with TestClient(create_app(api_settings), raise_server_exceptions=False) as c:
+        with caplog.at_level(logging.ERROR, logger="api.main"):
+            r = c.post("/api/plans", json=profile_body())
+    assert r.status_code == 500
+    assert r.json() == {"detail": "internal server error"}
+    assert "ConfigError" not in r.text
+    assert "ConfigError" in caplog.text
+    assert job_count(api_settings) == 0
 
 
 def test_startup_failure_releases_the_events_engine(api_settings, monkeypatch):

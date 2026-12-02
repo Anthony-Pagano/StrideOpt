@@ -4,15 +4,18 @@ from __future__ import annotations
 
 import logging
 import multiprocessing
+import threading
 import time
 from collections.abc import AsyncIterator, Callable, Iterator
 from concurrent.futures import Future, ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.datastructures import State
 
 from sqlalchemy.orm import Session
 
@@ -54,24 +57,51 @@ def get_session(request: Request) -> Iterator[Session]:
         yield session
 
 
-def job_done_callback(store: JobStore, job_id: str) -> Callable[[Future], None]:
+def job_done_callback(
+    store: JobStore, job_id: str, shutting_down: Callable[[], bool] = lambda: False
+) -> Callable[[Future], None]:
     """Fail the job if its future raised; run_job itself never raises, so that means the
-    worker process died (BrokenProcessPool). A future cancelled at shutdown is left queued
-    for the next startup to fail."""
+    worker process died (BrokenProcessPool). While the server is shutting down, or if the
+    future was cancelled at shutdown, the job is left as it is for the next startup to
+    fail as "server restarted"."""
 
     def done(future: Future) -> None:
         if future.cancelled():
             return
         exc = future.exception()
-        if exc is not None:
-            logger.error("job %s: worker process failed", job_id, exc_info=exc)
-            store.finish_failed(job_id, WORKER_DIED, time.time())
+        if exc is None:
+            return
+        if shutting_down():
+            logger.warning("job %s: worker stopped during shutdown", job_id)
+            return
+        logger.error("job %s: worker process failed", job_id, exc_info=exc)
+        store.finish_failed(job_id, WORKER_DIED, time.time())
 
     return done
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings if settings is not None else Settings.from_env()
+    pool_lock = threading.Lock()
+
+    def new_pool() -> ProcessPoolExecutor:
+        return ProcessPoolExecutor(
+            settings.max_workers, mp_context=multiprocessing.get_context("spawn")
+        )
+
+    def submit(state: State, job_id: str) -> Future:
+        """Submit run_job; if the pool is broken (a worker died), replace it and retry once."""
+        pool = state.pool
+        try:
+            return pool.submit(run_job, job_id, settings)
+        except BrokenProcessPool:
+            with pool_lock:
+                if state.pool is pool:  # not yet replaced by a concurrent request
+                    logger.warning("process pool broken; replacing it")
+                    pool.shutdown(wait=False, cancel_futures=True)
+                    state.pool = new_pool()
+                pool = state.pool
+            return pool.submit(run_job, job_id, settings)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -86,18 +116,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             store = JobStore(settings.jobs_db)
             store.fail_unfinished(RESTARTED, time.time())
-            pool = ProcessPoolExecutor(
-                settings.max_workers, mp_context=multiprocessing.get_context("spawn")
-            )
+            app.state.events_engine = engine
+            app.state.config = config
+            app.state.catalogue = catalogue
+            app.state.store = store
+            app.state.shutting_down = False
+            app.state.pool = new_pool()
             try:
-                app.state.events_engine = engine
-                app.state.config = config
-                app.state.catalogue = catalogue
-                app.state.store = store
-                app.state.pool = pool
                 yield
             finally:
-                pool.shutdown(wait=False, cancel_futures=True)
+                app.state.shutting_down = True
+                with pool_lock:
+                    app.state.pool.shutdown(wait=False, cancel_futures=True)
         finally:
             engine.dispose()
 
@@ -113,6 +143,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.exception_handler(RequestValidationError)
     async def _validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
         return JSONResponse(status_code=422, content={"detail": format_errors(exc.errors())})
+
+    @app.exception_handler(Exception)
+    async def _unexpected_error(request: Request, exc: Exception) -> JSONResponse:
+        logger.error(
+            "unhandled error in %s %s", request.method, request.url.path, exc_info=exc
+        )
+        return JSONResponse(status_code=500, content={"detail": "internal server error"})
 
     @app.get("/api/health", response_model=HealthOut)
     def health() -> HealthOut:
@@ -170,13 +207,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         store: JobStore = state.store
         job_id = store.create(profile.model_dump_json(), time.time())
         try:
-            future = state.pool.submit(run_job, job_id, settings)
+            future = submit(state, job_id)
         except Exception:
-            # e.g. BrokenProcessPool: never leave the job queued with nothing to run it.
+            # The retry on a fresh pool failed too: never leave the job queued with nothing
+            # to run it.
             logger.exception("job %s could not be submitted", job_id)
             store.finish_failed(job_id, WORKER_DIED, time.time())
         else:
-            future.add_done_callback(job_done_callback(store, job_id))
+            future.add_done_callback(
+                job_done_callback(store, job_id, lambda: state.shutting_down)
+            )
         return JobCreated(job_id=job_id)
 
     @app.get("/api/plans/{job_id}", response_model=JobStatusOut)
