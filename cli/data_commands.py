@@ -1,19 +1,17 @@
 import dataclasses
 import json
 import sys
-from pathlib import Path
 
-from pydantic import ValidationError
 from sqlalchemy.exc import DatabaseError
 from sqlalchemy.orm import Session
 
+from cli.common import database_errors, load_profile, require_db_file
 from cli.errors import CliError
 from optimiser.catalogue.schema import load_catalogue
-from optimiser.config.loader import ConfigError, load_config
-from optimiser.events.db import DistributionNotFound, EventNotFound, NotAnEventsDatabase, open_db
+from optimiser.config.loader import load_config
+from optimiser.events.db import open_db
 from optimiser.events.fixture import build_fixture_db
 from optimiser.profile.prepare import PlanInputs, prepare_inputs
-from optimiser.profile.schema import Profile
 
 
 def add_parsers(sub) -> None:
@@ -42,23 +40,6 @@ def _build_fixture(args) -> int:
     return 0
 
 
-def _load_profile(path: str) -> Profile:
-    try:
-        text = Path(path).read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as e:
-        raise CliError(f"cannot read profile file {path}: {getattr(e, 'strerror', None) or e}")
-    try:
-        raw = json.loads(text)
-    except ValueError as e:
-        raise CliError(f"invalid JSON in {path}: {e}")
-    try:
-        return Profile.model_validate(raw)
-    except ValidationError as e:
-        details = "; ".join(
-            f"{'.'.join(str(p) for p in err['loc']) or 'profile'}: {err['msg']}" for err in e.errors())
-        raise CliError(f"invalid profile: {details}")
-
-
 def _summary(x: PlanInputs) -> dict:
     p, d, a = x.profile, x.distributions, x.baseline.anchors
     return {
@@ -80,19 +61,15 @@ def _summary(x: PlanInputs) -> dict:
 
 
 def _profile_check(args) -> int:
-    profile = _load_profile(args.profile)
-    if not Path(args.db).is_file():
-        raise CliError(f"database file not found: {args.db}")
+    profile = load_profile(args.profile)
+    require_db_file(args.db)
     try:
-        config, catalogue = load_config(), load_catalogue()
-        with Session(open_db(args.db, create=False)) as session:
-            inputs = prepare_inputs(profile, session, config, catalogue)
-    except (EventNotFound, DistributionNotFound, NotAnEventsDatabase, ConfigError) as e:
-        raise CliError(str(e))
+        with database_errors(args.db):
+            config, catalogue = load_config(), load_catalogue()
+            with Session(open_db(args.db, create=False)) as session:
+                inputs = prepare_inputs(profile, session, config, catalogue)
     except ValueError as e:
         raise CliError(f"cannot prepare profile: {e}")
-    except DatabaseError as e:
-        raise CliError(f"cannot read database {args.db}: {getattr(e, 'orig', None) or e}")
     _print_json(_summary(inputs))
     return 0
 
