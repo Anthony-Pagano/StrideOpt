@@ -540,7 +540,7 @@ def test_eps_tie_keeps_first_and_separates_week_counters():
 - [ ] **Step 2: Run** `uv run pytest tests/unit/test_labels.py -q` — Expected: FAIL on import.
 - [ ] **Step 3: Implement `labels.py`**
 
-`prune_exact`: bucket by `week_units`; inside a bucket visit candidates in order of (cost, input position) and keep one unless an already-kept candidate dominates it (every kept one has cost ≤ its cost, so that is the full §7.3 rule; reflexive `dominates` removes duplicates). `prune_eps`: dict keyed by `(week_units, model.box_key(state, eps))`, replace only on strictly lower cost.
+`prune_exact`: bucket by `week_units`; inside a bucket visit candidates in order of (cost, input position) and keep one unless an already-kept candidate dominates it (every kept one has cost ≤ its cost; when a candidate is kept, also drop already-kept candidates of equal cost that it dominates, so the result is the §7.3 non-dominated set whatever the input order; reflexive `dominates` removes duplicates). `prune_eps`: dict keyed by `(week_units, model.box_key(state, eps))`, replace only on strictly lower cost.
 
 - [ ] **Step 4: Run** the same command — Expected: `7 passed`.
 - [ ] **Step 5: Commit** — `git commit -m "feat: exact and epsilon label pruning"`.
