@@ -1,0 +1,56 @@
+"""Race-selection settings: the packaged file and the refusals."""
+
+from __future__ import annotations
+
+import pytest
+
+from optimiser.config.loader import ConfigError
+from optimiser.events.scrapers.settings import RaceSelection, load_real_data_settings
+
+HEADER = """\
+fetch_min_interval_s: {value: 3.5, status: decision, source: "test"}
+ingest_sum_tolerance_s: {value: 7, status: assumption, source: "test"}
+"""
+
+
+def race(id="tri-a", event_type="ironman_70_3", source="zenodo_ironman",
+         keys='["a-key"]', name="Tri A", location="Somewhere"):
+    return (f'{{id: {id}, name: "{name}", event_type: {event_type}, location: "{location}", '
+            f'source: {source}, race_keys: {keys}, course_notes: "flat"}}')
+
+
+def settings_file(tmp_path, *races):
+    body = HEADER + f"races: {{value: [{', '.join(races)}], status: decision, source: test}}\n"
+    path = tmp_path / "settings.yaml"
+    path.write_text(body)
+    return path
+
+
+def test_packaged_settings_load():
+    s = load_real_data_settings()
+    assert (s.fetch_min_interval_s, s.sum_tolerance_s) == (2.0, 5)
+
+
+def test_races_parse_into_selections(tmp_path):
+    s = load_real_data_settings(settings_file(
+        tmp_path, race(),
+        race(id="mar-b", event_type="marathon", source="zenodo_marathons",
+             keys='["x", "y"]')))
+    assert (s.fetch_min_interval_s, s.sum_tolerance_s) == (3.5, 7)
+    assert s.races[0] == RaceSelection(
+        id="tri-a", name="Tri A", event_type="ironman_70_3", location="Somewhere",
+        source="zenodo_ironman", race_keys=("a-key",), course_notes="flat")
+    assert s.races[1].race_keys == ("x", "y")
+
+
+@pytest.mark.parametrize("races, needle", [
+    ([race(), race()], "duplicate"),
+    ([race(id="Bad_Id!")], "slug"),
+    ([race(event_type="curling")], "curling"),
+    ([race(source="nowhere")], "nowhere"),
+    ([race(keys="[]")], "race_keys"),
+    ([race(), race(id="tri-b")], "a-key"),
+])
+def test_invalid_settings_are_refused_naming_the_problem(tmp_path, races, needle):
+    with pytest.raises(ConfigError, match=needle):
+        load_real_data_settings(settings_file(tmp_path, *races))

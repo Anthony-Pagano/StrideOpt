@@ -10,20 +10,24 @@ import csv
 import logging
 import math
 import re
+import tempfile
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterator, Mapping, Sequence
+from typing import TYPE_CHECKING, Iterator, Mapping, Sequence
 
 import numpy as np
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from optimiser.events.db import (
-    Event, delete_event_type_distributions, write_distribution,
+    Event, delete_event_type_distributions, upsert_event, write_distribution,
 )
 from optimiser.events.quantiles import LEVELS
 from optimiser.events.types import AGE_GROUPS, GENDERS, Stratum, event_type
+
+if TYPE_CHECKING:
+    from optimiser.events.scrapers.settings import RealDataSettings
 
 NORMALISED_COLUMNS: tuple[str, ...] = (
     "event_id", "year", "gender", "age_group", "swim_s", "t1_s",
@@ -196,7 +200,7 @@ def ingest_results(
             note(event_id, stratum_key, "missing_segment")
 
     if detail is not None:
-        for event_id in sorted(detail.per_race):
+        for event_id in sorted(present_ids & detail.per_race.keys()):
             counts = detail.per_race[event_id]
             _LOG.info("%s: %s", event_id,
                       " ".join(f"{r}={counts[r]}" for r in INGEST_REASONS))
@@ -241,3 +245,128 @@ def ingest_results(
 
     return IngestReport(rows_read, non_fin, invalid, out_of_bounds, skipped, written,
                         sum_mismatch)
+
+
+def ingest_scraped(
+    session: Session, *, scraped_dir: Path, sources: Sequence[str],
+    event_types: Sequence[str], settings: "RealDataSettings",
+    bounds: Mapping[str, Mapping[str, Sequence[float]]],
+    detail: IngestDetail | None = None,
+) -> dict[str, IngestReport]:
+    """Turn the selected cached races into events and curves; the caller commits.
+
+    Everything is checked before anything is written. Returns one report per event type.
+    """
+    from optimiser.events.scrapers.cache import RowCache
+
+    selected = [r for r in settings.races if r.source in sources and r.event_type in event_types]
+    if not selected:
+        raise ValueError(
+            f"no race in the settings has source in {list(sources)} and event type in "
+            f"{list(event_types)}")
+
+    caches: dict[str, RowCache] = {}
+    attributions: dict[str, str] = {}
+    available: dict[str, dict[str, list[int]]] = {}
+    for source_id in sorted({r.source for r in selected}):
+        cache = RowCache(scraped_dir, source_id)
+        manifest = cache.manifest()
+        if manifest is None:
+            raise ValueError(
+                f"no cache for source {source_id!r}; run "
+                f"'python -m optimiser.events.scrapers fetch --source {source_id}' first")
+        caches[source_id] = cache
+        attributions[source_id] = manifest["attribution"]
+        years: dict[str, list[int]] = defaultdict(list)
+        for race in cache.races():
+            years[race.race_id].append(race.year)
+        available[source_id] = years
+    for r in selected:
+        for key in r.race_keys:
+            if key not in available[r.source]:
+                raise ValueError(
+                    f"race {r.id!r}: race_key {key!r} is not in the {r.source} cache")
+
+    selected_ids = {r.id for r in selected}
+    for etype_name in sorted({r.event_type for r in selected}):
+        others = sorted(e.id for e in session.scalars(select(Event))
+                        if e.event_type == etype_name and e.id not in selected_ids)
+        if others:
+            raise ValueError(
+                f"the database holds other {etype_name} events ({', '.join(others)}) that "
+                f"this ingest would leave without curves; use a separate --db")
+
+    for r in selected:
+        upsert_event(session, id=r.id, name=r.name, event_type=r.event_type,
+                     location=r.location, course_notes=r.course_notes)
+
+    reports: dict[str, IngestReport] = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        for etype_name in sorted({r.event_type for r in selected}):
+            races = [r for r in selected if r.event_type == etype_name]
+            path = Path(tmp) / f"{etype_name}.csv"
+            with open(path, "w", newline="", encoding="utf-8") as fh:
+                writer = csv.writer(fh)
+                writer.writerow(NORMALISED_COLUMNS)
+                for r in races:
+                    cache = caches[r.source]
+                    for key in r.race_keys:
+                        for year in sorted(available[r.source][key]):
+                            for row in cache.rows(key, year):
+                                cells = row.cells()
+                                cells[0] = r.id
+                                writer.writerow(cells)
+            source_text = "; ".join(sorted({attributions[r.source] for r in races}))
+            reports[etype_name] = ingest_results(
+                session, [path], source=source_text, bounds=bounds,
+                sum_tolerance_s=settings.sum_tolerance_s, detail=detail)
+    return reports
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    import argparse
+    import dataclasses
+    import json
+    import sys
+
+    from sqlalchemy.exc import DatabaseError
+
+    from optimiser.config.loader import ConfigError, load_config
+    from optimiser.events.db import open_db
+    from optimiser.events.scrapers.settings import load_real_data_settings
+
+    p = argparse.ArgumentParser(prog="python -m optimiser.events.ingest")
+    p.add_argument("--sources", nargs="+", required=True, metavar="ID")
+    p.add_argument("--event-types", nargs="+", required=True, metavar="TYPE")
+    p.add_argument("--db", required=True, metavar="PATH")
+    p.add_argument("--scraped-dir", type=Path, default=Path("data/scraped"))
+    p.add_argument("--settings", type=Path, default=None)
+    args = p.parse_args(argv)
+
+    session: Session | None = None
+    engine = None
+    try:
+        settings = load_real_data_settings(args.settings)
+        bounds = load_config().value("ingest_segment_bounds_s")
+        engine = open_db(args.db)
+        session = Session(engine)
+        reports = ingest_scraped(
+            session, scraped_dir=args.scraped_dir, sources=args.sources,
+            event_types=args.event_types, settings=settings, bounds=bounds)
+        session.commit()
+    except (ValueError, ConfigError, OSError, DatabaseError) as exc:
+        if session is not None:
+            session.rollback()
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    finally:
+        if session is not None:
+            session.close()
+        if engine is not None:
+            engine.dispose()
+    print(json.dumps({t: dataclasses.asdict(r) for t, r in reports.items()}))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,12 @@
+fetch_min_interval_s:
+  value: 2.0
+  status: decision
+  source: "M7 brief §5.3: at least 2 s between requests per host; a host's Crawl-delay raises it"
+ingest_sum_tolerance_s:
+  value: 5
+  status: assumption
+  source: "a finisher's five segments must add up to the total within this many seconds; allows per-segment rounding; not tuned"
+races:
+  value: []
+  status: decision
+  source: "races that become events; filled in from the first real download (plan Task 10)"

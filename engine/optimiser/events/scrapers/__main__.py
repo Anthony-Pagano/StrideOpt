@@ -15,6 +15,7 @@ import httpx
 from optimiser.events.scrapers import SOURCES, get_source
 from optimiser.events.scrapers.cache import RowCache
 from optimiser.events.scrapers.http import FetchError, PoliteClient
+from optimiser.events.scrapers.settings import load_real_data_settings
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -24,7 +25,8 @@ def _parser() -> argparse.ArgumentParser:
     f.add_argument("--source", required=True)
     f.add_argument("--scraped-dir", type=Path, default=Path("data/scraped"))
     f.add_argument("--contact", default=None)
-    f.add_argument("--min-interval", type=float, default=2.0)
+    f.add_argument("--min-interval", type=float,
+                   default=load_real_data_settings().fetch_min_interval_s)
     i = sub.add_parser("inventory", help="list the races in a cached source")
     i.add_argument("--source", required=True)
     i.add_argument("--scraped-dir", type=Path, default=Path("data/scraped"))
