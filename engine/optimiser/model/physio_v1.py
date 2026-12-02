@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any, NamedTuple
 
+import numpy as np
+
 from optimiser.catalogue.schema import Workout
 from optimiser.model.interface import StepResult
 from optimiser.config.loader import Config, ConfigError
@@ -18,6 +20,8 @@ from optimiser.profile.prepare import PlanInputs
 PhysioState = tuple[float, ...]
 
 _DAYS_PER_WEEK = 7
+
+_MAX_BOX_COUNT = 2**62      # every box index, and every intermediate of its mixed-radix sum, fits in int64
 
 
 @dataclass(frozen=True)
@@ -294,3 +298,109 @@ class PhysioModelV1:
         for x, (width, boxes) in zip(state[n:], eps.fatigue):
             keys.append(min(boxes - 1, int(x // width)))
         return tuple(keys)
+
+    # ---- batch (BatchModel): the scalar equations above, applied to columns ----------------
+
+    def _check_states(self, states: np.ndarray) -> None:
+        width = len(self.sports) + len(self.components)
+        if not isinstance(states, np.ndarray) or states.dtype != np.float64 or states.ndim != 2 \
+                or states.shape[1] != width:
+            raise ValueError(
+                f"states must be a 2-D float64 array with {width} columns, got "
+                f"{getattr(states, 'dtype', type(states).__name__)} of shape {getattr(states, 'shape', None)}")
+
+    def step_batch(self, states: np.ndarray, workout: Workout) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """`step` for every row of `states`: (feasible per row, next states and costs of the feasible rows).
+
+        Sums run over sports and components left to right, as in `step`, so feasibility and fatigue
+        are bit-identical to it; fitness and cost may differ in the last place (exp and **).
+        """
+        table = self._workouts.get(workout.id)
+        if table is None:
+            raise ValueError(f"workout {workout.id!r} is not in the catalogue this model was built with")
+        self._check_states(states)
+        own, eff, load = table
+        n = len(own)
+        rows = states.shape[0]
+        is_rest = workout.sport == "rest"
+
+        feasible = np.ones(rows, dtype=np.bool_)
+        if not is_rest:
+            for i, (o, base, per_z) in enumerate(zip(own, self._tolerance_base, self._tolerance_per_z)):
+                if o > 0.0:
+                    feasible &= ~(o > base + per_z * states[:, i])
+
+        total_own = sum(own)
+        relief: float | np.ndarray = 1.0
+        if total_own > 0.0:
+            weighted = np.zeros(rows)
+            for i, o in enumerate(own):
+                weighted = weighted + o * states[:, i]
+            relief = 1.0 / (1.0 + self._relief * (weighted / total_own))
+        next_fatigue = [mu * states[:, n + c] + ell * relief
+                        for c, (mu, ell) in enumerate(zip(self._fatigue_decay, load))]
+
+        if not is_rest:
+            for x, cap in zip(next_fatigue, self._fatigue_cap):
+                feasible &= ~(x > cap)
+
+        kept = states[feasible]
+        out = np.empty((kept.shape[0], states.shape[1]), dtype=np.float64)
+        for i, (lam, curve, e) in enumerate(zip(self._fitness_decay, self._curves, eff)):
+            f = kept[:, i]
+            out[:, i] = lam * f + _gain_batch(curve, e, f)
+        costs = np.zeros(kept.shape[0])
+        exponent = self._cost_exponent
+        for c, (x, w, cap) in enumerate(zip(next_fatigue, self._cost_weight, self._fatigue_cap)):
+            x = x[feasible]
+            out[:, n + c] = x
+            costs = costs + w * (x / cap) ** exponent
+        return feasible, out, costs
+
+    def box_count(self, eps: PhysioEps) -> int:
+        """The number of boxes `eps` divides the state space into: every box index is below it."""
+        count = math.prod(self._box_radices(eps))
+        if count > _MAX_BOX_COUNT:
+            raise ValueError(f"eps gives {count} boxes, more than a box index can hold (2**62)")
+        return count
+
+    def box_index_batch(self, states: np.ndarray, eps: PhysioEps) -> np.ndarray:
+        """One int64 per row, equal for two rows exactly when `box_key` gives them the same tuple.
+
+        Mixed radix over box_key's per-dimension keys, in box_key's order.
+        """
+        radices = self._box_radices(eps)
+        self.box_count(eps)
+        self._check_states(states)
+        n = len(self.sports)
+        index = np.zeros(states.shape[0], dtype=np.int64)
+        for d, (floor, (lo, hi, width)) in enumerate(zip(self.z_floor, eps.fitness)):
+            if hi == lo:
+                key = np.zeros(states.shape[0], dtype=np.int64)
+            else:
+                clamped = np.minimum(np.maximum(floor + states[:, d], lo), hi)
+                key = ((clamped - lo) // width).astype(np.int64)
+            index = index * radices[d] + key
+        for c, (width, boxes) in enumerate(eps.fatigue):
+            key = np.minimum(states[:, n + c] // width, boxes - 1).astype(np.int64)
+            index = index * radices[n + c] + key
+        return index
+
+    def _box_radices(self, eps: PhysioEps) -> list[int]:
+        """Boxes per dimension, in box_key's order (fitness: the clamped range; fatigue: its box count)."""
+        radices = [1 if hi == lo else int((hi - lo) // width) + 1 for lo, hi, width in eps.fitness]
+        return radices + [int(boxes) for _, boxes in eps.fatigue]
+
+
+def _gain_batch(curve: GainCurve, stimulus: float, fitness: np.ndarray) -> np.ndarray | float:
+    """`GainCurve.gain(stimulus, f)` for every f in `fitness`, with the scalar formulas."""
+    if stimulus == 0.0:
+        return 0.0
+    base = curve.gain_per_stimulus * stimulus
+    if curve.family == "exponential":
+        return base * np.exp(-fitness / curve.scale_z)
+    if curve.family == "power":
+        return base * (1.0 + fitness / curve.scale_z) ** -curve.power_exponent
+    x = (fitness - curve.logistic_midpoint_z) / curve.scale_z
+    e = np.exp(-np.abs(x))          # exp(-x) where x >= 0, exp(x) where x < 0: the two scalar branches
+    return np.where(x >= 0.0, base * e / (1.0 + e), base / (1.0 + e))
