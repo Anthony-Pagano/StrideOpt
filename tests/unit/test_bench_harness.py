@@ -37,3 +37,13 @@ def test_benchmark_instances_are_fixed():
     assert (p.num_days, len(p.workouts), p.workouts[0].id) == (21, 5, "rest")
     assert p.initial_state == model.initial_state()
     assert len(physio_problem(7)[0].workouts) == 41
+
+def test_peak_memory_is_the_workers_own_not_the_callers():
+    ballast = bytearray(b"\x01") * (400 * 1024 * 1024)            # this process now has a 400 MB peak
+    m = measure("allocate", {"mb": 10}, timeout_s=30)
+    assert m.ok and m.peak_rss_mb < 200
+    del ballast
+
+def test_a_job_that_prints_does_not_corrupt_the_result():
+    m = measure("chatty", {}, timeout_s=30)
+    assert m.ok and m.result == {"said": "hello"} and m.runtime_s == 0.0
