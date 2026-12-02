@@ -84,3 +84,22 @@ def test_load_catalogue_from_a_file(tmp_path):
 def test_unknown_id():
     with pytest.raises(KeyError, match="nope"):
         Catalogue.model_validate(valid()).by_id("nope")
+
+@pytest.mark.parametrize("field, key", [("stimulus", "run"), ("fatigue_load", "legs")])
+def test_infinite_numbers_are_rejected(field, key):
+    d = valid()
+    run_w(d)[field][key] = float("inf")
+    with pytest.raises(ValueError, match=key):
+        Catalogue.model_validate(d)
+
+@pytest.mark.parametrize("change, word", [
+    (lambda d: run_w(d)["stimulus"].update(run=0), "stimulus"),
+    (lambda d: run_w(d)["fatigue_load"].update(overall=0), "overall"),
+    (lambda d: d["workouts"][3]["stimulus"].update(run=0), "stimulus"),
+    (lambda d: d["workouts"][3]["segments"][1].update(sport="bike"), "brick"),
+])
+def test_a_session_must_train_and_cost_something(change, word):
+    d = valid()
+    change(d)
+    with pytest.raises(ValueError, match=word):
+        Catalogue.model_validate(d)

@@ -23,7 +23,7 @@ class Segment(BaseModel):
 
     duration_s: int | None = Field(default=None, gt=0)
     distance_m: int | None = Field(default=None, gt=0)
-    intensity_pct_threshold: float = Field(gt=0, le=150)
+    intensity_pct_threshold: float = Field(gt=0, le=150, allow_inf_nan=False)
     repeats: int = Field(default=1, ge=1)
     recovery_s: int = Field(default=0, ge=0)
     sport: Sport | None = None
@@ -38,17 +38,17 @@ class Segment(BaseModel):
 class Stimulus(BaseModel):
     model_config = _STRICT
 
-    swim: float = Field(ge=0)
-    bike: float = Field(ge=0)
-    run: float = Field(ge=0)
+    swim: float = Field(ge=0, allow_inf_nan=False)
+    bike: float = Field(ge=0, allow_inf_nan=False)
+    run: float = Field(ge=0, allow_inf_nan=False)
 
 
 class FatigueLoad(BaseModel):
     model_config = _STRICT
 
-    overall: float = Field(ge=0)
-    legs: float = Field(ge=0)
-    upper: float = Field(ge=0)
+    overall: float = Field(ge=0, allow_inf_nan=False)
+    legs: float = Field(ge=0, allow_inf_nan=False)
+    upper: float = Field(ge=0, allow_inf_nan=False)
 
 
 class Workout(BaseModel):
@@ -111,7 +111,16 @@ class Workout(BaseModel):
                     raise ValueError("every brick segment must have sport bike or run")
             elif seg.sport is not None and seg.sport != self.sport:
                 raise ValueError(f"segment sport {seg.sport!r} differs from workout sport {self.sport!r}")
+        if self.sport == "brick":
+            kinds = {seg.sport for seg in self.segments}
+            if not {"bike", "run"} <= kinds:
+                raise ValueError("a brick must contain at least one bike segment and one run segment")
+        if self.fatigue_load.overall <= 0:
+            raise ValueError("fatigue_load.overall must be positive for a non-rest workout")
         trained = set(self.sports)
+        for s in trained:
+            if getattr(self.stimulus, s) <= 0:
+                raise ValueError(f"stimulus for {s} must be positive: workout trains {s}")
         for s in ("swim", "bike", "run"):
             if s not in trained and getattr(self.stimulus, s) != 0:
                 raise ValueError(f"stimulus for {s} must be zero: workout does not train {s}")
