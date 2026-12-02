@@ -6,6 +6,10 @@ ingest_sum_tolerance_s:
   value: 5
   status: assumption
   source: "a finisher's five segments must add up to the total within this many seconds; allows per-segment rounding; not tuned"
+report_min_n_quantiles:
+  value: 30
+  status: decision
+  source: "the quality report leaves quantile cells blank for a stratum with fewer finishers than this, so the report cannot give back an individual's time"
 races:
   value:
     - id: im703-geelong

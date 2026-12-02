@@ -15,6 +15,7 @@ from optimiser.events.types import EVENT_TYPES
 _SLUG = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 _FIELDS = {"id", "name", "event_type", "location", "source", "race_keys", "course_notes"}
 _REQUIRED = {"id", "name", "event_type", "source", "race_keys"}
+MIN_REPORT_QUANTILE_N = 10  # report_min_n_quantiles may not be set below this
 
 
 @dataclass(frozen=True)
@@ -32,6 +33,7 @@ class RaceSelection:
 class RealDataSettings:
     fetch_min_interval_s: float
     sum_tolerance_s: float
+    report_min_n_quantiles: int
     races: tuple[RaceSelection, ...]
 
 
@@ -90,7 +92,13 @@ def load_real_data_settings(path: Path | None = None) -> RealDataSettings:
                     f"race_key {key!r} of {r.source} is listed under both "
                     f"{seen_keys[(r.source, key)]!r} and {r.id!r}")
             seen_keys[(r.source, key)] = r.id
+    min_n_quantiles = config.value("report_min_n_quantiles")
+    if (not isinstance(min_n_quantiles, int) or isinstance(min_n_quantiles, bool)
+            or min_n_quantiles < MIN_REPORT_QUANTILE_N):
+        raise ConfigError(
+            f"report_min_n_quantiles must be an integer of at least {MIN_REPORT_QUANTILE_N}")
     return RealDataSettings(
         fetch_min_interval_s=float(config.value("fetch_min_interval_s")),
         sum_tolerance_s=float(config.value("ingest_sum_tolerance_s")),
+        report_min_n_quantiles=min_n_quantiles,
         races=races)

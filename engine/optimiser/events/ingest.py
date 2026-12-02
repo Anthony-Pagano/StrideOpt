@@ -370,7 +370,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                          if (m := RowCache(args.scraped_dir, s_id).manifest()) is not None}
             text = render_quality_report(
                 session, event_types=args.event_types, detail=detail, manifests=manifests,
-                min_n=load_config().value("events_min_n"), generated_on=date.today())
+                min_n=load_config().value("events_min_n"),
+                min_n_quantiles=settings.report_min_n_quantiles, generated_on=date.today())
             try:
                 args.report.write_text(text, encoding="utf-8")
             except OSError as exc:

@@ -68,7 +68,8 @@ def sel(id, keys, event_type="ironman_70_3", source="zenodo_ironman", **kw):
 
 
 def settings(*races):
-    return RealDataSettings(fetch_min_interval_s=2.0, sum_tolerance_s=5, races=tuple(races))
+    return RealDataSettings(fetch_min_interval_s=2.0, sum_tolerance_s=5,
+                            report_min_n_quantiles=10, races=tuple(races))
 
 
 def tri_races():
@@ -231,6 +232,7 @@ def settings_yaml(tmp_path, *race_lines):
     path.write_text(
         'fetch_min_interval_s: {value: 2.0, status: decision, source: "t"}\n'
         'ingest_sum_tolerance_s: {value: 5, status: assumption, source: "t"}\n'
+        'report_min_n_quantiles: {value: 10, status: decision, source: "t"}\n'
         "races:\n  value:\n" + "".join(f"    - {line}\n" for line in race_lines)
         + '  status: decision\n  source: "t"\n')
     return path
