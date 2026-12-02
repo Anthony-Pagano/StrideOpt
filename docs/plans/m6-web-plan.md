@@ -941,31 +941,52 @@ Component file breakdown within the folders, exact Tailwind classes, icon artwor
 
 Verified on 2026-12-02 against the real API (`uv run uvicorn api.main:app --port 8000`, fixture DB from `optimiser events build-fixture`). `npm run api:snapshot && npm run api:types` gave no change in parsed content (the regenerated `openapi.json` differed only in `0.0` versus `0` number formatting, so per ruling R1 the committed file was kept), and `schema.d.ts` was identical. `npm run e2e:real` passed (1 test, 24 s; the real plan took about 20 s). No `web/src` change was needed. Nothing in `api/` was modified; the backend suggestions below are for the owner to decide.
 
-1. **Validation errors are a string, not a list (422).**
-   - Schema: `HTTPValidationError.detail` is an array of `ValidationError`.
-   - API: `detail` is one string, `"<field>: <message>; <field>: <message>"`, for every error status.
-   - Evidence: `POST /api/plans` with `goal_time_seconds: -5` returns `422 {"detail":"goal_time_seconds: Input should be greater than 0"}`; an unknown event returns `422 {"detail":"unknown goal_event_id 'nope'"}`; a 1-day block returns `422 {"detail":"the block must be at least 1 full week long"}`.
-   - UI: the client reads `detail` when it is a string and otherwise falls back to a status-based message.
-   - Suggested change: declare the 422 (and 404) response as `{detail: string}` in the OpenAPI document (`responses=` on the routes), or drop the FastAPI default 422 entry.
+Two references are used. "The contract" is the agreed HTTP contract (`docs/spec.md` section 10.1, the API table and `PlanResult`). The OpenAPI snapshot (`web/openapi.json`) is what the API publishes. Entries are grouped by which of the two the API differs from.
 
-2. **`Content-Disposition` is not exposed through CORS.**
-   - Schema: none; the export routes declare no response headers.
-   - API: the export responses carry `content-disposition: attachment; filename="strideopt-plan-<job_id>.csv"` (and `.ics`), but no `Access-Control-Expose-Headers` header is sent, so a cross-origin `fetch` from `http://localhost:5173` cannot read it. The `Origin` response shows only `access-control-allow-origin: http://localhost:5173` and `vary: Origin`.
-   - UI: builds the file name itself, `strideopt-plan-{jobId}.csv` / `.ics`, which matches the server's name.
-   - Suggested change: add `expose_headers=["Content-Disposition"]` to the `CORSMiddleware` configuration.
+### Group 1. The API differs from its own OpenAPI schema
 
-3. **Additive fields beyond the original design (confirmed on a finished plan).**
-   - `result.baseline_finish_seconds` (13050.0).
-   - `result.predicted_splits`, a free-form map of name to seconds (`{"run": 13380.77...}`, only the sports in the event).
-   - `result.search_meta` carries `eps_scale` (4.0) and `retries` (0) in addition to `mode`, `eps`, `layers`, `max_labels` and `runtime_s`; `eps` is `{"swim_min": null, "bike_min": null, "run_min": 8.0}`, so each per-sport entry (and the whole object) is nullable.
-   - Segments carry `label`, `duration_s` (nullable), `distance_m` (nullable), `target` and `repeats`; the day field is `segments_absolute`.
-   - UI: tolerates all of these through the generated types; `predicted_splits` is read as a map. Nothing was dropped or renamed.
-   - Suggested change: none required; if the owner wants a tighter contract, give `predicted_splits` explicit sport keys.
+These are real mismatches: the generated client types and the live behaviour disagree.
 
-4. **Other observations (no difference from the UI's needs).**
-   - The job status values are `queued`, `running`, `done` and `failed`; a finished job reports `done` (not `succeeded`) with `progress` 1.0. The UI already uses these.
-   - Unknown job ids return `404 {"detail":"unknown job '<id>'"}` on the status and both export routes.
-   - `POST /api/plans` returns `202 {"job_id": "..."}`.
-   - The request body uses `goal_event_id`, `race_date` and `age_group` (not `event_id` or `age`), and extra fields are rejected with `"<field>: Extra inputs are not permitted"`. A missing field produces one `field: Field required` per field in the same string, joined with `; `.
-   - The preflight allows `POST` and the `content-type` header for origin `http://localhost:5173`.
-   - A failed job could not be provoked with valid input (the cases tried were rejected up front with 422), so the exact `error` shape of a `failed` job was not observed against the real API; the UI relies on the schema (`error` string or null).
+1. **Error bodies are a string, but 422 is declared as a list.**
+   - Schema says: 422 is `HTTPValidationError`, whose `detail` is an array of `ValidationError`.
+   - API does: `detail` is one string, `"<field>: <message>; <field>: <message>"` for validation errors; 404 and 409 are `{"detail": "<string>"}` too.
+   - Evidence, 422: `POST /api/plans` with `goal_time_seconds: -5` returns `422 {"detail":"goal_time_seconds: Input should be greater than 0"}`; an unknown event returns `422 {"detail":"unknown goal_event_id 'nope'"}`; a 1-day block returns `422 {"detail":"the block must be at least 1 full week long"}`.
+   - Evidence, 404: `GET /api/plans/doesnotexist` returns `404 {"detail":"unknown job 'doesnotexist'"}`.
+   - Evidence, 409: exporting a job that is not done (`GET /api/plans/<id>/export.csv` and `.ics` on a freshly posted plan) returns `409 {"detail":"plan is not ready: status is queued"}`.
+   - 500: not observed (no 500 was provoked). Source only: `JsonServerErrors` in `api/main.py` sends `{"detail": "internal server error"}`, so the same shape is expected.
+   - UI handling: the client reads `detail` when it is a string and otherwise falls back to a status-based message.
+   - Suggested backend change (optional): declare the error responses as `{detail: string}` (`responses=` on the routes), or drop the default 422 entry. Only the OpenAPI document is wrong.
+
+2. **Undeclared 404 (and 409) on the job-status and export routes.**
+   - Schema says: `GET /api/plans/{job_id}`, `export.csv` and `export.ics` declare only `200` and `422`.
+   - API does: an unknown job id returns `404 {"detail":"unknown job '<id>'"}` on all three. The two export routes also return `409` when the job is not done.
+   - Evidence: `GET /api/plans/doesnotexist` and both export routes returned the 404 above; the 409 output is in entry 1.
+   - UI handling: the client reads the `detail` string for any error status (see entry 1).
+   - Suggested backend change (optional): add `404` (and `409` on the exports) to `responses=` on these routes.
+
+3. **`Content-Disposition` is not exposed through CORS.**
+   - Schema says: nothing; the export routes declare no response headers.
+   - API does: the export responses carry `content-disposition: attachment; filename="strideopt-plan-<job_id>.csv"` (and `.ics`), but no `Access-Control-Expose-Headers` header is sent, so a cross-origin `fetch` from `http://localhost:5173` cannot read it. With that origin the response shows only `access-control-allow-origin: http://localhost:5173` and `vary: Origin`.
+   - Evidence: response headers of the export routes with an `Origin` header.
+   - UI handling: builds the file name itself, `strideopt-plan-{jobId}.csv` / `.ics`, which matches the server's name.
+   - Suggested backend change: add `expose_headers=["Content-Disposition"]` to the `CORSMiddleware` configuration.
+
+### Group 2. The API and its OpenAPI schema agree, but differ from the spec
+
+These fields are declared in the OpenAPI document, are harmless, and are tolerated by the UI through the generated types. Nothing was dropped or renamed. The suggested action is to update the spec (section 10.1) to match the API. No backend change.
+
+4. **Additive result fields.**
+   - `result.baseline_finish_seconds` (13050.0 on the fixture plan) is not in the spec's `PlanResult`.
+   - `result.search_meta` has `eps_scale` (4.0) and `retries` (0) in addition to the spec's `mode`, `eps`, `layers`, `max_labels`, `runtime_s`.
+   - `search_meta.eps` is `{"swim_min": null, "bike_min": null, "run_min": 8.0}`: each per-sport entry (and the whole object) is nullable. The spec does not define the shape of `eps`.
+5. **`predicted_splits` is a map, not fixed keys.**
+   - The spec lists `predicted_splits: {swim, t1, bike, t2, run}`; the API declares a free-form map of name to seconds and returns only the sports in the event (`{"run": 13380.77...}` for the marathon). The UI reads it as a map.
+   - Updating the spec to "a map of the sports in the event" is enough. Explicit sport keys in the schema would be an optional design preference, not a fix.
+6. **Segment field names.**
+   - The spec lists `segments_absolute: [{duration|distance, target, repeats}]`. The API segments carry `label` (not in the spec), `duration_s` and `distance_m` (nullable, spelled with units), `target` and `repeats`. The day field is `segments_absolute`, as in the spec.
+
+### Group 3. Informational (no mismatch)
+
+- Job status values are `queued`, `running`, `done` and `failed`; a finished job reports `done` with `progress` 1.0. This matches the spec and the UI.
+- `POST /api/plans` returns `202 {"job_id": "..."}`, uses `goal_event_id`, `race_date` and `age_group`, and rejects extra request fields with `"<field>: Extra inputs are not permitted"`. A missing field gives one `field: Field required` per field in the same string.
+- The exact `error` shape of a `failed` job was not observed: valid input that fails in the engine could not be provoked (the cases tried were rejected up front with 422). The UI relies on the schema (`error` string or null).
