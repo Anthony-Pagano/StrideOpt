@@ -935,3 +935,37 @@ Component file breakdown within the folders, exact Tailwind classes, icon artwor
   - the additive fields.
 - [ ] **Step 5:** Run `npm run typecheck`, `npm run lint`, `npm test` and `npm run build`. All pass.
 - [ ] **Step 6:** Commit with `chore(web): verify against the real API; contract report`.
+
+
+## Contract report
+
+Verified on 2026-12-02 against the real API (`uv run uvicorn api.main:app --port 8000`, fixture DB from `optimiser events build-fixture`). `npm run api:snapshot && npm run api:types` gave no change in parsed content (the regenerated `openapi.json` differed only in `0.0` versus `0` number formatting, so per ruling R1 the committed file was kept), and `schema.d.ts` was identical. `npm run e2e:real` passed (1 test, 24 s; the real plan took about 20 s). No `web/src` change was needed. Nothing in `api/` was modified; the backend suggestions below are for the owner to decide.
+
+1. **Validation errors are a string, not a list (422).**
+   - Schema: `HTTPValidationError.detail` is an array of `ValidationError`.
+   - API: `detail` is one string, `"<field>: <message>; <field>: <message>"`, for every error status.
+   - Evidence: `POST /api/plans` with `goal_time_seconds: -5` returns `422 {"detail":"goal_time_seconds: Input should be greater than 0"}`; an unknown event returns `422 {"detail":"unknown goal_event_id 'nope'"}`; a 1-day block returns `422 {"detail":"the block must be at least 1 full week long"}`.
+   - UI: the client reads `detail` when it is a string and otherwise falls back to a status-based message.
+   - Suggested change: declare the 422 (and 404) response as `{detail: string}` in the OpenAPI document (`responses=` on the routes), or drop the FastAPI default 422 entry.
+
+2. **`Content-Disposition` is not exposed through CORS.**
+   - Schema: none; the export routes declare no response headers.
+   - API: the export responses carry `content-disposition: attachment; filename="strideopt-plan-<job_id>.csv"` (and `.ics`), but no `Access-Control-Expose-Headers` header is sent, so a cross-origin `fetch` from `http://localhost:5173` cannot read it. The `Origin` response shows only `access-control-allow-origin: http://localhost:5173` and `vary: Origin`.
+   - UI: builds the file name itself, `strideopt-plan-{jobId}.csv` / `.ics`, which matches the server's name.
+   - Suggested change: add `expose_headers=["Content-Disposition"]` to the `CORSMiddleware` configuration.
+
+3. **Additive fields beyond the original design (confirmed on a finished plan).**
+   - `result.baseline_finish_seconds` (13050.0).
+   - `result.predicted_splits`, a free-form map of name to seconds (`{"run": 13380.77...}`, only the sports in the event).
+   - `result.search_meta` carries `eps_scale` (4.0) and `retries` (0) in addition to `mode`, `eps`, `layers`, `max_labels` and `runtime_s`; `eps` is `{"swim_min": null, "bike_min": null, "run_min": 8.0}`, so each per-sport entry (and the whole object) is nullable.
+   - Segments carry `label`, `duration_s` (nullable), `distance_m` (nullable), `target` and `repeats`; the day field is `segments_absolute`.
+   - UI: tolerates all of these through the generated types; `predicted_splits` is read as a map. Nothing was dropped or renamed.
+   - Suggested change: none required; if the owner wants a tighter contract, give `predicted_splits` explicit sport keys.
+
+4. **Other observations (no difference from the UI's needs).**
+   - The job status values are `queued`, `running`, `done` and `failed`; a finished job reports `done` (not `succeeded`) with `progress` 1.0. The UI already uses these.
+   - Unknown job ids return `404 {"detail":"unknown job '<id>'"}` on the status and both export routes.
+   - `POST /api/plans` returns `202 {"job_id": "..."}`.
+   - The request body uses `goal_event_id`, `race_date` and `age_group` (not `event_id` or `age`), and extra fields are rejected with `"<field>: Extra inputs are not permitted"`. A missing field produces one `field: Field required` per field in the same string, joined with `; `.
+   - The preflight allows `POST` and the `content-type` header for origin `http://localhost:5173`.
+   - A failed job could not be provoked with valid input (the cases tried were rejected up front with 422), so the exact `error` shape of a `failed` job was not observed against the real API; the UI relies on the schema (`error` string or null).

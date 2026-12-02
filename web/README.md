@@ -90,10 +90,13 @@ npm run api:snapshot && npm run api:types
 
 ## Known contract differences
 
-- The API sends a few additions beyond the original design, which the UI tolerates:
+Verified against the real API; the full report with evidence is the "Contract report" at the end of `docs/plans/m6-web-plan.md`. `npm run e2e:real` passes. The backend is not changed; the suggestions are for the owner.
+
+- **Validation errors are a string, not a list.** The OpenAPI document declares 422 as a list of validation errors, but the API sends `{"detail": "<string>"}` for every error (404, 409, 422 and 500), for example `{"detail":"goal_time_seconds: Input should be greater than 0"}`. The client reads `detail` when it is a string and otherwise falls back to a message based on the status. Suggested: declare the error body as `{detail: string}`.
+- **`Content-Disposition` is not exposed through CORS.** The export responses send it, but there is no `Access-Control-Expose-Headers`, so a cross-origin `fetch` can't read it. The client builds the same name itself (`strideopt-plan-{jobId}.csv` / `.ics`). Suggested: `expose_headers=["Content-Disposition"]` in the CORS middleware.
+- **Additive fields the UI tolerates.**
   - `baseline_finish_seconds` is an extra field.
   - `search_meta` has the extra fields `eps_scale` and `retries`, and `eps` (and its per-sport entries) may be null.
   - `predicted_splits` is a free-form map of name to seconds.
   - Segments carry `label`, `duration_s`, `distance_m`, `target` and `repeats`.
-- The OpenAPI document declares 422 bodies as a list of validation errors, but the API sends `{"detail": "<string>"}` for every error (404, 409, 422 and 500). The client reads `detail` when it is a string and otherwise falls back to a message based on the status.
-- Export file names (`strideopt-plan-{jobId}.csv` / `.ics`) are built on the client, because the API's CORS settings don't expose `Content-Disposition` to a cross-origin `fetch`.
+- **Job status** values are `queued`, `running`, `done` and `failed`. The request body uses `goal_event_id`, `race_date` and `age_group`.
