@@ -12,6 +12,7 @@ planned day. The API uses that.
 
 ```bash
 uv sync
+mkdir -p data
 uv run optimiser events build-fixture --db data/events.sqlite3    # synthetic events DB (data/ is gitignored)
 uv run uvicorn api.main:app --port 8000
 ```
