@@ -1,0 +1,986 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "StrideOpt API",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/health": {
+      "get": {
+        "summary": "Health",
+        "operationId": "health_api_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/events": {
+      "get": {
+        "summary": "Events",
+        "operationId": "events_api_events_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EventOut"
+                  },
+                  "type": "array",
+                  "title": "Response Events Api Events Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/events/{event_id}/strata": {
+      "get": {
+        "summary": "Strata",
+        "operationId": "strata_api_events__event_id__strata_get",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrataOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/plans": {
+      "post": {
+        "summary": "Create Plan",
+        "operationId": "create_plan_api_plans_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobCreated"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/plans/{job_id}/export.csv": {
+      "get": {
+        "summary": "Export Csv",
+        "operationId": "export_csv_api_plans__job_id__export_csv_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/csv": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/plans/{job_id}/export.ics": {
+      "get": {
+        "summary": "Export Ics",
+        "operationId": "export_ics_api_plans__job_id__export_ics_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/calendar": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/plans/{job_id}": {
+      "get": {
+        "summary": "Get Plan",
+        "operationId": "get_plan_api_plans__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobStatusOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Benchmarks": {
+        "properties": {
+          "bike": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BikeBenchmarks"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunBenchmarks"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "swim": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SwimBenchmarks"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Benchmarks"
+      },
+      "BikeBenchmarks": {
+        "properties": {
+          "ftp_watts": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ftp Watts"
+          },
+          "twenty_min_power_watts": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Twenty Min Power Watts"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "BikeBenchmarks"
+      },
+      "DayOut": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "sport": {
+            "type": "string",
+            "enum": [
+              "swim",
+              "bike",
+              "run",
+              "brick",
+              "rest"
+            ],
+            "title": "Sport"
+          },
+          "workout_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workout Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "duration_min": {
+            "type": "integer",
+            "title": "Duration Min"
+          },
+          "segments_absolute": {
+            "items": {
+              "$ref": "#/components/schemas/SegmentOut"
+            },
+            "type": "array",
+            "title": "Segments Absolute"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "date",
+          "sport",
+          "workout_id",
+          "name",
+          "duration_min",
+          "segments_absolute"
+        ],
+        "title": "DayOut"
+      },
+      "EpsOut": {
+        "properties": {
+          "swim_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Swim Min"
+          },
+          "bike_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bike Min"
+          },
+          "run_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Min"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "swim_min",
+          "bike_min",
+          "run_min"
+        ],
+        "title": "EpsOut"
+      },
+      "EventOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "event_type": {
+            "type": "string",
+            "title": "Event Type"
+          },
+          "location": {
+            "type": "string",
+            "title": "Location"
+          },
+          "sports": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sports"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "event_type",
+          "location",
+          "sports"
+        ],
+        "title": "EventOut"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HealthOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok",
+            "title": "Status"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "HealthOut"
+      },
+      "JobCreated": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "job_id"
+        ],
+        "title": "JobCreated"
+      },
+      "JobStatusOut": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "done",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "progress": {
+            "type": "number",
+            "title": "Progress"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanResultOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "job_id",
+          "status",
+          "progress",
+          "error",
+          "result"
+        ],
+        "title": "JobStatusOut"
+      },
+      "PlanResultOut": {
+        "properties": {
+          "qualified": {
+            "type": "boolean",
+            "title": "Qualified"
+          },
+          "goal_seconds": {
+            "type": "number",
+            "title": "Goal Seconds"
+          },
+          "predicted_finish_seconds": {
+            "type": "number",
+            "title": "Predicted Finish Seconds"
+          },
+          "miss_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Miss Seconds"
+          },
+          "baseline_finish_seconds": {
+            "type": "number",
+            "title": "Baseline Finish Seconds"
+          },
+          "predicted_splits": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Predicted Splits"
+          },
+          "total_fatigue_cost": {
+            "type": "number",
+            "title": "Total Fatigue Cost"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/DayOut"
+            },
+            "type": "array",
+            "title": "Days"
+          },
+          "weekly_summary": {
+            "items": {
+              "$ref": "#/components/schemas/WeekOut"
+            },
+            "type": "array",
+            "title": "Weekly Summary"
+          },
+          "model_provenance": {
+            "items": {
+              "$ref": "#/components/schemas/ProvenanceOut"
+            },
+            "type": "array",
+            "title": "Model Provenance"
+          },
+          "search_meta": {
+            "$ref": "#/components/schemas/SearchMetaOut"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "qualified",
+          "goal_seconds",
+          "predicted_finish_seconds",
+          "miss_seconds",
+          "baseline_finish_seconds",
+          "predicted_splits",
+          "total_fatigue_cost",
+          "days",
+          "weekly_summary",
+          "model_provenance",
+          "search_meta"
+        ],
+        "title": "PlanResultOut"
+      },
+      "ProfileRequest": {
+        "properties": {
+          "goal_event_id": {
+            "type": "string",
+            "title": "Goal Event Id"
+          },
+          "goal_time_seconds": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Goal Time Seconds"
+          },
+          "block_start_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Block Start Date"
+          },
+          "race_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Race Date"
+          },
+          "weekly_hours_ceiling": {
+            "type": "number",
+            "maximum": 40.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Weekly Hours Ceiling"
+          },
+          "gender": {
+            "type": "string",
+            "enum": [
+              "male",
+              "female"
+            ],
+            "title": "Gender"
+          },
+          "age_group": {
+            "type": "string",
+            "title": "Age Group"
+          },
+          "benchmarks": {
+            "$ref": "#/components/schemas/Benchmarks"
+          },
+          "recent_weekly_hours": {
+            "$ref": "#/components/schemas/RecentWeeklyHours"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "goal_event_id",
+          "goal_time_seconds",
+          "block_start_date",
+          "race_date",
+          "weekly_hours_ceiling",
+          "gender",
+          "age_group",
+          "benchmarks",
+          "recent_weekly_hours"
+        ],
+        "title": "ProfileRequest"
+      },
+      "ProvenanceOut": {
+        "properties": {
+          "parameter": {
+            "type": "string",
+            "title": "Parameter"
+          },
+          "value": {
+            "title": "Value"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "parameter",
+          "value",
+          "status",
+          "source"
+        ],
+        "title": "ProvenanceOut"
+      },
+      "RecentWeeklyHours": {
+        "properties": {
+          "swim": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Swim"
+          },
+          "bike": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Bike"
+          },
+          "run": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Run"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "swim",
+          "bike",
+          "run"
+        ],
+        "title": "RecentWeeklyHours"
+      },
+      "RunBenchmarks": {
+        "properties": {
+          "five_k_seconds": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Five K Seconds"
+          },
+          "ten_k_seconds": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ten K Seconds"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "RunBenchmarks"
+      },
+      "SearchMetaOut": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "title": "Mode"
+          },
+          "eps": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EpsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "eps_scale": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eps Scale"
+          },
+          "retries": {
+            "type": "integer",
+            "title": "Retries"
+          },
+          "layers": {
+            "type": "integer",
+            "title": "Layers"
+          },
+          "max_labels": {
+            "type": "integer",
+            "title": "Max Labels"
+          },
+          "runtime_s": {
+            "type": "number",
+            "title": "Runtime S"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mode",
+          "eps",
+          "eps_scale",
+          "retries",
+          "layers",
+          "max_labels",
+          "runtime_s"
+        ],
+        "title": "SearchMetaOut"
+      },
+      "SegmentOut": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "duration_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration S"
+          },
+          "distance_m": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance M"
+          },
+          "target": {
+            "type": "string",
+            "title": "Target"
+          },
+          "repeats": {
+            "type": "integer",
+            "title": "Repeats"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "label",
+          "duration_s",
+          "distance_m",
+          "target",
+          "repeats"
+        ],
+        "title": "SegmentOut"
+      },
+      "StrataOut": {
+        "properties": {
+          "genders": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Genders"
+          },
+          "age_groups": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Age Groups"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "genders",
+          "age_groups"
+        ],
+        "title": "StrataOut"
+      },
+      "SwimBenchmarks": {
+        "properties": {
+          "css_400_seconds": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Css 400 Seconds"
+          },
+          "css_200_seconds": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Css 200 Seconds"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "css_400_seconds",
+          "css_200_seconds"
+        ],
+        "title": "SwimBenchmarks"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "WeekOut": {
+        "properties": {
+          "week_start": {
+            "type": "string",
+            "format": "date",
+            "title": "Week Start"
+          },
+          "minutes_used": {
+            "type": "integer",
+            "title": "Minutes Used"
+          },
+          "ceiling_minutes": {
+            "type": "integer",
+            "title": "Ceiling Minutes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "week_start",
+          "minutes_used",
+          "ceiling_minutes"
+        ],
+        "title": "WeekOut"
+      }
+    }
+  }
+}
