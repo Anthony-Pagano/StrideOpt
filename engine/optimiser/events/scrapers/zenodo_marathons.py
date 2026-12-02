@@ -7,6 +7,8 @@
 - The file contains runners' names, so it is only ever streamed. Name, country,
   home town, the source's index, the three place columns and the source's own
   sex and age-group columns are never read into a row.
+- The Marathon cell becomes a cache path and a manifest entry, so it must be
+  one of the file's ten race values (MARATHONS) or the row is malformed.
 """
 
 from __future__ import annotations
@@ -20,9 +22,14 @@ from optimiser.events.scrapers.base import (
     RowExcluded,
     age_group_for,
     parse_time_s,
+    parse_year,
     slugify,
 )
 from optimiser.events.scrapers.zenodo import ZenodoCsvSource
+
+MARATHONS = frozenset({
+    "California_International", "Chicago", "Grandmas", "Honolulu", "Houston", "LA",
+    "MarineCorps", "NYC", "Philadelphia", "Twin_Cities"})
 
 
 class ZenodoMarathons(ZenodoCsvSource):
@@ -31,17 +38,15 @@ class ZenodoMarathons(ZenodoCsvSource):
     md5 = "fa8b968dd125a5fb298f0a3e434df82f"
     attribution = ("Albrecht, Ring-Jarvi and Hammerling, Marathon Data 2000-2019, Zenodo, "
                    "doi:10.5281/zenodo.6959864, CC BY 4.0")
+    required_columns = ("Marathon", "Year", "Sex", "Age", "Time", "Gun Time")
 
     def map_record(self, record: Mapping[str, str]) -> tuple[RaceRef, ResultRow]:
         marathon = record["Marathon"].strip()
-        if not marathon:
+        if marathon not in MARATHONS:
             raise RowExcluded("malformed")
         name = f"{marathon.replace('_', ' ')} Marathon"
         race_id = slugify(name)
-        try:
-            year = int(record["Year"].strip())
-        except ValueError:
-            raise RowExcluded("malformed") from None
+        year = parse_year(record["Year"])
         gender = record["Sex"].strip().upper()
         if gender not in ("M", "F"):
             raise RowExcluded("no_stratum")

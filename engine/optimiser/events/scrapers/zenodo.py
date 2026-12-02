@@ -1,10 +1,15 @@
 """Generic source for one large CSV on zenodo.org: stream once, verify, cache.
 
-Subclasses set source_id, url, md5 and attribution and implement map_record,
-which turns one raw record into a normalised (RaceRef, ResultRow) or raises
-RowExcluded. The body is read in chunks and parsed line by line, so memory
-stays flat. Rows reach the anonymised row cache only; the log line and every
-error carry counts and ids, never row contents.
+Subclasses set source_id, url, md5, attribution and required_columns and
+implement map_record, which turns one raw record into a normalised
+(RaceRef, ResultRow) or raises RowExcluded. The body is read in chunks and
+parsed line by line, so memory stays flat. Rows reach the anonymised row cache
+only; the log line and every error carry counts and ids, never row contents.
+
+A record with a line break inside a cell is malformed: an unbalanced quote
+makes the CSV reader merge physical lines, and the merged cell could carry
+names or bibs into a race name. The URL is fixed per subclass; only the
+checksum can be overridden, and only by tests.
 """
 
 from __future__ import annotations
@@ -55,13 +60,12 @@ class ZenodoCsvSource:
     url: str
     md5: str
     attribution: str
+    required_columns: tuple[str, ...]  # every column map_record reads
 
     def __init__(self, cache_root: Path, client: PoliteClient | None = None, *,
-                 url: str | None = None, md5: str | None = None) -> None:
+                 md5: str | None = None) -> None:
         self._root = Path(cache_root)
         self._client = client
-        if url is not None:
-            self.url = url
         if md5 is not None:
             self.md5 = md5
 
@@ -95,19 +99,28 @@ class ZenodoCsvSource:
         read = kept = 0
         excluded: dict[str, int] = {}
         with self._client.stream(self.url) as chunks:
-            for record in csv.DictReader(_lines(chunks, digest)):
-                read += 1
-                try:
-                    if None in record or None in record.values():
-                        raise RowExcluded("malformed")
-                    race, row = self.map_record(record)
-                except RowExcluded as exc:
-                    excluded[exc.reason] = excluded.get(exc.reason, 0) + 1
-                except Exception:  # message may hold row content: discard it
-                    excluded["malformed"] = excluded.get("malformed", 0) + 1
-                else:
-                    writer.add(race, row)
-                    kept += 1
+            reader = csv.DictReader(_lines(chunks, digest))
+            try:
+                if not set(self.required_columns) <= set(reader.fieldnames or ()):
+                    raise FetchError(
+                        f"{self.source_id}: the file's header is missing expected columns")
+                for record in reader:
+                    read += 1
+                    try:
+                        if None in record or None in record.values():
+                            raise RowExcluded("malformed")
+                        if any("\n" in v or "\r" in v for v in record.values()):
+                            raise RowExcluded("malformed")
+                        race, row = self.map_record(record)
+                    except RowExcluded as exc:
+                        excluded[exc.reason] = excluded.get(exc.reason, 0) + 1
+                    except Exception:  # message may hold row content: discard it
+                        excluded["malformed"] = excluded.get("malformed", 0) + 1
+                    else:
+                        writer.add(race, row)
+                        kept += 1
+            except csv.Error:  # its message could quote the file: replace it
+                raise FetchError(f"{self.source_id}: the file is not readable as CSV") from None
         actual = digest.hexdigest()
         if actual != self.md5:
             raise ChecksumMismatch(

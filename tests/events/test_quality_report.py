@@ -140,7 +140,7 @@ def run_main(tmp_path, report):
         '{id: testville, name: "Testville 70.3", event_type: ironman_70_3, '
         'source: zenodo_ironman, race_keys: [ironman-70-3-testville]}',
         '{id: test-city, name: "Test City", event_type: marathon, '
-        'source: zenodo_marathons, race_keys: [test-city-marathon]}')
+        'source: zenodo_marathons, race_keys: [chicago-marathon]}')
     cfg.write_text(
         'fetch_min_interval_s: {value: 2.0, status: decision, source: "t"}\n'
         'ingest_sum_tolerance_s: {value: 5, status: assumption, source: "t"}\n'

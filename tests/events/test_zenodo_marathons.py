@@ -76,9 +76,9 @@ def records() -> list[dict[str, str]]:
 
 def test_finisher_row_maps_to_a_result_row(tmp_path):
     race, row = ZenodoMarathons(tmp_path).map_record(records()[0])
-    assert race.race_id == "test-city-marathon" and race.event_type == "marathon"
+    assert race.race_id == "chicago-marathon" and race.event_type == "marathon"
     assert row == ResultRow(
-        "test-city-marathon", 2018, "M", "30-34", None, None, None, None, None, 11130, "finisher")
+        "chicago-marathon", 2018, "M", "30-34", None, None, None, None, None, 11130, "finisher")
 
 
 def test_age_seventy_two_goes_to_the_open_group(tmp_path):
@@ -102,8 +102,8 @@ def test_manifest_counts(rig, tmp_path):
 def test_races_and_years(rig, tmp_path):
     races = rig.source(tmp_path).list_races()
     assert [(r.race_id, r.year) for r in races] == [
-        ("otherton-marathon", 2018), ("test-city-marathon", 2018), ("test-city-marathon", 2019)]
-    assert {r.name for r in races if r.race_id == "test-city-marathon"} == {"Test City Marathon"}
+        ("chicago-marathon", 2018), ("chicago-marathon", 2019), ("houston-marathon", 2018)]
+    assert {r.name for r in races if r.race_id == "chicago-marathon"} == {"Chicago Marathon"}
 
 
 def test_no_personal_cell_reaches_the_cache(rig, tmp_path):

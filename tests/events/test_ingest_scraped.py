@@ -274,7 +274,7 @@ def test_database_holds_no_identifier(tmp_path):
         '{id: testville, name: "Testville 70.3", event_type: ironman_70_3, '
         'source: zenodo_ironman, race_keys: [ironman-70-3-testville]}',
         '{id: test-city, name: "Test City", event_type: marathon, '
-        'source: zenodo_marathons, race_keys: [test-city-marathon]}')
+        'source: zenodo_marathons, race_keys: [chicago-marathon]}')
     db = tmp_path / "events.db"
     code = main(["--sources", "zenodo_ironman", "zenodo_marathons",
                  "--event-types", "ironman_70_3", "marathon", "--db", str(db),

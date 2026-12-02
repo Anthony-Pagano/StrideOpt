@@ -22,6 +22,7 @@ EXCLUSION_REASONS: tuple[str, ...] = (
 _STATUSES = ("finisher", "dnf", "dsq")
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 _DIVISION_RE = re.compile(r"^([MF])(\d{2})(?:-(\d{2})|(\+))$")
+_YEAR_RE = re.compile(r"[0-9]{4}")
 
 
 class RowExcluded(Exception):
@@ -94,6 +95,14 @@ def slugify(text: str) -> str:
     if not slug:
         raise RowExcluded("malformed")
     return slug
+
+
+def parse_year(text: str) -> int:
+    """A four-digit year from 1970 to 2100; anything else is a malformed row."""
+    text = text.strip()
+    if not _YEAR_RE.fullmatch(text) or not 1970 <= int(text) <= 2100:
+        raise RowExcluded("malformed")
+    return int(text)
 
 
 def parse_time_s(text: str) -> int | None:
