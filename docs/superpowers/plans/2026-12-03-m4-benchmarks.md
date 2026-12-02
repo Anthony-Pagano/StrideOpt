@@ -19,7 +19,7 @@ Measured on the M3 code before this plan (two-week block, example athlete, spec 
 - Python 3.12. Dependencies stay as they are. No numba, no SciPy, no Cython.
 - `engine/optimiser/search/dp.py`, `labels.py`, `brute_force.py` and `problem.py` do not change. `engine/optimiser/model/interface.py` and `toy.py` do not change. The scalar methods of `PhysioModelV1` (`step`, `overnight`, `box_key`, `race_performance`, …) keep their behaviour bit for bit.
 - The batch search implements exactly the ε algorithm of spec §7.2–7.5: same transitions, same Sunday rule, same pruning rule (lowest cost per `(week counter, box)`, earliest candidate on a cost tie), same final selection, same backpointer layout (`uint8` workout code, `uint32` parent). It is not a new algorithm and adds no heuristic.
-- Batch arithmetic must mirror the scalar arithmetic operation for operation where the result feeds a comparison: sums over sports and components are accumulated left to right with elementwise operations (no `np.dot`, no `np.sum` over an axis), so feasibility decisions and fatigue values are bit-identical to the scalar model. Only `exp` and `**` may differ from the scalar result, by rounding in the last place.
+- Batch arithmetic must mirror the scalar arithmetic operation for operation where the result feeds a comparison: sums over sports and components are accumulated exactly as the scalar code accumulates them, with elementwise operations (no `np.dot`, no `np.sum` over an axis). Where the scalar code calls Python 3.12's built-in `sum()` over floats, that is compensated (Neumaier) summation, not a plain left-to-right sum, and the batch code reproduces it elementwise with `_python_sum`. So feasibility decisions and fatigue values are bit-identical to the scalar model. Only `exp` and `**` may differ from the scalar result, by rounding in the last place. (Corrected after the final review: this line first said "left to right".)
 - No physiological or modelling constant is hard-coded (spec §0).
 - Spec §8: "Do not claim unmeasured speedups." Every number in `benchmarks/report.md` is written by a benchmark run; the report states the machine, the commit and the sizes, and says "timed out" or "not run" where that is the truth.
 - Benchmarks are not part of `uv run pytest`. A smoke test runs every benchmark in a quick mode with tiny sizes.
@@ -146,7 +146,7 @@ def box_count(self, eps: PhysioEps) -> int
 
 Rules:
 
-- Every equation is the one in `step` / `box_key`, applied to columns. Accumulate each sum over sports or components left to right with elementwise operations, in the order the scalar code uses (Global Constraints).
+- Every equation is the one in `step` / `box_key`, applied to columns. Accumulate each sum over sports or components with elementwise operations exactly as the scalar code does: where it calls the built-in `sum()` over floats (compensated, Neumaier, in Python 3.12), reproduce that with `_python_sum` (Global Constraints).
 - The tolerance check uses pre-step fitness, the cap check post-step fatigue, exactly as in `step`; rest skips both.
 - `step_batch` must not allocate per row: no Python loop over rows.
 - The three batch methods read only fields the constructor stored.
@@ -460,7 +460,7 @@ def linear_fit(xs: Sequence[float], ys: Sequence[float]) -> tuple[float, float, 
 def machine_info() -> dict      # python version, platform, processor, cpu count, git commit (short), date
 ```
 
-- Produces, in `benchmarks.worker`: `JOBS: dict[str, Callable[[dict], dict]]` and `main()`. Peak memory is `resource.getrusage(RUSAGE_SELF).ru_maxrss / 1024` (MB on Linux). A job times its own search with `time.perf_counter()` and returns it under `"runtime_s"` in its result; `main` lifts that to the top level.
+- Produces, in `benchmarks.worker`: `JOBS: dict[str, Callable[[dict], dict]]` and `main()`. Peak memory is `VmHWM` from `/proc/self/status` (the worker's own peak, reset on exec), with `resource.getrusage(RUSAGE_SELF).ru_maxrss` as the fallback where `/proc` is not available (kilobytes on Linux, bytes on macOS). (Corrected after the final review: this line first named `ru_maxrss` alone.) A job times its own search with `time.perf_counter()` and returns it under `"runtime_s"` in its result; `main` lifts that to the top level.
 - Produces, in `benchmarks.problems`: the fixed instances, as plain functions that build a `SearchProblem`:
 
 ```python
