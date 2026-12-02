@@ -71,6 +71,8 @@ def test_profile_errors_exit_2(capsys, tmp_path):
         code, io = run(capsys, *argv)
         assert code == 2 and io.out == "" and len(io.err.strip().splitlines()) == 1
 
-def test_out_in_a_missing_directory_is_refused_before_the_search(capsys, tmp_path):
+def test_out_in_a_missing_directory_is_refused_before_the_search(capsys, tmp_path, monkeypatch):
+    monkeypatch.setattr("cli.plan_command.load_profile",
+                        lambda *a, **k: pytest.fail("--out was not checked before loading the profile"))
     code, io = run(capsys, "--profile", str(EXAMPLE), "--db", DB, "--out", str(tmp_path / "missing" / "plan.json"))
     assert code == 2 and io.out == "" and len(io.err.strip().splitlines()) == 1     # the 20-day example is never searched
