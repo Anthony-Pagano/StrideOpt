@@ -4,3 +4,7 @@ __pycache__/
 .hypothesis/
 *.egg-info/
 dist/
+
+# M7: scraped rows and caches are never committed
+data/raw_cache/
+data/scraped/
