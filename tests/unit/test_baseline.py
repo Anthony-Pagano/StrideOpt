@@ -79,3 +79,23 @@ def test_single_sport_event_uses_the_total_segment():
     b = compute_baseline(Anchors(None, RUN, None), dists, CFG)
     assert list(b.sports) == ["run"]
     assert b.sports["run"].z == pytest.approx(dists.segments["total"].time_to_z(42195 / (3.6 * 0.90)))
+
+def test_in_range_athlete_is_not_clamped_and_both_splits_agree():
+    b = compute_baseline(Anchors(250, RUN, CSS), sample_distributions("ironman_70_3"), CFG)
+    for s in b.sports.values():
+        assert s.clamped is False and s.benchmark_split_s == pytest.approx(s.split_s)
+
+def test_athlete_slower_than_the_curve_is_flagged_and_uses_the_curve_split():
+    dists = sample_distributions("ironman_70_3")
+    b = compute_baseline(Anchors(None, 1.0, None), dists, CFG)
+    run, bike = b.sports["run"], b.sports["bike"]
+    assert run.clamped is True and run.z == pytest.approx(-Z_MAX)
+    assert run.split_s == pytest.approx(9950)                       # the slowest stored run quantile
+    assert run.benchmark_split_s == pytest.approx(21097.5 / 0.88)   # what the benchmark itself implies
+    assert bike.clamped is True and bike.extrapolated is True and bike.benchmark_split_s is None
+    assert bike.split_s == pytest.approx(dists.segments["bike"].z_to_time(bike.z))
+
+def test_strongest_sport_at_the_top_clamp():
+    b = compute_baseline(Anchors(None, 20.0, None), sample_distributions("ironman_70_3"), CFG)
+    assert b.sports["run"].clamped is True and b.sports["run"].z == pytest.approx(Z_MAX)
+    assert b.sports["bike"].z == pytest.approx(Z_MAX - 0.5) and b.sports["bike"].clamped is False

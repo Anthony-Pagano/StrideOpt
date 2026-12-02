@@ -2,8 +2,10 @@ import json
 from pathlib import Path
 
 import pytest
+from sqlalchemy.orm import Session
 
 from cli.main import main
+from optimiser.events.db import open_db, upsert_event
 
 def test_build_fixture_creates_the_database(tmp_path, capsys):
     db = tmp_path / "events.sqlite"
@@ -42,6 +44,7 @@ def test_profile_check_prints_the_prepared_inputs(db, capsys):
     assert out["block"] == {"start_date": "2027-01-04", "race_date": "2027-04-25", "num_days": 111, "ceiling_minutes": 600}
     assert [b["sport"] for b in out["baseline"]] == ["swim", "bike", "run"]
     assert out["anchors"]["ftp_watts"] == 250 and out["workouts_in_scope"] == 41 and out["goal_seconds"] == 18000
+    assert list(out["baseline"][0]) == ["sport", "z", "split_seconds", "extrapolated", "clamped", "benchmark_split_seconds"]
 
 def test_profile_check_flags_extrapolated_sports(db, capsys, tmp_path):
     path = edited(tmp_path, benchmarks={"run": {"five_k_seconds": 1320}})
@@ -74,3 +77,21 @@ def test_db_file_that_is_not_sqlite_exits_2(capsys, tmp_path):
         io = capsys.readouterr()
         assert io.out == "" and len(io.err.strip().splitlines()) == 1
     assert bogus.read_text().startswith("this is not a database")
+
+def test_profile_check_on_an_empty_file_exits_2_and_leaves_it_untouched(capsys, tmp_path):
+    empty = tmp_path / "events.sqlite"
+    empty.write_bytes(b"")
+    code, io = check(capsys, "--profile", str(EXAMPLE), "--db", str(empty))
+    assert code == 2 and io.out == "" and len(io.err.strip().splitlines()) == 1
+    assert empty.stat().st_size == 0
+
+def test_profile_check_on_an_event_without_distributions_exits_2(capsys, tmp_path):
+    path = tmp_path / "events.sqlite"
+    engine = open_db(path)
+    with Session(engine) as s:
+        upsert_event(s, id="synthetic-703", name="x", event_type="ironman_70_3")
+        s.commit()
+    engine.dispose()
+    code, io = check(capsys, "--profile", str(EXAMPLE), "--db", str(path))
+    assert code == 2 and io.out == "" and len(io.err.strip().splitlines()) == 1
+    assert "synthetic-703" in io.err and "30-34" in io.err

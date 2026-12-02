@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 from typing import Mapping, Sequence
+from urllib.parse import quote
 
-from sqlalchemy import JSON, ForeignKey, Engine, create_engine, delete, select
+from sqlalchemy import JSON, ForeignKey, Engine, create_engine, delete, inspect, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 from sqlalchemy.pool import StaticPool
 
@@ -53,7 +55,32 @@ class DistributionNotFound(LookupError):
     pass
 
 
-def open_db(path: str | Path) -> Engine:
+class NotAnEventsDatabase(LookupError):
+    pass
+
+
+def _open_read_only(path: str | Path) -> Engine:
+    if str(path) == ":memory:" or not Path(path).is_file():
+        raise NotAnEventsDatabase(f"{path} is not an events database: file not found")
+    uri = f"file:{quote(str(path))}?mode=ro"
+    engine = create_engine("sqlite://", creator=lambda: sqlite3.connect(uri, uri=True))
+    opened = False
+    try:
+        tables = set(inspect(engine).get_table_names())  # reads the file, so open errors surface here
+        missing = sorted({Event.__tablename__, EventDistribution.__tablename__} - tables)
+        if missing:
+            raise NotAnEventsDatabase(f"{path} is not an events database: no table {', '.join(missing)}")
+        opened = True
+        return engine
+    finally:
+        if not opened:  # the caller never sees this engine, so release it here
+            engine.dispose()
+
+
+def open_db(path: str | Path, *, create: bool = True) -> Engine:
+    """Open the events database. With create=False (the read path) nothing is created or written."""
+    if not create:
+        return _open_read_only(path)
     if str(path) == ":memory:":
         engine = create_engine(
             "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
@@ -126,7 +153,7 @@ def _rows(session: Session, event_id: str | None, etype: str, stratum: Stratum) 
 
 
 def get_event_distributions(
-    session: Session, event_id: str, stratum: Stratum, min_n: int
+    session: Session, event_id: str, stratum: Stratum, *, min_n: int, min_n_pooled: int
 ) -> EventDistributions:
     event = session.get(Event, event_id)
     if event is None:
@@ -141,6 +168,9 @@ def get_event_distributions(
     where = f"event {event_id!r}, stratum {stratum.gender} {stratum.age_group}"
     if "total" not in rows:
         raise DistributionNotFound(f"no 'total' distribution for {where}")
+    if pooled and rows["total"].n < min_n_pooled:
+        raise DistributionNotFound(
+            f"too few finishers in the pooled curve for {where}: n={rows['total'].n} < {min_n_pooled}")
     for seg in etype.segments:
         if seg not in rows:
             raise DistributionNotFound(f"no {seg!r} distribution for {where}")

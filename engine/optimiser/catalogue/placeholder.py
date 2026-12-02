@@ -88,7 +88,8 @@ def placeholder_numbers(
     sport: str, segments: Sequence[Segment], config: Config
 ) -> tuple[Stimulus, FatigueLoad]:
     c = config.value("catalogue_placeholder")
-    rec = (c["recovery_intensity_pct"] / 100) ** 2
+    exponent = c["intensity_exponent"]
+    rec = (c["recovery_intensity_pct"] / 100) ** exponent
     load = {"swim": 0.0, "bike": 0.0, "run": 0.0}
     for seg in segments:
         s = seg.sport if seg.sport is not None else sport
@@ -96,7 +97,7 @@ def placeholder_numbers(
             raise ValueError(f"segment has no trainable sport (workout sport {sport!r})")
         assert seg.duration_s is not None, "v1 segments are time-based"
         load[s] += 100 * seg.repeats * (
-            seg.duration_s / 3600 * (seg.intensity_pct_threshold / 100) ** 2
+            seg.duration_s / 3600 * (seg.intensity_pct_threshold / 100) ** exponent
             + seg.recovery_s / 3600 * rec
         )
     legs = sum(load[s] * c["leg_factor"][s] for s in load)

@@ -66,3 +66,9 @@ def test_infinite_inputs_still_clamp():
     assert LINEAR.time_to_z(-math.inf) == pytest.approx(Z_MAX)
     assert LINEAR.z_to_time(math.inf) == pytest.approx(1010)
     assert LINEAR.z_to_time(-math.inf) == pytest.approx(1990)
+
+def test_ties_at_the_ends_take_the_clamp_level():
+    q = [1000.0] * 5 + [1000 + 10 * (i - 5) for i in range(6, 100)]
+    d = QuantileDistribution(tuple(q))
+    assert d.time_to_z(1000) == pytest.approx(Z_MAX)                 # clamp wins over the mean-of-levels rule
+    assert d.time_to_z(1000.001) < d.time_to_z(1000)

@@ -4,6 +4,10 @@ events_min_n:
   value: 200
   status: assumption
   source: "spec §5.1 proposed default; not tuned"
+events_min_n_pooled:
+  value: 30
+  status: assumption
+  source: "minimum finishers for a pooled curve to be used at all; below it the lookup fails rather than serve a near-flat curve; not tuned"
 ingest_segment_bounds_s:
   value:
     ironman_70_3: {swim: [600, 7200], t1: [30, 3600], bike: [5400, 28800], t2: [30, 3600], run: [3600, 28800], total: [10800, 61200]}
@@ -46,8 +50,9 @@ bike_speed_model:
   source: "placeholder flat-course model: power = (½·ρ·CdA·v³ + Crr·m·g·v) / efficiency; rider values are generic, not the athlete's"
 catalogue_placeholder:
   value:
+    intensity_exponent: 2
     recovery_intensity_pct: 50
     leg_factor: {swim: 0.2, bike: 1.0, run: 1.3}
     upper_factor: {swim: 1.0, bike: 0.1, run: 0.1}
   status: assumption
-  source: "placeholder load formula for catalogue v1: 100 · hours · (intensity/100)² per sport, split to legs/upper by these factors; not validated"
+  source: "placeholder load formula for catalogue v1: 100 · hours · (intensity/100)^exponent per sport, split to legs/upper by these factors; not validated"

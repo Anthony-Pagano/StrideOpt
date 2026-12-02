@@ -13,6 +13,10 @@ def test_single_sport_type_uses_total():
     assert t.sports == ("run",) and t.segments == ("total",)
     assert t.segment_for("run") == "total" and t.transition_segments == ()
 
+def test_segment_for_a_sport_the_event_does_not_have_is_an_error():
+    with pytest.raises(ValueError, match="bike.*marathon"):
+        event_type("marathon").segment_for("bike")
+
 def test_unknown_type_lists_known_names():
     with pytest.raises(ValueError, match="marathon"):
         event_type("ultra")

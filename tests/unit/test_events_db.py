@@ -1,8 +1,10 @@
 import pytest
 from sqlalchemy.orm import Session
 from data_fixtures import linear_quantiles
-from optimiser.events.db import (DistributionNotFound, EventNotFound, get_event_distributions,
+from optimiser.config.loader import load_config
+from optimiser.events.db import (DistributionNotFound, EventNotFound, NotAnEventsDatabase, get_event_distributions,
                                  list_events, open_db, upsert_event, write_distribution)
+from optimiser.events.fixture import build_fixture_db
 from optimiser.events.types import Stratum
 
 M3034 = Stratum("M", "30-34")
@@ -35,7 +37,7 @@ def test_upsert_event_rejects_unknown_type(session):
 def test_specific_race_used_when_n_reaches_min_n(session):
     seed(session, "m1", n=200)
     seed(session, None, n=5000, lo=10000, hi=20000)
-    d = get_event_distributions(session, "m1", M3034, min_n=200)
+    d = get_event_distributions(session, "m1", M3034, min_n=200, min_n_pooled=2)
     assert (d.pooled, d.n, d.source, d.years) == (False, 200, "test", "2024")
     assert set(d.segments) == {"total"} and d.segments["total"].median == 14000
     assert d.event_type.name == "marathon" and d.stratum == M3034
@@ -43,31 +45,46 @@ def test_specific_race_used_when_n_reaches_min_n(session):
 def test_pooled_used_when_specific_n_is_below_min_n(session):
     seed(session, "m1", n=199)
     seed(session, None, n=5000, lo=10000, hi=20000)
-    d = get_event_distributions(session, "m1", M3034, min_n=200)
+    d = get_event_distributions(session, "m1", M3034, min_n=200, min_n_pooled=2)
     assert (d.pooled, d.n) == (True, 5000) and d.segments["total"].median == 15000
 
 def test_pooled_used_when_the_race_has_no_row_for_the_stratum(session):
     seed(session, None, n=5000)
-    assert get_event_distributions(session, "m1", M3034, min_n=200).pooled is True
+    assert get_event_distributions(session, "m1", M3034, min_n=200, min_n_pooled=2).pooled is True
+
+def test_pooled_curve_below_the_floor_is_refused(session):
+    seed(session, None, n=29)
+    with pytest.raises(DistributionNotFound, match="too few finishers"):
+        get_event_distributions(session, "m1", M3034, min_n=200, min_n_pooled=30)
+
+def test_pooled_curve_at_the_floor_is_served(session):
+    seed(session, None, n=30)
+    assert get_event_distributions(session, "m1", M3034, min_n=200, min_n_pooled=30).pooled is True
+
+def test_pooled_rows_of_another_event_type_or_stratum_are_never_returned(session):
+    seed(session, None, n=5000, event_type="ironman_70_3", segments=TRI)       # other type
+    seed(session, None, n=5000, stratum=Stratum("F", "30-34"))                  # other stratum
+    with pytest.raises(DistributionNotFound):
+        get_event_distributions(session, "m1", M3034, min_n=200, min_n_pooled=2)
 
 def test_no_distribution_names_event_and_stratum(session):
     seed(session, "m1", n=500, stratum=Stratum("F", "30-34"))
     with pytest.raises(DistributionNotFound) as err:
-        get_event_distributions(session, "m1", M3034, min_n=200)
+        get_event_distributions(session, "m1", M3034, min_n=200, min_n_pooled=2)
     assert "m1" in str(err.value) and "30-34" in str(err.value)
 
 def test_unknown_event(session):
     with pytest.raises(EventNotFound, match="nope"):
-        get_event_distributions(session, "nope", M3034, min_n=200)
+        get_event_distributions(session, "nope", M3034, min_n=200, min_n_pooled=2)
 
 def test_triathlon_returns_every_segment(session):
     seed(session, "t1", n=300, event_type="ironman_70_3", segments=TRI)
-    assert set(get_event_distributions(session, "t1", M3034, min_n=200).segments) == set(TRI)
+    assert set(get_event_distributions(session, "t1", M3034, min_n=200, min_n_pooled=2).segments) == set(TRI)
 
 def test_missing_segment_is_an_error_naming_it(session):
     seed(session, "t1", n=300, event_type="ironman_70_3", segments=("swim", "t1", "bike", "t2", "total"))
     with pytest.raises(DistributionNotFound, match="run"):
-        get_event_distributions(session, "t1", M3034, min_n=200)
+        get_event_distributions(session, "t1", M3034, min_n=200, min_n_pooled=2)
 
 def test_file_database_persists(tmp_path):
     path = tmp_path / "events.sqlite"
@@ -76,3 +93,24 @@ def test_file_database_persists(tmp_path):
         s.commit()
     with Session(open_db(path)) as s:
         assert [e.id for e in list_events(s)] == ["m1"]
+
+def test_read_path_refuses_an_empty_file_and_leaves_it_untouched(tmp_path):
+    path = tmp_path / "empty.sqlite"
+    path.write_bytes(b"")
+    with pytest.raises(NotAnEventsDatabase):
+        open_db(path, create=False)
+    assert path.stat().st_size == 0
+
+def test_read_path_refuses_a_missing_file_without_creating_it(tmp_path):
+    path = tmp_path / "none.sqlite"
+    with pytest.raises(NotAnEventsDatabase):
+        open_db(path, create=False)
+    assert not path.exists()
+
+def test_read_path_opens_a_fixture_built_database(tmp_path):
+    path = tmp_path / "events.sqlite"
+    build_fixture_db(path, load_config())
+    engine = open_db(path, create=False)
+    with Session(engine) as s:
+        assert [e.id for e in list_events(s)] == ["synthetic-703", "synthetic-marathon"]
+    engine.dispose()

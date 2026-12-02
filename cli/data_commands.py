@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from cli.errors import CliError
 from optimiser.catalogue.schema import load_catalogue
 from optimiser.config.loader import ConfigError, load_config
-from optimiser.events.db import DistributionNotFound, EventNotFound, open_db
+from optimiser.events.db import DistributionNotFound, EventNotFound, NotAnEventsDatabase, open_db
 from optimiser.events.fixture import build_fixture_db
 from optimiser.profile.prepare import PlanInputs, prepare_inputs
 from optimiser.profile.schema import Profile
@@ -69,7 +69,8 @@ def _summary(x: PlanInputs) -> dict:
                   "num_days": p.num_days, "ceiling_minutes": p.ceiling_minutes},
         "anchors": {"ftp_watts": a.ftp_watts, "run_threshold_speed_mps": a.run_threshold_speed_mps,
                     "css_speed_mps": a.css_speed_mps},
-        "baseline": [{"sport": s.sport, "z": s.z, "split_seconds": s.split_s, "extrapolated": s.extrapolated}
+        "baseline": [{"sport": s.sport, "z": s.z, "split_seconds": s.split_s, "extrapolated": s.extrapolated,
+                      "clamped": s.clamped, "benchmark_split_seconds": s.benchmark_split_s}
                      for s in x.baseline.sports.values()],
         "transition_seconds": dict(x.transition_seconds),
         "baseline_finish_seconds": x.baseline_finish_seconds,
@@ -84,9 +85,9 @@ def _profile_check(args) -> int:
         raise CliError(f"database file not found: {args.db}")
     try:
         config, catalogue = load_config(), load_catalogue()
-        with Session(open_db(args.db)) as session:
+        with Session(open_db(args.db, create=False)) as session:
             inputs = prepare_inputs(profile, session, config, catalogue)
-    except (EventNotFound, DistributionNotFound, ConfigError) as e:
+    except (EventNotFound, DistributionNotFound, NotAnEventsDatabase, ConfigError) as e:
         raise CliError(str(e))
     except ValueError as e:
         raise CliError(f"cannot prepare profile: {e}")

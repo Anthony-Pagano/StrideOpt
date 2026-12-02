@@ -46,8 +46,9 @@ class SwimBenchmarks(BaseModel):
 
     @model_validator(mode="after")
     def _order(self) -> SwimBenchmarks:
-        if self.css_400_seconds <= self.css_200_seconds:
-            raise ValueError("css_400_seconds must be greater than css_200_seconds")
+        if self.css_400_seconds < 2 * self.css_200_seconds:
+            raise ValueError("css_400_seconds must be at least twice css_200_seconds "
+                             "(a 400 m cannot be swum at a faster pace than a 200 m)")
         return self
 
 

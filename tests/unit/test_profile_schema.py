@@ -23,6 +23,10 @@ def test_benchmarks_are_optional_per_sport():
     p = Profile.model_validate(d)
     assert p.benchmarks.run is None and p.benchmarks.swim is None
 
+def test_swim_400_at_exactly_twice_the_200_is_accepted():
+    d = valid(); d["benchmarks"]["swim"] = {"css_400_seconds": 420, "css_200_seconds": 210}
+    assert Profile.model_validate(d).benchmarks.swim.css_400_seconds == 420
+
 @pytest.mark.parametrize("change, word", [
     (lambda d: d.update(race_date="2027-01-04"), "race_date"),
     (lambda d: d.update(race_date="2026-12-25"), "race_date"),
@@ -36,6 +40,7 @@ def test_benchmarks_are_optional_per_sport():
     (lambda d: d["benchmarks"].update(run={}), "five_k_seconds"),
     (lambda d: d["benchmarks"].update(swim={"css_400_seconds": 440}), "css_200_seconds"),
     (lambda d: d["benchmarks"].update(swim={"css_400_seconds": 200, "css_200_seconds": 210}), "css_400_seconds"),
+    (lambda d: d["benchmarks"].update(swim={"css_400_seconds": 300, "css_200_seconds": 200}), "css_400_seconds"),
     (lambda d: d["benchmarks"]["bike"].update(ftp_watts=-5), "ftp_watts"),
     (lambda d: d["benchmarks"]["bike"].update(ftp_watts=float("nan")), "ftp_watts"),
     (lambda d: d.update(goal_time_seconds=float("inf")), "goal_time_seconds"),

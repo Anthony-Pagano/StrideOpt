@@ -5,6 +5,7 @@ def test_default_config_loads_values():
     cfg = load_config()
     assert cfg.value("bike_ftp_from_20min_factor") == 0.95
     assert cfg.value("events_min_n") == 200
+    assert cfg.value("events_min_n_pooled") == 30
     assert cfg.value("run_race_fraction_of_threshold_speed")["marathon"] == 0.90
     assert cfg.value("ingest_segment_bounds_s")["10k"]["total"] == [1500, 10800]
 
@@ -17,7 +18,7 @@ def test_param_metadata_and_sorted_provenance():
     cfg = load_config()
     assert cfg.param("missing_benchmark_z_penalty").status == "assumption"
     names = [p.name for p in cfg.provenance()]
-    assert names == sorted(names) and len(names) == 11
+    assert names == sorted(names) and len(names) == 12
 
 def test_unknown_name_raises_config_error_naming_it():
     with pytest.raises(ConfigError, match="no_such_param"):

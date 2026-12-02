@@ -3,7 +3,7 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 from optimiser.catalogue.schema import load_catalogue
 from optimiser.config.loader import load_config
-from optimiser.events.db import DistributionNotFound, EventNotFound
+from optimiser.events.db import DistributionNotFound, EventNotFound, open_db, upsert_event
 from optimiser.profile.prepare import prepare_inputs
 from optimiser.profile.schema import Profile
 
@@ -23,6 +23,11 @@ def test_full_triathlon_profile(fixture_engine):
     splits = sum(s.split_s for s in x.baseline.sports.values())
     assert x.baseline_finish_seconds == pytest.approx(splits + sum(x.transition_seconds.values()))
     assert 17500 < x.baseline_finish_seconds < 21000          # about 5 h 20 min for this athlete
+    s = x.baseline.sports
+    assert (s["swim"].split_s, s["bike"].split_s, s["run"].split_s) == pytest.approx((2300.0, 9643.2, 6673.3), abs=1.0)
+    assert (s["swim"].z, s["bike"].z, s["run"].z) == pytest.approx((-0.05, 0.47, 0.69), abs=0.02)
+    assert x.baseline_finish_seconds == pytest.approx(19156, abs=3)
+    assert not any(b.clamped for b in s.values())
 
 def test_fitter_athlete_has_higher_z_and_faster_finish(fixture_engine):
     base = prepare(fixture_engine)
@@ -49,3 +54,12 @@ def test_unknown_event(fixture_engine):
 def test_no_benchmark_for_the_event(fixture_engine):
     with pytest.raises(ValueError, match="at least one benchmark"):
         prepare(fixture_engine, goal_event_id="synthetic-marathon", benchmarks={"bike": {"ftp_watts": 250}})
+
+def test_event_without_distributions(tmp_path):
+    engine = open_db(tmp_path / "events.sqlite")
+    with Session(engine) as s:
+        upsert_event(s, id="synthetic-703", name="x", event_type="ironman_70_3")
+        s.commit()
+    with pytest.raises(DistributionNotFound, match="synthetic-703"):
+        prepare(engine)
+    engine.dispose()

@@ -8,6 +8,7 @@ from typing import Mapping
 
 from optimiser.config.loader import Config, ConfigError
 from optimiser.events.db import EventDistributions
+from optimiser.events.quantiles import Z_MAX
 from optimiser.events.types import EventType, Sport
 from optimiser.profile.anchors import Anchors
 
@@ -70,9 +71,11 @@ def anchor_from_split_s(sport: Sport, split_s: float, event: EventType, config: 
 class SportBaseline:
     sport: Sport
     z: float
-    split_s: float
+    split_s: float                       # always dist.z_to_time(z): the split the quantile curve gives for this z
     anchor: float
     extrapolated: bool
+    clamped: bool                        # the athlete lies outside the curve's 1-99 % range for this sport
+    benchmark_split_s: float | None      # the split model's prediction from the athlete's own anchor; None when extrapolated
 
 
 @dataclass(frozen=True)
@@ -91,9 +94,11 @@ def compute_baseline(anchors: Anchors, distributions: EventDistributions, config
     for sport in event.sports:
         anchor = anchors.for_sport(sport)
         if anchor is not None:
-            split = predicted_split_s(sport, anchor, event, config)
-            z = segs[event.segment_for(sport)].time_to_z(split)
-            measured[sport] = SportBaseline(sport, z, split, anchor, False)
+            dist = segs[event.segment_for(sport)]
+            benchmark = predicted_split_s(sport, anchor, event, config)
+            z = dist.time_to_z(benchmark)
+            clamped = benchmark < dist.quantiles[0] or benchmark > dist.quantiles[98]
+            measured[sport] = SportBaseline(sport, z, dist.z_to_time(z), anchor, False, clamped, benchmark)
     if not measured:
         raise ValueError("at least one benchmark for a sport of the goal event is required")
     z_target = max(s.z for s in measured.values()) - config.value("missing_benchmark_z_penalty")
@@ -105,6 +110,7 @@ def compute_baseline(anchors: Anchors, distributions: EventDistributions, config
         dist = segs[event.segment_for(sport)]
         split = dist.z_to_time(z_target)
         result[sport] = SportBaseline(sport, dist.time_to_z(split), split,
-                                      anchor_from_split_s(sport, split, event, config), True)
+                                      anchor_from_split_s(sport, split, event, config), True,
+                                      abs(z_target) > Z_MAX, None)
     final = {s: (result[s].anchor if s in result else None) for s in ("bike", "run", "swim")}
     return Baseline(result, Anchors(final["bike"], final["run"], final["swim"]))

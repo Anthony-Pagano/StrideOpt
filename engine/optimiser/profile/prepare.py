@@ -34,7 +34,9 @@ class PlanInputs:
 
 def prepare_inputs(profile: Profile, session: Session, config: Config, catalogue: Catalogue) -> PlanInputs:
     stratum = Stratum(profile.gender, profile.age_group)
-    dists = get_event_distributions(session, profile.goal_event_id, stratum, config.value("events_min_n"))
+    dists = get_event_distributions(session, profile.goal_event_id, stratum,
+                                    min_n=config.value("events_min_n"),
+                                    min_n_pooled=config.value("events_min_n_pooled"))
     event = dists.event_type
     anchors = compute_anchors(profile.benchmarks, config)
     baseline = compute_baseline(anchors, dists, config)

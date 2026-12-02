@@ -37,6 +37,8 @@ class EventType:
         object.__setattr__(self, "distance_m", MappingProxyType(dict(self.distance_m)))
 
     def segment_for(self, sport: Sport) -> str:
+        if sport not in self.sports:
+            raise ValueError(f"sport {sport!r} is not part of event type {self.name!r}")
         return sport if len(self.sports) > 1 else "total"
 
     @property

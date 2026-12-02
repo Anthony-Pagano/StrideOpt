@@ -37,9 +37,9 @@ def test_events_are_labelled_synthetic(fixture_engine):
 
 def test_medians_match_the_parameters(fixture_engine):
     with Session(fixture_engine) as s:
-        tri_m = get_event_distributions(s, "synthetic-703", Stratum("M", "30-34"), min_n=200)
-        tri_f = get_event_distributions(s, "synthetic-703", Stratum("F", "30-34"), min_n=200)
-        mar = get_event_distributions(s, "synthetic-marathon", Stratum("M", "25-29"), min_n=200)
+        tri_m = get_event_distributions(s, "synthetic-703", Stratum("M", "30-34"), min_n=200, min_n_pooled=30)
+        tri_f = get_event_distributions(s, "synthetic-703", Stratum("F", "30-34"), min_n=200, min_n_pooled=30)
+        mar = get_event_distributions(s, "synthetic-marathon", Stratum("M", "25-29"), min_n=200, min_n_pooled=30)
     assert tri_m.segments["bike"].median == pytest.approx(10200, abs=5)
     assert tri_f.segments["bike"].median == pytest.approx(11220, abs=5)
     assert tri_m.segments["swim"].median == pytest.approx(2280, abs=3)
@@ -47,8 +47,8 @@ def test_medians_match_the_parameters(fixture_engine):
 
 def test_source_n_and_the_pooled_fallback(fixture_engine):
     with Session(fixture_engine) as s:
-        own = get_event_distributions(s, "synthetic-703", Stratum("M", "30-34"), min_n=200)
-        pooled = get_event_distributions(s, "synthetic-703", Stratum("M", "30-34"), min_n=301)
+        own = get_event_distributions(s, "synthetic-703", Stratum("M", "30-34"), min_n=200, min_n_pooled=30)
+        pooled = get_event_distributions(s, "synthetic-703", Stratum("M", "30-34"), min_n=301, min_n_pooled=30)
     assert (own.source, own.n, own.pooled, own.years) == (SYNTHETIC_SOURCE, 300, False, "2025")
     assert (pooled.pooled, pooled.n) == (True, 300)
 
@@ -57,9 +57,9 @@ def test_every_stratum_resolves_for_both_events(fixture_engine):
         for event in ("synthetic-703", "synthetic-marathon"):
             for g in GENDERS:
                 for a in AGE_GROUPS:
-                    assert get_event_distributions(s, event, Stratum(g, a), min_n=200).n == 300
+                    assert get_event_distributions(s, event, Stratum(g, a), min_n=200, min_n_pooled=30).n == 300
 
 def test_times_are_right_skewed(fixture_engine):
     with Session(fixture_engine) as s:
-        q = get_event_distributions(s, "synthetic-703", Stratum("M", "30-34"), min_n=200).segments["bike"].quantiles
+        q = get_event_distributions(s, "synthetic-703", Stratum("M", "30-34"), min_n=200, min_n_pooled=30).segments["bike"].quantiles
     assert q[89] - q[49] > q[49] - q[9]

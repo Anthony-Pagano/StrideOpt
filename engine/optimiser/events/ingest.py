@@ -91,7 +91,7 @@ def ingest_results(
                 event_id = row[0] if row else ""
                 if event_id not in event_types:
                     where = f"{Path(path).name} line {reader.line_num}"
-                    if _SLUG.match(event_id):
+                    if _SLUG.fullmatch(event_id):
                         raise ValueError(f"{where}: unknown event id {event_id!r}")
                     raise ValueError(f"{where}: event_id is not a valid id")
                 parsed.append((event_id, reader.line_num, row))
