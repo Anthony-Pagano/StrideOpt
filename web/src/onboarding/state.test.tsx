@@ -13,7 +13,7 @@ const full: WizardData = {
   dates: { start: "2027-01-04", race: "2027-04-25" },
   hours: { ceiling: 10 },
   athlete: { gender: "male", ageGroup: "30-34" },
-  benchmarks: { run: 1 },
+  benchmarks: { run: { kind: "5k", seconds: 1260 } },
   recent: { swim: 1 },
 };
 

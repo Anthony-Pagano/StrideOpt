@@ -184,6 +184,8 @@ describe("navigation", () => {
     await waitFor(() => {
       expect(h).toHaveFocus();
     });
+    // Let the age groups load first: the layout remounts when they arrive.
+    await screen.findByLabelText("Age group");
     await user.click(screen.getByRole("button", { name: "Back" }));
     const h2 = await screen.findByRole("heading", { name: "Weekly hours" });
     await waitFor(() => {

@@ -33,10 +33,28 @@ export interface AthleteData {
   gender: "male" | "female";
   ageGroup: string;
 }
-// Placeholder: Task 6 completes this type.
-export type BenchmarksData = Record<string, unknown>;
-// Placeholder: Task 6 completes this type.
-export type RecentData = Record<string, number>;
+export type InScopeSport = "swim" | "bike" | "run";
+export const IN_SCOPE_SPORTS: readonly InScopeSport[] = ["swim", "bike", "run"];
+export type BikeData = { kind: "ftp" | "twenty_min"; watts: number } | null;
+export type RunData = { kind: "5k" | "10k"; seconds: number } | null;
+export type SwimData = { t400: number; t200: number } | null;
+/** A key is present only for a sport in the event; null means "I don't have this". */
+export interface BenchmarksData {
+  bike?: BikeData;
+  run?: RunData;
+  swim?: SwimData;
+}
+export type RecentData = Partial<Record<InScopeSport, number>>;
+
+export const STEP_TITLES: Record<StepId, string> = {
+  goal: "Your goal",
+  dates: "Training block",
+  hours: "Weekly hours",
+  athlete: "About you",
+  benchmarks: "Benchmarks",
+  recent: "Recent training",
+  review: "Review",
+};
 
 export interface WizardData {
   goal?: GoalData;
@@ -54,6 +72,10 @@ export interface WizardApi {
     value: NonNullable<WizardData[K]>,
   ) => void;
   reset: () => void;
+}
+
+export function isComplete(data: WizardData): data is Required<WizardData> {
+  return STEPS.every((step) => step === "review" || data[step] !== undefined);
 }
 
 /** The first step with no saved data, or "review" when all are filled. */

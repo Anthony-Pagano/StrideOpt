@@ -1,16 +1,12 @@
 import { Navigate, useParams } from "react-router";
 import { AthleteStep } from "./steps/AthleteStep";
+import { BenchmarksStep } from "./steps/BenchmarksStep";
 import { DatesStep } from "./steps/DatesStep";
 import { GoalStep } from "./steps/GoalStep";
 import { HoursStep } from "./steps/HoursStep";
+import { RecentStep } from "./steps/RecentStep";
+import { ReviewStep } from "./steps/ReviewStep";
 import { firstIncompleteStep, STEPS, useWizard, type StepId } from "./state";
-
-// Task 6 replaces these with the real benchmarks, recent and review steps.
-const PLACEHOLDER_TITLES: Record<"benchmarks" | "recent" | "review", string> = {
-  benchmarks: "Benchmarks",
-  recent: "Recent training",
-  review: "Review",
-};
 
 function isStepId(s: string | undefined): s is StepId {
   return STEPS.some((id) => id === s);
@@ -26,12 +22,12 @@ function StepScreen({ step }: { step: StepId }) {
       return <HoursStep />;
     case "athlete":
       return <AthleteStep />;
-    default:
-      return (
-        <h1 className="p-4 text-2xl font-semibold">
-          {PLACEHOLDER_TITLES[step]}
-        </h1>
-      );
+    case "benchmarks":
+      return <BenchmarksStep />;
+    case "recent":
+      return <RecentStep />;
+    case "review":
+      return <ReviewStep />;
   }
 }
 
