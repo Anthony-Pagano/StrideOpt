@@ -1,0 +1,439 @@
+# Endurance Training Optimiser — V1 Specification
+
+Status: ready for implementation. Audience: Claude Code (and the project owner, who must be able to understand and defend every part).
+
+---
+
+## 0. How to read this spec
+
+Every modelling choice is labelled:
+
+| Label | Meaning |
+|---|---|
+| **[DECISION]** | Design decision made by the project owner. Do not change without asking. |
+| **[PROPOSED]** | Detail filled in while writing this spec, not yet discussed with the owner. Implement as written, but flag it in the PR description. |
+| **[ASSUMPTION]** | Modelling assumption to be tested. Must be a config value or swappable function, never hard-coded. |
+| **[EVIDENCE]** | Form supported by published work. Parameter values still need fitting. |
+
+**Hard rule:** no physiological constant may be hard-coded. Every one lives in `config/physio_v1.yaml` with a `status` and `source` field (§6.3).
+
+---
+
+## 1. Product scope (V1)
+
+The user picks a goal event and goal time. The system generates **one schedule for the entire training block**: for each day, either rest or one workout with its structure, duration and absolute targets (pace / power / effort). [DECISION]
+
+V1 does **not** include: wearables, activity tracking, re-planning after missed sessions, athlete fatigue self-reports, or per-workout explanations. [DECISION]
+
+Supported sports: swim, bike, run, and any combination (first real use case: Ironman 70.3). [DECISION]
+
+---
+
+## 2. What "optimal" means [DECISION]
+
+Each candidate schedule gets:
+1. **Predicted finish time** on race day — the performance the athlete can *express* on the day, after race-day fatigue (not the fitness they have built).
+2. **Fatigue cost** — accumulated slot by slot over the block (§6.2).
+
+Ranking:
+
+| Situation | Return |
+|---|---|
+| ≥1 feasible schedule has predicted time ≤ goal | The qualifying schedule with the **lowest fatigue cost** |
+| None qualifies | Report "no qualifying schedule found" and return the schedule with the **best predicted time**; ties → lower cost |
+| Exact ties | Any one (deterministic tie-break, e.g. lowest workout-id sequence) |
+
+No percentage tolerance. Example: goal 7:00 → a lower-cost 6:58 beats a higher-cost 6:45. If best options are 7:02 and 7:05, return 7:02.
+
+**Weekly ceiling consequence:** because cost is minimised, the optimiser may use fewer hours than the ceiling. The UI must say "uses X of your Y available hours" so light weeks don't look like bugs.
+
+---
+
+## 3. Architecture
+
+```
+web/  (React + TypeScript)  ──HTTP──>  api/  (FastAPI)  ──calls──>  engine/  (Python library)
+                                                                          ^
+cli/  (thin wrapper, used by tests & benchmarks) ─────────────────────────┘
+```
+
+- **engine** — all logic: athlete model interface + implementations, search, events DB access, catalogue. No HTTP, no file-format concerns beyond loading config/catalogue. [DECISION: library + FastAPI + React; CLI kept for tests/benchmarks]
+- **api** — FastAPI wrapper; runs plan generation as a background job.
+- **web** — onboarding, progress, plan view.
+- **cli** — `optimiser plan --profile me.json --out plan.json|csv`.
+
+Language/tooling [PROPOSED]: Python 3.12, NumPy, pydantic for schemas, SQLite (SQLAlchemy) for the events DB and job store, pytest + hypothesis for tests. Frontend: Vite + React + TypeScript. Optimise hot loops (numba or Rust) **only after** profiling.
+
+### Repository layout [PROPOSED]
+
+```
+engine/optimiser/
+  model/        interface.py, toy.py, physio_v1.py
+  search/       dp.py, brute_force.py, labels.py
+  events/       db.py, quantiles.py, ingest.py
+  catalogue/    schema.py, catalogue_v1.json
+  profile/      schema.py, baseline.py
+  config/       physio_v1.yaml
+api/            main.py, jobs.py
+web/            (Vite React app)
+cli/            main.py
+tests/          unit/, property/, integration/
+benchmarks/     scaling.py, speedup.py, eps_gap.py, report.md
+docs/           decisions.md (copy of §11), spec.md (this file)
+```
+
+---
+
+## 4. Time structure
+
+- **One slot per calendar day** from block start to the day before race day. D = number of days. [DECISION]
+- Each slot holds **rest or exactly one workout**. A brick (bike → run) is a single catalogue entry. [DECISION]
+- **Weekly hours ceiling**, counted per **calendar week (Mon–Sun)**. It is a ceiling, not a target. [DECISION]
+- **At least one session per calendar week** (cheap detraining safety net). [DECISION] Applies to full weeks only; a partial first/last week is exempt. [PROPOSED]
+- Race day is not a slot. After the last slot, apply one overnight step (decay/recovery, no workout) and evaluate `race_performance` on that state. [PROPOSED]
+
+---
+
+## 5. Data
+
+### 5.1 Events database [DECISION]
+
+One database for all supported events. Stores **empirical quantiles**, not mean/SD (race times are skewed). Specific races are stored, grouped by event type.
+
+```
+Event
+  id, name, event_type (ironman_70_3 | marathon | half_marathon | 10k | ...),
+  location, course_notes
+
+EventDistribution
+  event_id  (nullable)           -- specific race
+  event_type                     -- always set; rows with event_id NULL are pooled
+  segment   total | swim | t1 | bike | t2 | run      (single-sport events: total only)
+  gender, age_group              -- stratum
+  quantiles  JSON: time_seconds at p = 0.01, 0.02, ..., 0.99
+  n, source, years
+```
+
+Lookup rule: use the specific race's distribution if `n ≥ min_n` for the athlete's stratum, else the pooled event-type distribution. `min_n` is config. [PROPOSED default: 200]
+
+`quantiles.py` must provide, per (distribution):
+- `time_to_z(t)`: p = fraction faster → **performance percentile = 1 − p** so faster = higher; z = Φ⁻¹(percentile). Monotone interpolation between stored quantiles; clamp to [0.01, 0.99].
+- `z_to_time(z)`: inverse.
+- `minutes_per_z(z)`: local slope (used to size ε boxes, §7.4).
+
+**Data acquisition: scraping publicly available race results** [DECISION]. Pipeline:
+
+```
+scrapers/<source>.py  ->  normalised results CSV  ->  ingest.py  ->  EventDistribution quantiles
+```
+
+- **One adapter per results source** (`engine/optimiser/events/scrapers/`), each outputting the same normalised CSV: `event_id, year, gender, age_group, swim_s, t1_s, bike_s, t2_s, run_s, total_s, status (finisher|dnf|dsq)`. Adding a source never touches `ingest.py`.
+- **Before building any adapter:** check that source's terms of use and `robots.txt`. If they prohibit scraping, don't build that adapter; use an official export or API instead, or ask the provider. Record the outcome in the adapter's docstring.
+- **Polite scraping:** identify the client in the User-Agent, rate-limit requests (config, default ≥ 2 s between them), cache raw pages locally so reruns don't re-fetch, and never bypass logins, CAPTCHAs or paywalls.
+- **Minimise personal data:** results pages carry names. Adapters must **drop names and bib numbers at parse time** and never write them to disk or the DB. Only the fields above are kept. Only quantiles are served to the app.
+- `ingest.py` excludes DNF/DSQ rows from the time distributions (their count is stored as metadata), drops impossible segment times using configurable bounds, and computes quantiles per stratum.
+
+For development before any adapter exists, ship a clearly labelled **synthetic fixture** (`source: "synthetic fixture — not real data"`) for one 70.3 race and one marathon.
+
+### 5.2 Athlete profile (onboarding input)
+
+```
+Profile
+  goal_event_id, goal_time_seconds
+  block_start_date, race_date
+  weekly_hours_ceiling            -- [DECISION]
+  gender, age_group               -- for the DB stratum
+  benchmarks:                     -- [DECISION] anchors; each optional
+    bike:  ftp_watts | twenty_min_power_watts
+    run:   five_k_seconds | ten_k_seconds
+    swim:  css_400_seconds + css_200_seconds
+  recent_weekly_hours: {swim, bike, run}   -- [PROPOSED] see below
+```
+
+Sports in scope = sports of the goal event. Benchmarks are only required for sports in scope.
+
+**Missing benchmarks [DECISION + ASSUMPTION]:** extrapolate from the athlete's strongest sport (highest z), conservatively. Conservativeness factor is config (`status: assumption`). Real benchmarks always override extrapolation.
+
+**`recent_weekly_hours` [PROPOSED — owner should confirm]:** needed to set initial fitness (how much of current ability is decayable) and initial tolerance. Without it the model cannot distinguish a currently-trained athlete from a detrained one with the same benchmark.
+
+### 5.3 Anchors [DECISION]
+
+| Sport | Anchor | From |
+|---|---|---|
+| Bike | FTP (W) | known FTP, or 0.95 × 20-min power [ASSUMPTION, config] |
+| Run | Threshold pace | 5 km or 10 km time via a configurable conversion [ASSUMPTION] |
+| Swim | CSS | (400 − 200 m) / (t400 − t200) [EVIDENCE: standard CSS formula] |
+
+Anchors do two jobs: (1) turn relative workout intensities into absolute targets for display; (2) feed the **benchmark → event-split z** conversion (`profile/baseline.py`), which is an [ASSUMPTION] interface with a placeholder implementation (e.g. FTP → predicted 70.3 bike split via a configurable sustainable-%FTP and speed model; run threshold → off-the-bike half-marathon pace via a configurable factor).
+
+### 5.4 Workout catalogue [DECISION: catalogue of complete workouts]
+
+```
+Workout
+  id, name
+  sport:        swim | bike | run | brick | rest
+  segments:     [ { duration_s | distance_m, intensity_pct_threshold, repeats } ]
+  total_duration_min      -- multiple of 15
+  stimulus:     { swim, bike, run }        -- input to fitness response
+  fatigue_load: { overall, legs, upper }   -- input to fatigue state
+```
+
+- Intensities are **relative to the athlete's anchor**. [DECISION] Same relative workout ⇒ same stimulus for every athlete. [ASSUMPTION — agreed by owner]
+- The catalogue stores **stimulus, not gain**. Gain is computed by the model from stimulus and current fitness (diminishing returns). [DECISION]
+- A workout is all-or-nothing: if the model predicts it cannot be completed as prescribed in that state, it is infeasible in that slot. Designed easier final intervals are part of the entry. [DECISION]
+- `rest` is a catalogue entry with zero duration, stimulus and load.
+- V1 catalogue [PROPOSED]: ~40 entries spread across sports and intensities (easy, endurance, tempo, threshold, VO2 intervals, long sessions, bricks). All stimulus/load numbers are `status: assumption` placeholders.
+
+---
+
+## 6. Athlete model
+
+### 6.1 Interface [DECISION]
+
+```python
+class AthleteModel(Protocol):
+    def initial_state(self, profile, event) -> State
+    def step(self, state, day: date, workout) -> StepResult   # feasible, next_state, cost
+    def overnight(self, state) -> State                       # decay only (race morning)
+    def race_performance(self, state, event, stratum) -> float  # predicted finish seconds
+    def dominates(self, a: State, b: State) -> bool
+    def box_key(self, state, eps) -> tuple
+```
+
+`State` = continuous vector + discrete part:
+
+| Component | Kind | Notes |
+|---|---|---|
+| fitness_swim, fitness_bike, fitness_run | continuous | only sports in scope; z units above floor |
+| fatigue_overall, fatigue_legs, fatigue_upper | continuous | `upper` only if swim in scope |
+| week_minutes_used | discrete | 15-min units, exact (it is a hard constraint) |
+
+Day-of-week / week index is implied by the DP layer, not stored.
+
+The optimiser treats `State` as opaque except via `dominates`, `box_key`, and the discrete part for the weekly counter.
+
+**Contract properties (must hold for any implementation; enforced by property tests §9):**
+
+- **P1 Markov:** `step` depends only on (state, day, workout). No access to history.
+- **P2 Non-negative cost:** `cost ≥ 0`.
+- **P3 Monotonicity:** if `dominates(a, b)` (a has ≥ fitness and ≤ fatigue in every component, same discrete part), then for every workout w:
+  - `feasible(b, w) ⇒ feasible(a, w)`
+  - `dominates(next(a, w), next(b, w))` (or equal)
+  - `cost(a, w) ≤ cost(b, w)`
+  - `race_performance(a) ≤ race_performance(b)` (no slower)
+- **P4 Fixed ranges:** the ranges used by `box_key` do not depend on block length D.
+
+P3 is what makes dominance pruning exact. It constrains the physiology, e.g. the fitness update `f' = λ·f + g(stimulus, f)` must be non-decreasing in f, so diminishing returns must satisfy ∂g/∂f ≥ −λ.
+
+### 6.2 ToyModel [DECISION]
+
+Hand-checkable rules, no physiology claims. Purpose: prove the search (exactness, scaling). Example: one fitness, one fatigue, linear decay, feasibility = fatigue + load ≤ cap, cost = fatigue after workout. Must satisfy P1–P4.
+
+### 6.3 PhysioModelV1 [DECISION on structure; values are ASSUMPTION]
+
+Per sport s in scope, per day:
+
+```
+fitness_s' = e^(−1/τ_fit) · fitness_s  +  g(Σ_t T[t→s] · stimulus_t , fitness_s)
+fatigue_c' = e^(−1/τ_c)   · fatigue_c  +  load_c(workout, fitness)         c ∈ {overall, legs, upper}
+```
+
+- **Fitness decay:** one exponential time scale per sport. [EVIDENCE: Banister impulse-response; τ value is ASSUMPTION] Two-time-scale decay is a V2 experiment (adds dimensions).
+- **Diminishing returns** `g`: gain shrinks as fitness rises. Family selectable in config: exponential | power | logistic. [ASSUMPTION; published candidates] Must satisfy P3.
+- **Transfer matrix T:** partial cross-sport transfer, e.g. bike→run partial, swim≈0 to/from others. [EVIDENCE for direction (swim highly specific; cycling→running transfer in triathletes); magnitudes ASSUMPTION]
+- **Tolerance / feasibility:** a workout is infeasible if its demand exceeds what current fitness supports, or if the relevant fatigue components plus its load exceed thresholds. [ASSUMPTION]
+- **Cost per slot:** a function of the fatigue state after the step (fatigue *experienced*, not the sum of workout loads). [DECISION: slot-by-slot, from current fatigue; exact function ASSUMPTION]
+- **race_performance:** for each sport, `z_s = z_floor_s + fitness_s − penalty_s(fatigue)`; `split_s = z_to_time(z_s)` from the event's segment distribution; total = Σ splits + T1 + T2 (transitions from the DB median of the stratum [PROPOSED]). [DECISION: qualify on total predicted time, after race-day fatigue]
+- **Initial state:** from benchmarks → baseline z per sport; split into `z_floor` and decayable `fitness_0` using `recent_weekly_hours` (steady-state assumption). Initial fatigue = steady-state for recent volume. [ASSUMPTION]
+
+Config file format:
+
+```yaml
+fitness_tau_days:
+  value: 42
+  status: assumption            # decision | assumption | evidence
+  source: "Banister-style common default; not validated for this athlete"
+```
+
+The plan output includes a `model_provenance` section listing every parameter with its status.
+
+---
+
+## 7. Search
+
+### 7.1 Formulation
+
+Layered dynamic programming over days 0…D−1. A **label** is (state, cost, backpointer). Layer d holds labels for states reachable after day d.
+
+### 7.2 Transition
+
+For each label in layer d, for each workout w in the catalogue (filtered to sports in scope):
+1. If `week_minutes_used + w.duration > ceiling` → skip.
+2. `r = model.step(state, day_d, w)`; if not feasible → skip.
+3. New label: (r.next_state with updated week_minutes_used, cost + r.cost, backpointer → (d, label_id, w.id)).
+4. **Week boundary** (day d is Sunday): drop labels with `week_minutes_used == 0` for full weeks; reset counter to 0.
+
+Insert new labels into layer d+1 using the pruning rule of the active mode (§7.3).
+
+### 7.3 Pruning modes
+
+- **Exact mode (ε = 0):** within the same discrete part, discard a label if another label `dominates` it **and** has cost ≤ its cost. Keep the non-dominated set. Correct by P3; no polynomial worst-case bound.
+- **ε-mode:** labels keep their **exact** continuous values (no rounding — rounding would erase small daily changes). Group by `(discrete part, box_key(state, ε))`; keep only the lowest-cost label per group. Bounded states per layer.
+
+### 7.4 ε sizing [DECISION]
+
+| Dimension | ε |
+|---|---|
+| bike, run fitness | ≈ 2 min of predicted split, converted to z via `minutes_per_z` at baseline |
+| swim fitness | ≈ 1 min of split |
+| fatigue overall, legs | 15 boxes across configured range |
+| fatigue upper | 5 boxes |
+| weekly minutes | not boxed (exact counter) |
+
+Fitness box ranges: fixed around baseline, e.g. −5 %…+12 % of each split (config), independent of D (P4).
+
+Predicted time precision ≈ a few minutes (~1 % of a 7 h goal). Document this in the UI ("predictions are approximate to a few minutes").
+
+### 7.5 Final selection
+
+After layer D−1, apply `overnight`, compute `race_performance` for every label, then apply §2. Reconstruct the schedule via backpointers.
+
+Note: exact-mode dominance preserves both the min-cost qualifying plan and the best-time plan (P3 covers cost and performance), so the fallback is also exact.
+
+### 7.6 Optional optimisation (phase 2) [PROPOSED]
+
+Reachability bound: `model.optimistic_time(state, days_left)` (best workout every remaining day, no race-day penalty). Run once pruning labels whose optimistic time > goal; if nothing qualifies, rerun without the bound to get the fallback. Exactness preserved.
+
+### 7.7 Memory
+
+Store backpointers per layer compactly (workout id as uint8, parent index as uint32). Keep only current and next layer's states in full. If memory becomes a problem, add checkpoint-and-recompute.
+
+### 7.8 Brute force (reference)
+
+`search/brute_force.py`: enumerate all K^D schedules for tiny instances, apply §2. Used only by tests and the speedup benchmark.
+
+---
+
+## 8. Complexity claims (to defend in interview)
+
+- **Brute force:** O(K^D) schedules.
+- **DP:** O(D · K · S · c_step), S = max labels per layer.
+  - ε-mode: S ≤ (number of ε-boxes) × (weekly-counter values). Box count is fixed by ε and fixed ranges (P4), so time is **linear in D**, and exponential in the number of state dimensions (a deliberate budget: V1 = up to 6 continuous dims).
+  - Exact mode: correct, no polynomial worst-case bound; used for verification and medium-size comparison.
+- **Exactness statement:** "Exact mode returns the optimal schedule for the model. ε-mode returns the optimal schedule up to ε-merging; the measured gap to exact mode is reported."
+- **Proof obligation (open):** bound on accumulated ε error over D days. Expected to stay bounded if the fitness/fatigue dynamics are contracting (decay + diminishing returns). Until proven, report the measured gap only.
+
+Do **not** claim unmeasured speedups. Report measured speedup on instances where brute force runs; describe growth rates otherwise.
+
+---
+
+## 9. Testing & benchmarks
+
+**Property tests (hypothesis):**
+- DP exact mode == brute force on random ToyModel instances (D ≤ 7, K ≤ 6, random ceilings/goals), including the no-qualifier fallback.
+- ε → 0 reproduces exact mode.
+- P1–P4 hold for ToyModel and PhysioModelV1 on random states/workouts.
+- Weekly ceiling and min-one-session rules are never violated in returned plans.
+
+**Unit tests:** quantile conversions (monotone, invertible within tolerance, faster ⇒ higher z), anchor conversions, catalogue validation (durations multiple of 15, non-negative loads).
+
+**Benchmarks (`benchmarks/`, results written to `report.md`):**
+1. Runtime + peak memory vs block length: 8, 12, 16, 20, 24 weeks; linear fit and R².
+2. Runtime vs catalogue size K.
+3. DP vs brute force on small instances (e.g. D = 7, K = 9 ≈ 4.8 M schedules): measured speedup.
+4. ε-mode vs exact mode cost/time gap on medium instances.
+5. Plan diagnostics on a reference 70.3 athlete: weekly hours curve, presence of a taper, sport balance. (A taper emerging without being coded is a model sanity check, not a guarantee.)
+
+Working latency target [PROPOSED]: 16-week 70.3 block in under ~1 minute on a laptop.
+
+---
+
+## 10. API & UI
+
+### 10.1 API (FastAPI) [PROPOSED shape]
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/events` | List events (for goal picker) |
+| POST | `/plans` | Body: Profile. Returns `202 {job_id}` |
+| GET | `/plans/{job_id}` | `{status: queued|running|done|failed, progress, result?}` |
+| GET | `/plans/{job_id}/export.csv` | Plan as CSV |
+| GET | `/plans/{job_id}/export.ics` | Plan as calendar file (nice-to-have) |
+
+Jobs run in a background process pool; job state in SQLite. Progress = layers completed / D.
+
+**Plan result:**
+
+```
+PlanResult
+  qualified: bool
+  predicted_finish_seconds, goal_seconds, miss_seconds (if not qualified)
+  predicted_splits: {swim, t1, bike, t2, run}
+  total_fatigue_cost
+  days: [ { date, workout_id | rest, name, sport, duration_min,
+            segments_absolute: [ {duration|distance, target: "260 W" | "4:10/km" | "1:45/100m", repeats} ] } ]
+  weekly_summary: [ { week_start, minutes_used, ceiling_minutes } ]
+  model_provenance: [ {parameter, value, status, source} ]
+  search_meta: { mode, eps, layers, max_labels, runtime_s }
+```
+
+### 10.2 UI (React) [DECISION: FastAPI + React; screens PROPOSED]
+
+1. **Onboarding wizard:** goal event + goal time → block dates → weekly hours ceiling → gender/age group → benchmarks (with "I don't have this" → extrapolate) → recent weekly hours.
+2. **Generating:** progress bar from `/plans/{id}`.
+3. **Plan view:** week-by-week calendar; each day shows workout name, duration, absolute targets; weekly "X of Y hours used"; header with predicted finish vs goal (or "closest plan misses by N min").
+4. **Workout detail:** segment list with absolute targets.
+
+No fatigue inputs, no per-workout rationale. [DECISION]
+
+---
+
+## 11. Decision log
+
+| # | Decision | Label |
+|---|---|---|
+| 1 | One full-block schedule; no re-planning in V1 | DECISION |
+| 2 | Qualify → min fatigue cost; else closest predicted time; no tolerance | DECISION |
+| 3 | Qualify on expressed race-day performance (fatigue counts against performance) | DECISION |
+| 4 | Athlete model is Markovian; state equality = all carried-forward quantities | DECISION |
+| 5 | Fatigue cost built slot by slot from current fatigue levels | DECISION |
+| 6 | One slot per day; rest is a catalogue entry; max one session/day; bricks are single entries | DECISION |
+| 7 | Weekly hours ceiling (not session count), calendar weeks, ceiling not target | DECISION |
+| 8 | ≥1 session per full calendar week | DECISION |
+| 9 | Detraining included; one exponential time scale per sport in V1 | DECISION / EVIDENCE (form) |
+| 10 | Fitness in state; drives diminishing returns and tolerance | DECISION |
+| 11 | Separate swim/bike/run fitness with partial transfer matrix | DECISION / EVIDENCE (direction) |
+| 12 | Missing benchmarks extrapolated from strongest sport, conservatively | DECISION / ASSUMPTION |
+| 13 | Total predicted time = Σ per-sport splits from DB quantiles + transitions | DECISION |
+| 14 | Fatigue dims: overall, legs, upper (upper on coarse grid) | DECISION |
+| 15 | ε-dominance with exact values; exact mode for verification; ε sizes in §7.4 | DECISION |
+| 16 | Engine library + FastAPI + React; CLI for tests/benchmarks | DECISION |
+| 17 | Events DB of specific races grouped by type; empirical quantiles; pooled fallback | DECISION |
+| 18 | Anchors: FTP, threshold pace, CSS; onboarding benchmarks as in §5.2 | DECISION |
+| 19 | Pluggable model interface; ToyModel + config-driven PhysioModelV1 with status labels | DECISION |
+| 20 | Catalogue stores stimulus; model computes gain | DECISION |
+| 21 | Events DB populated by scraping public race results (per-source adapters, names dropped, terms checked) | DECISION |
+
+---
+
+## 12. Open items (not blocking the build)
+
+- **Which results sites to scrape** (method decided: scraping, §5.1), and whether each one's terms allow it; reference population; course-factor approach if pooling races.
+- **`recent_weekly_hours` onboarding input** — proposed in §5.2, owner to confirm.
+- All PhysioModelV1 parameter values (τ, diminishing-returns form, transfer magnitudes, tolerance and fatigue thresholds, race-day penalty, cost function).
+- Benchmark → event-split conversion functions.
+- Proof of bounded ε error accumulation.
+- Whether a ramp/consecutive-rest constraint is needed (decide from benchmark diagnostics).
+- V2 candidates: two-time-scale fitness, maintenance effects, blocked days, wearables, re-planning.
+
+---
+
+## 13. Build order
+
+1. **M1 — Search core:** model interface, ToyModel, DP (exact + ε), brute force, property tests, CLI. *Done when exact mode == brute force across property tests.*
+2. **M2 — Data:** events DB schema, quantile functions, synthetic fixture, catalogue schema + v1 catalogue, profile + anchors.
+3. **M3 — PhysioModelV1:** config loader with status labels, model implementation, P1–P4 property tests, `model_provenance` output.
+4. **M4 — Benchmarks:** scaling, speedup, ε gap, diagnostics → `benchmarks/report.md`.
+5. **M5 — API:** FastAPI endpoints, background jobs, exports.
+6. **M6 — UI:** onboarding, progress, plan view, workout detail.
+7. **M7 — Real data:** scraper adapter(s) for the chosen source(s) after the terms check; run ingestion; replace fixture.
