@@ -18,6 +18,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.datastructures import State
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from sqlalchemy.orm import Session
 
@@ -54,6 +55,7 @@ logger = logging.getLogger("api.main")
 
 RESTARTED = "server restarted"
 WORKER_DIED = "worker process stopped unexpectedly"
+INTERNAL_ERROR = "internal error while planning"
 
 
 @contextmanager
@@ -73,10 +75,12 @@ def events_session(path: Path) -> Iterator[Session]:
 def job_done_callback(
     store: JobStore, job_id: str, shutting_down: Callable[[], bool] = lambda: False
 ) -> Callable[[Future], None]:
-    """Fail the job if its future raised; run_job itself never raises, so that means the
-    worker process died (BrokenProcessPool). While the server is shutting down, or if the
-    future was cancelled at shutdown, the job is left as it is for the next startup to
-    fail as "server restarted"."""
+    """Fail the job if its future raised. BrokenProcessPool means the worker process died
+    ("worker process stopped unexpectedly"); any other exception means run_job failed
+    before the job was running, e.g. it could not open the job store ("internal error
+    while planning"). While the server is shutting down, or if the future was cancelled at
+    shutdown, the job is left as it is for the next startup to fail as "server restarted".
+    finish_failed is status-guarded, so a job the worker already finished is left alone."""
 
     def done(future: Future) -> None:
         if future.cancelled():
@@ -87,10 +91,45 @@ def job_done_callback(
         if shutting_down() or isinstance(exc, (KeyboardInterrupt, SystemExit)):
             logger.warning("job %s: worker stopped during shutdown", job_id)
             return
-        logger.error("job %s: worker process failed", job_id, exc_info=exc)
-        store.finish_failed(job_id, WORKER_DIED, time.time())
+        if isinstance(exc, BrokenProcessPool):
+            logger.error("job %s: worker process failed", job_id, exc_info=exc)
+            store.finish_failed(job_id, WORKER_DIED, time.time())
+        else:
+            logger.error("job %s: could not be started", job_id, exc_info=exc)
+            store.finish_failed(job_id, INTERNAL_ERROR, time.time())
 
     return done
+
+
+class JsonServerErrors:
+    """ASGI middleware: turn an unhandled exception into a JSON 500 and log its traceback
+    once. HTTPException and validation errors are handled further in and never get here.
+    Unlike an `exception_handler(Exception)` (which Starlette runs in ServerErrorMiddleware,
+    outside every user middleware, and then re-raises), this runs inside CORSMiddleware."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        started = False
+
+        async def send_tracking(message: Message) -> None:
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_tracking)
+        except Exception:
+            logger.exception("unhandled error in %s %s", scope["method"], scope["path"])
+            if started:  # too late for a 500; let the server drop the connection
+                raise
+            response = JSONResponse(status_code=500, content={"detail": "internal server error"})
+            await response(scope, receive, send)
 
 
 def stop_workers(pool: ProcessPoolExecutor) -> None:
@@ -162,6 +201,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="StrideOpt API", lifespan=lifespan)
     app.state.settings = settings
+    # Starlette makes the last-added middleware the outermost, so JsonServerErrors (added
+    # first) sits inside CORSMiddleware and its 500s get CORS headers too.
+    app.add_middleware(JsonServerErrors)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(settings.cors_origins),
@@ -172,13 +214,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.exception_handler(RequestValidationError)
     async def _validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
         return JSONResponse(status_code=422, content={"detail": format_errors(exc.errors())})
-
-    @app.exception_handler(Exception)
-    async def _unexpected_error(request: Request, exc: Exception) -> JSONResponse:
-        logger.error(
-            "unhandled error in %s %s", request.method, request.url.path, exc_info=exc
-        )
-        return JSONResponse(status_code=500, content={"detail": "internal server error"})
 
     @app.get("/api/health", response_model=HealthOut)
     def health() -> HealthOut:
@@ -275,12 +310,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             },
         )
 
-    @app.get("/api/plans/{job_id}/export.csv")
+    @app.get(
+        "/api/plans/{job_id}/export.csv",
+        response_class=Response,
+        responses={200: {"content": {"text/csv": {}}}},
+    )
     def export_csv(job_id: str, request: Request) -> Response:
         result, _ = finished_plan(job_id, request)
         return attachment(to_csv(result), "text/csv; charset=utf-8", job_id, "csv")
 
-    @app.get("/api/plans/{job_id}/export.ics")
+    @app.get(
+        "/api/plans/{job_id}/export.ics",
+        response_class=Response,
+        responses={200: {"content": {"text/calendar": {}}}},
+    )
     def export_ics(job_id: str, request: Request) -> Response:
         result, stamp = finished_plan(job_id, request)
         return attachment(

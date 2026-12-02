@@ -24,13 +24,21 @@ class ProfileInvalid(Exception):
     """The profile cannot be planned; str(e) is the 422 message."""
 
 
+NOT_JSON = "request body is not valid JSON"
+_VALUE_ERROR_PREFIX = "Value error, "
+
+
 def format_errors(errors: Sequence[Mapping]) -> str:
+    """Join pydantic / FastAPI errors into one message: `field.path: message; ...`."""
+    if any(err.get("type") == "json_invalid" for err in errors):
+        return NOT_JSON
     parts = []
     for err in errors:
         loc = [str(p) for p in err["loc"]]
         if loc and loc[0] == "body":
             loc = loc[1:]
-        parts.append(f"{'.'.join(loc)}: {err['msg']}")
+        msg = str(err["msg"]).removeprefix(_VALUE_ERROR_PREFIX)
+        parts.append(f"{'.'.join(loc)}: {msg}")
     return "; ".join(parts)
 
 

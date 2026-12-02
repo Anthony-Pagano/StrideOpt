@@ -54,12 +54,17 @@ def _plan(store: JobStore, job_id: str, profile_json: str, settings: Settings) -
 
 
 def run_job(job_id: str, settings: Settings) -> None:
-    """Run one queued job to a terminal state. Never raises."""
+    """Run one queued job to a terminal state.
+
+    Before the job is `running` (opening the store, reading the row, starting it) an error
+    is raised, so the server's done-callback sees it and fails the still-queued job.
+    Once `start()` has succeeded this never raises: every error ends in a status-guarded
+    finishing write, or is logged and left to the read-side timeout."""
+    store = JobStore(settings.jobs_db)
+    row = store.get(job_id)
+    if row is None or not store.start(job_id, time.time()):
+        return
     try:
-        store = JobStore(settings.jobs_db)
-        row = store.get(job_id)
-        if row is None or not store.start(job_id, time.time()):
-            return
         try:
             result_json = _plan(store, job_id, row.profile_json, settings)
         except JobTimedOut:
@@ -72,4 +77,5 @@ def run_job(job_id: str, settings: Settings) -> None:
         else:
             store.finish_done(job_id, result_json, time.time())
     except Exception:
-        logger.exception("job %s could not be run", job_id)
+        # The job store failed mid-job: the row stays `running` until the read-side timeout.
+        logger.exception("job %s could not be finished", job_id)

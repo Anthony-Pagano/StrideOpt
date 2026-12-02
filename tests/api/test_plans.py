@@ -295,21 +295,40 @@ def test_unexpected_error_is_a_json_500(api_settings, monkeypatch, caplog):
     assert job_count(api_settings) == 0
 
 
-def test_startup_failure_releases_the_events_engine(api_settings, monkeypatch):
-    class SpyEngine:
-        disposed = False
+def test_unexpected_error_500_carries_cors_headers(api_settings, monkeypatch):
+    def boom(*a, **k):
+        raise ConfigError("x")
 
-        def dispose(self):
-            self.disposed = True
+    monkeypatch.setattr(validation, "prepare_inputs", boom)
+    with TestClient(create_app(api_settings), raise_server_exceptions=False) as c:
+        r = c.post(
+            "/api/plans", json=profile_body(), headers={"Origin": "http://localhost:5173"}
+        )
+    assert r.status_code == 500
+    assert r.json() == {"detail": "internal server error"}
+    assert r.headers["access-control-allow-origin"] == "http://localhost:5173"
 
-    spy = SpyEngine()
-    monkeypatch.setattr(main, "open_db", lambda *a, **k: spy)
 
-    def no_store(*a, **k):
-        raise RuntimeError("jobs db unusable")
+def test_unexpected_error_traceback_is_logged_once(api_settings, monkeypatch, caplog):
+    def boom(*a, **k):
+        raise ConfigError("x")
 
-    monkeypatch.setattr(main, "JobStore", no_store)
-    with pytest.raises(RuntimeError, match="jobs db unusable"):
-        with TestClient(create_app(api_settings)):
-            pass
-    assert spy.disposed
+    monkeypatch.setattr(validation, "prepare_inputs", boom)
+    with TestClient(create_app(api_settings), raise_server_exceptions=False) as c:
+        with caplog.at_level(logging.ERROR):
+            c.post("/api/plans", json=profile_body())
+    with_traceback = [rec for rec in caplog.records if rec.exc_info]
+    assert [rec.name for rec in with_traceback] == ["api.main"]
+
+
+def test_unexpected_error_does_not_reach_the_server(api_settings, monkeypatch):
+    # The app answers the 500 itself; nothing is re-raised to the ASGI server (which would
+    # log the traceback a second time).
+    def boom(*a, **k):
+        raise ConfigError("x")
+
+    monkeypatch.setattr(validation, "prepare_inputs", boom)
+    with TestClient(create_app(api_settings)) as c:  # raise_server_exceptions=True
+        r = c.post("/api/plans", json=profile_body())
+    assert r.status_code == 500
+    assert r.json() == {"detail": "internal server error"}

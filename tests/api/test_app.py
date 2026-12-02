@@ -1,11 +1,13 @@
 from pathlib import Path
 
 import pytest
+from api_fixtures import profile_body
 from fastapi.testclient import TestClient
 
 from api.main import create_app
 from api.schemas import HealthOut, ProfileRequest
 from api.settings import Settings, SettingsError
+from api.validation import format_errors
 
 
 def test_health(client):
@@ -65,3 +67,31 @@ def test_422_detail_is_one_string(api_settings):
     assert isinstance(detail, str)
     assert "goal_event_id" in detail
     assert "body" not in detail
+
+
+def test_malformed_json_body_is_a_clear_422(client):
+    r = client.post(
+        "/api/plans", content=b'{"goal_event_id": ', headers={"content-type": "application/json"}
+    )
+    assert r.status_code == 422
+    assert r.json() == {"detail": "request body is not valid JSON"}
+
+
+def test_value_error_prefix_is_stripped(client):
+    r = client.post("/api/plans", json=profile_body(benchmarks={"bike": {}}))
+    assert r.status_code == 422
+    detail = r.json()["detail"]
+    assert detail == "benchmarks.bike: bike benchmarks need ftp_watts or twenty_min_power_watts"
+
+
+def test_format_errors_strips_value_error_prefix():
+    errors = [{"type": "value_error", "loc": ("body", "x"), "msg": "Value error, bad x"}]
+    assert format_errors(errors) == "x: bad x"
+
+
+def test_openapi_declares_export_media_types(client):
+    paths = client.get("/openapi.json").json()["paths"]
+    csv = paths["/api/plans/{job_id}/export.csv"]["get"]["responses"]["200"]["content"]
+    ics = paths["/api/plans/{job_id}/export.ics"]["get"]["responses"]["200"]["content"]
+    assert list(csv) == ["text/csv"]
+    assert list(ics) == ["text/calendar"]
