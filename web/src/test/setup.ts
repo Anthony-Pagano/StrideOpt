@@ -32,3 +32,11 @@ Object.defineProperty(window, "matchMedia", {
 afterEach(() => {
   cleanup();
 });
+
+// jsdom has no modal <dialog> support; mimic showModal/close with the open attribute.
+HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+  this.setAttribute("open", "");
+};
+HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+  this.removeAttribute("open");
+};

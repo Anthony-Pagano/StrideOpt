@@ -124,7 +124,9 @@ describe("PlanJobRoute", () => {
     clock += 7000;
     renderApp(`/plans/${id}/days/2027-01-05`);
     expect(await screen.findByRole("heading", { name: "Your plan" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Day 2027-01-05" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("dialog", { name: "Threshold intervals" }),
+    ).toBeInTheDocument();
   });
 });
 

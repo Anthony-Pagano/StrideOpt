@@ -1,0 +1,114 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { apiBaseUrl } from "../api/client";
+import { createHandlers } from "../mocks/handlers";
+import { SAMPLE_PLAN } from "../mocks/data";
+import { mockServer } from "../mocks/server";
+import { ExportButtons } from "./ExportButtons";
+import { ModelAssumptions } from "./ModelAssumptions";
+
+const BASE = apiBaseUrl();
+let clock = 0;
+
+describe("ExportButtons", () => {
+  let saved: string[];
+
+  beforeEach(() => {
+    saved = [];
+    clock = 1_000_000;
+    mockServer.use(...createHandlers({ baseUrl: BASE, now: () => clock }));
+    URL.createObjectURL = vi.fn(() => "blob:x");
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function click(
+      this: HTMLAnchorElement,
+    ) {
+      saved.push(this.download);
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  async function jobId(): Promise<string> {
+    const res = await fetch(`${BASE}/api/plans`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        goal_event_id: "synthetic-703",
+        goal_time_seconds: 25200,
+        block_start_date: "2027-01-04",
+        race_date: "2027-04-25",
+        weekly_hours_ceiling: 10,
+        gender: "female",
+        age_group: "35-39",
+        benchmarks: {
+          bike: { ftp_watts: 250, twenty_min_power_watts: null },
+          run: { five_k_seconds: 1260, ten_k_seconds: null },
+          swim: { css_400_seconds: 400, css_200_seconds: 190 },
+        },
+        recent_weekly_hours: { swim: 1.5, bike: 4, run: 3 },
+      }),
+    });
+    const body = (await res.json()) as { job_id: string };
+    clock += 10_000;
+    return body.job_id;
+  }
+
+  it("Download CSV calls the export endpoint and saves strideopt-plan-<id>.csv", async () => {
+    const id = await jobId();
+    const user = userEvent.setup();
+    render(<ExportButtons jobId={id} />);
+    await user.click(screen.getByRole("button", { name: "Download CSV" }));
+    await vi.waitFor(() => {
+      expect(saved).toEqual([`strideopt-plan-${id}.csv`]);
+    });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download CSV" })).toBeEnabled();
+  });
+
+  it("an export error shows a readable alert and clears on the next attempt", async () => {
+    const id = await jobId();
+    mockServer.use(
+      http.get(`${BASE}/api/plans/${id}/export.csv`, () =>
+        HttpResponse.json({ detail: "plan is not finished" }, { status: 409 }),
+      ),
+    );
+    const user = userEvent.setup();
+    render(<ExportButtons jobId={id} />);
+    await user.click(screen.getByRole("button", { name: "Download CSV" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("plan is not finished");
+    expect(saved).toEqual([]);
+    await user.click(screen.getByRole("button", { name: "Download calendar (.ics)" }));
+    await vi.waitFor(() => {
+      expect(saved).toEqual([`strideopt-plan-${id}.ics`]);
+    });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+describe("ModelAssumptions", () => {
+  it("is collapsed by default and lists every provenance row", () => {
+    const rows = SAMPLE_PLAN.model_provenance;
+    const { container } = render(<ModelAssumptions rows={rows} />);
+    const details = container.querySelector("details");
+    expect(details).not.toHaveAttribute("open");
+    expect(screen.getByText("Model assumptions")).toBeInTheDocument();
+    expect(
+      screen.getByText("For transparency about the model; not needed to follow your plan."),
+    ).toBeInTheDocument();
+    const table = screen.getByRole("table");
+    for (const name of ["Parameter", "Value", "Status", "Source"]) {
+      expect(within(table).getByRole("columnheader", { name })).toBeInTheDocument();
+    }
+    expect(within(table).getAllByRole("row")).toHaveLength(rows.length + 1);
+    for (const row of rows) {
+      expect(within(table).getByText(row.parameter)).toBeInTheDocument();
+    }
+    expect(
+      within(table).getByText('{"ironman_70_3":0.88,"marathon":0.9}'),
+    ).toBeInTheDocument();
+    expect(within(table).getByText("0.95")).toBeInTheDocument();
+  });
+});

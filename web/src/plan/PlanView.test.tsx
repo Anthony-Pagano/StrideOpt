@@ -33,6 +33,13 @@ function nearlyAllRest(): PlanResult {
   return { ...SAMPLE_PLAN, days };
 }
 
+// Column headers of the calendar grid only; the assumptions table has its own.
+function calendarHeaders(): HTMLElement[] {
+  return screen
+    .queryAllByRole("columnheader")
+    .filter((h) => h.closest("details") === null);
+}
+
 function setWide(matches: boolean) {
   window.matchMedia = vi.fn().mockImplementation((query: string) => ({
     matches,
@@ -157,13 +164,13 @@ describe("PlanView", () => {
       "aria-pressed",
       "true",
     );
-    expect(screen.queryAllByRole("columnheader")).toHaveLength(0);
+    expect(calendarHeaders()).toHaveLength(0);
     await user.click(screen.getByRole("button", { name: "Calendar" }));
     expect(screen.getByRole("button", { name: "Calendar" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
-    expect(screen.getAllByRole("columnheader").length).toBeGreaterThan(0);
+    expect(calendarHeaders().length).toBeGreaterThan(0);
     unmount();
 
     setWide(true);
@@ -173,6 +180,6 @@ describe("PlanView", () => {
       "true",
     );
     await user.click(screen.getByRole("button", { name: "List" }));
-    expect(screen.queryAllByRole("columnheader")).toHaveLength(0);
+    expect(calendarHeaders()).toHaveLength(0);
   });
 });

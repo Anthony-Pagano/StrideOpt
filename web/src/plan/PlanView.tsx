@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import type { PlanResult } from "../api/types";
 import { useMediaQuery } from "../lib/useMediaQuery";
+import { ExportButtons } from "./ExportButtons";
+import { ModelAssumptions } from "./ModelAssumptions";
 import { PlanCalendar } from "./PlanCalendar";
 import { PlanHeader } from "./PlanHeader";
 import { PlanList } from "./PlanList";
@@ -26,10 +28,10 @@ export function PlanView({ jobId, result }: { jobId: string; result: PlanResult 
       <h1 className="text-xl font-semibold">Your plan</h1>
       <PlanHeader result={result} />
       <Splits splits={result.predicted_splits} />
-      {/* Task 9: ExportButtons */}
+      <ExportButtons jobId={jobId} />
       <ViewToggle mode={mode} onChange={setChosen} />
       {mode === "grid" ? <PlanCalendar weeks={weeks} /> : <PlanList weeks={weeks} />}
-      {/* Task 9: ModelAssumptions */}
+      <ModelAssumptions rows={result.model_provenance} />
     </section>
   );
 }
