@@ -1,7 +1,9 @@
 """Shared fixtures for PhysioModelV1 tests: pinned parameters, the example athlete, built models."""
 
+import atexit
 import functools
 import json
+import shutil
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -64,8 +66,10 @@ def physio_config(**overrides: Any) -> Config:
 
 @functools.lru_cache(maxsize=None)
 def fixture_db_path() -> Path:
-    """The synthetic events fixture, built once per process into a temp dir kept for the process."""
-    path = Path(tempfile.mkdtemp(prefix="physio-fixture-")) / "events.sqlite"
+    """The synthetic events fixture, built once per process into a temp dir removed when the process exits."""
+    directory = tempfile.mkdtemp(prefix="physio-fixture-")
+    atexit.register(shutil.rmtree, directory, ignore_errors=True)
+    path = Path(directory) / "events.sqlite"
     build_fixture_db(path, load_config())
     return path
 
