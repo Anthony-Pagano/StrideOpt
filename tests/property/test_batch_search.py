@@ -1,16 +1,41 @@
+import dataclasses
+import functools
 import pytest
 from datetime import date, timedelta
 from hypothesis import given, settings, strategies as st
 from checks import simulate
+from optimiser.catalogue.schema import Workout
+from optimiser.model.physio_v1 import PhysioModelV1
 from optimiser.search.batch import solve_batch
 from optimiser.search.dp import solve
 from optimiser.search.problem import NoFeasibleSchedule, SearchProblem
-from physio_fixtures import PINNED, marathon_model, physio_inputs, tri_model
+from physio_fixtures import PINNED, marathon_model, physio_config, physio_inputs, tri_model
 from toy_fixtures import tiny_problem
 
-TRI_WORKOUTS = physio_inputs().workouts
-MAR_WORKOUTS = physio_inputs(goal_event_id="synthetic-marathon", goal_time_seconds=13000).workouts
-POWER = tri_model(diminishing_returns=PINNED["diminishing_returns"] | {"family": "power"})
+TRI_INPUTS = physio_inputs()
+MAR_INPUTS = physio_inputs(goal_event_id="synthetic-marathon", goal_time_seconds=13000)
+TRI_WORKOUTS = TRI_INPUTS.workouts
+MAR_WORKOUTS = MAR_INPUTS.workouts
+POWER_CONFIG = {"diminishing_returns": PINNED["diminishing_returns"] | {"family": "power"}}
+POWER = tri_model(**POWER_CONFIG)
+
+def twin(workout, **changes):
+    """The same workout under a new id: steps from equal states give exactly equal states and costs."""
+    return workout.model_copy(update={"id": workout.id + "_twin"} | changes)
+
+def model_with(inputs, extra, **config):
+    """A model whose catalogue also holds `extra`, so it can step them."""
+    return PhysioModelV1(dataclasses.replace(inputs, workouts=inputs.workouts + tuple(extra)), physio_config(**config))
+
+@functools.lru_cache(maxsize=None)
+def twin_model(name):
+    """The family's model, built from inputs that also hold a twin of every non-rest workout.
+
+    A twin only adds an entry to the model's workout table (same stimulus, so the contract check is
+    unchanged), so this model behaves exactly like the family's own; it is built once per family."""
+    inputs = MAR_INPUTS if name == "marathon" else TRI_INPUTS
+    return model_with(inputs, [twin(w) for w in inputs.workouts if w.sport != "rest"],
+                      **(POWER_CONFIG if name == "power" else {}))
 
 @st.composite
 def problems(draw):
@@ -20,6 +45,9 @@ def problems(draw):
     pool = MAR_WORKOUTS if name == "marathon" else TRI_WORKOUTS
     k = draw(st.integers(3, 7))
     chosen = (pool[0],) + tuple(draw(st.permutations(pool[1:]))[: k - 1])           # rest + k−1 others
+    if draw(st.integers(0, 2)) == 0:                     # one time in three a twin, so cost ties occur
+        chosen += (twin(draw(st.sampled_from(chosen[1:]))),)
+        model = twin_model(name)
     caps = [PINNED["fatigue_cap"][c] for c in model.components]
     if draw(st.booleans()):
         state = model.initial_state()
@@ -87,3 +115,45 @@ def test_a_model_without_batch_methods_is_refused():
 def test_eps_is_required():
     with pytest.raises(ValueError):
         solve_batch(week_problem(600, days=2), None)
+
+def test_a_cost_tie_keeps_the_earliest_candidate():
+    by_id = {w.id: w for w in TRI_WORKOUTS}
+    rest, bike = by_id["rest"], by_id["bike_easy_60"]
+    m = model_with(TRI_INPUTS, [twin(bike)])
+    eps = m.default_eps()
+
+    def problem(*workouts):                                       # a full week forces a session
+        return SearchProblem(model=m, workouts=workouts, start_date=date(2027, 1, 4), num_days=7,
+                             ceiling_minutes=600, goal_seconds=19000, initial_state=m.initial_state())
+
+    first, swapped = problem(rest, bike, twin(bike)), problem(rest, twin(bike), bike)
+    for p in (first, swapped):
+        assert outcome(solve_batch(p, eps)) == outcome(solve(p, "eps", eps))
+    # the reference itself picks whichever twin is listed first: the tie rule decided the schedule
+    assert "bike_easy_60" in solve(first, "eps", eps).schedule
+    assert "bike_easy_60_twin" in solve(swapped, "eps", eps).schedule
+
+def short_twin(workout, minutes):
+    """A valid twin that is shorter: same stimulus and fatigue load, one segment of `minutes`."""
+    (segment,) = workout.segments
+    return Workout.model_validate(workout.model_dump() | {
+        "id": workout.id + "_twin", "total_duration_min": minutes,
+        "segments": [segment.model_dump() | {"duration_s": minutes * 60}]})
+
+def test_a_cross_parent_tie_follows_generation_order():
+    """Saturday's bike (60 min) and its 45-min twin give equal states in different week groups; on
+    Sunday the 30-min run twin fits only after the bike, the 45-min run only after the bike twin, and
+    the week reset merges the two into one group at equal cost. The earlier parent must win."""
+    by_id = {w.id: w for w in TRI_WORKOUTS}
+    bike, run = by_id["bike_easy_60"], by_id["run_easy_45"]
+    bike_twin, run_twin = short_twin(bike, 45), short_twin(run, 30)
+    m = model_with(TRI_INPUTS, [bike_twin, run_twin])
+    eps = m.default_eps()
+    p = SearchProblem(model=m, workouts=(by_id["rest"], bike, run, bike_twin, run_twin),
+                      start_date=date(2027, 1, 8), num_days=9, ceiling_minutes=90, goal_seconds=19000,
+                      initial_state=m.initial_state())
+    ref = solve(p, "eps", eps)
+    assert outcome(solve_batch(p, eps)) == outcome(ref)
+    assert ref.schedule[1:3] == ("bike_easy_60", "run_easy_45_twin")
+    other = ref.schedule[:1] + ("bike_easy_60_twin", "run_easy_45") + ref.schedule[3:]
+    assert simulate(p, other) == simulate(p, ref.schedule)                       # an exact tie
