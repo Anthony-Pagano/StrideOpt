@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { PlanResult } from "../api/types";
 import { useMediaQuery } from "../lib/useMediaQuery";
 import { ExportButtons } from "./ExportButtons";
@@ -11,6 +11,10 @@ import { ViewToggle, type PlanViewMode } from "./ViewToggle";
 import { buildWeeks } from "./weeks";
 
 export function PlanView({ jobId, result }: { jobId: string; result: PlanResult }) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, []);
   const wide = useMediaQuery("(min-width: 768px)");
   const [chosen, setChosen] = useState<PlanViewMode | null>(null);
   const mode: PlanViewMode = chosen ?? (wide ? "grid" : "list");
@@ -25,7 +29,9 @@ export function PlanView({ jobId, result }: { jobId: string; result: PlanResult 
       data-qualified={result.qualified}
       className="space-y-6"
     >
-      <h1 className="text-xl font-semibold">Your plan</h1>
+      <h1 ref={headingRef} tabIndex={-1} className="text-xl font-semibold">
+        Your plan
+      </h1>
       <PlanHeader result={result} />
       <Splits splits={result.predicted_splits} />
       <ExportButtons jobId={jobId} />

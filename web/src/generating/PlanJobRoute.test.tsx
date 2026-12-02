@@ -79,7 +79,7 @@ describe("PlanJobRoute", () => {
     clock += 5000;
     expect(
       await screen.findByRole("heading", { name: "Your plan" }, { timeout: 3000 }),
-    ).toBeInTheDocument();
+    ).toHaveFocus();
   });
 
   it("failed job shows the error and Try again re-posts and navigates", async () => {
@@ -107,7 +107,7 @@ describe("PlanJobRoute", () => {
   it("unknown job shows 'This plan doesn't exist or has expired.' and Start over", async () => {
     const { user } = renderApp("/plans/nope");
     expect(await screen.findByRole("heading", { name: "Plan not found" })).toHaveFocus();
-    expect(screen.getByText("This plan doesn't exist or has expired.")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("This plan doesn't exist or has expired.");
     await user.click(screen.getByRole("link", { name: "Start over" }));
     expect(await screen.findByRole("heading", { name: "Your goal" })).toBeInTheDocument();
   });
@@ -149,6 +149,11 @@ describe("GeneratingScreen", () => {
     rerender(ui("running", 0.8));
     expect(bar).toHaveAttribute("aria-valuenow", "80");
     expect(screen.getByText("80%")).toBeInTheDocument();
+  });
+
+  it("announces the progress label politely", () => {
+    render(ui("running", 0.6));
+    expect(screen.getByText("Generating your plan…")).toHaveAttribute("aria-live", "polite");
   });
 
   it("label switches to 'Refining the search…' after progress drops and stays", () => {

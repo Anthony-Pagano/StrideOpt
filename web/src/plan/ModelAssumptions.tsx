@@ -12,7 +12,14 @@ export function ModelAssumptions({ rows }: { rows: Provenance[] }) {
       <p className="mt-2 text-sm text-gray-700">
         For transparency about the model; not needed to follow your plan.
       </p>
-      <div className="mt-2 overflow-x-auto">
+      {/* Scrolls sideways on narrow screens, so it must be reachable by keyboard (axe: scrollable-region-focusable). */}
+      <div
+        className="mt-2 overflow-x-auto"
+        role="region"
+        aria-label="Model assumptions table"
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+        tabIndex={0}
+      >
         <table className="w-full text-left text-sm">
           <thead>
             <tr className="border-b border-gray-300">

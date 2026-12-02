@@ -105,7 +105,7 @@ export function WorkoutDetail() {
       ) : (
         <div className="space-y-3">
           <h2 id={headingId} className="text-lg font-semibold">
-            {isIsoDate(date) ? formatDay(date) : null}
+            {isIsoDate(date) ? formatDay(date) : "No workout"}
           </h2>
           <p>No workout on this day.</p>
           {closeButton}

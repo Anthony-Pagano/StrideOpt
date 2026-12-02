@@ -31,7 +31,7 @@ export function GeneratingScreen({
       <h1 ref={headingRef} tabIndex={-1} className="text-xl font-semibold">
         Building your plan
       </h1>
-      <p>{label}</p>
+      <p aria-live="polite">{label}</p>
       <div className="flex items-center gap-3">
         <div
           role="progressbar"

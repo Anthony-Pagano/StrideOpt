@@ -154,4 +154,14 @@ describe("ModelAssumptions", () => {
     ).toBeInTheDocument();
     expect(within(table).getByText("0.95")).toBeInTheDocument();
   });
+
+  it("the scrollable table is a focusable, named region", () => {
+    render(<ModelAssumptions rows={SAMPLE_PLAN.model_provenance} />);
+    const region = screen.getByRole("region", {
+      name: "Model assumptions table",
+      hidden: true,
+    });
+    expect(region).toHaveAttribute("tabindex", "0");
+    expect(within(region).getByRole("table", { hidden: true })).toBeInTheDocument();
+  });
 });

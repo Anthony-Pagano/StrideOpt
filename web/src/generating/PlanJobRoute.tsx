@@ -17,7 +17,7 @@ function NotFoundScreen({ message }: { message: string }) {
       <h1 ref={headingRef} tabIndex={-1} className="text-xl font-semibold">
         Plan not found
       </h1>
-      <p>{message}</p>
+      <p role="alert">{message}</p>
       <Link to="/setup/goal" className="text-blue-800 underline">
         Start over
       </Link>

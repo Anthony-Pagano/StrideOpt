@@ -73,6 +73,18 @@ afterEach(() => {
 });
 
 describe("PlanView", () => {
+  it("shows the mock-plan note only for a mock-mode result", () => {
+    const note = "Sample plan from the mock API — not engine output.";
+    const { unmount } = renderView(SAMPLE_PLAN);
+    expect(screen.getByText(note)).toBeInTheDocument();
+    unmount();
+    renderView({
+      ...SAMPLE_PLAN,
+      search_meta: { ...SAMPLE_PLAN.search_meta, mode: "exact" },
+    });
+    expect(screen.queryByText(note)).not.toBeInTheDocument();
+  });
+
   it("shows the header, the approximate note and the splits in race order", () => {
     const result: PlanResult = {
       ...SAMPLE_PLAN,

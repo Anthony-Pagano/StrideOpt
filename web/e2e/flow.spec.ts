@@ -68,7 +68,9 @@ test("full flow: onboarding → plan → detail → exports", async ({ page }) =
 
   // Generating screen, when caught.
   const building = page.getByRole("heading", { level: 1, name: "Building your plan" });
-  if (await building.isVisible()) {
+  // The mock job takes about 6 s, so the screen is always there; a real job may finish first.
+  if (process.env.E2E_REAL !== "1" || (await building.isVisible())) {
+    await expect(building).toBeVisible();
     await expect(
       page.getByRole("progressbar", { name: "Plan generation progress" }),
     ).toBeVisible();
@@ -85,6 +87,9 @@ test("full flow: onboarding → plan → detail → exports", async ({ page }) =
   const jobId = /\/plans\/([^/]+)$/.exec(page.url())?.[1] ?? "";
   expect(jobId).not.toBe("");
   await expectNoSeriousViolations(page, "plan view");
+  await page.getByText("Model assumptions", { exact: true }).click();
+  await expect(page.getByRole("region", { name: "Model assumptions table" })).toBeVisible();
+  await expectNoSeriousViolations(page, "plan view with model assumptions open");
 
   // Workout detail
   const dayLink = page.locator("a[href*='/days/']").first();
