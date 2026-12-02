@@ -16,19 +16,6 @@ from api.settings import Settings  # noqa: E402
 from physio_fixtures import fixture_db_path  # noqa: E402
 
 
-def engine_profile_json(days: int = 7, **changes) -> str:
-    """The engine-style 70.3 example profile with a block of `days` days, as JSON."""
-    import json
-    from datetime import date, timedelta
-
-    path = Path(__file__).resolve().parents[2] / "cli" / "examples" / "profile_703.json"
-    data = json.loads(path.read_text(encoding="utf-8"))
-    start = date.fromisoformat(data["block_start_date"])
-    data["race_date"] = (start + timedelta(days=days)).isoformat()
-    data.update(changes)
-    return json.dumps(data)
-
-
 @pytest.fixture
 def api_settings(tmp_path: Path) -> Settings:
     return Settings(

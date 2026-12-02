@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Iterator
+import logging
+import multiprocessing
+import time
+from collections.abc import AsyncIterator, Callable, Iterator
+from concurrent.futures import Future, ProcessPoolExecutor
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -12,9 +16,20 @@ from fastapi.responses import JSONResponse
 
 from sqlalchemy.orm import Session
 
-from api.schemas import GENDER_FROM_ENGINE, EventOut, HealthOut, StrataOut
+from api.jobs import READ_GRACE_S, JobStore
+from api.mapping import to_http_result
+from api.schemas import (
+    GENDER_FROM_ENGINE,
+    EventOut,
+    HealthOut,
+    JobCreated,
+    JobStatusOut,
+    ProfileRequest,
+    StrataOut,
+)
 from api.settings import Settings
-from api.validation import format_errors
+from api.validation import ProfileInvalid, check_profile, format_errors
+from api.worker import run_job
 from optimiser.catalogue.schema import load_catalogue
 from optimiser.config.loader import load_config
 from optimiser.events.db import (
@@ -26,6 +41,12 @@ from optimiser.events.db import (
     open_db,
 )
 from optimiser.events.types import AGE_GROUPS, GENDERS, Stratum, event_type
+from optimiser.planning.result import PlanResult
+
+logger = logging.getLogger("api.main")
+
+RESTARTED = "server restarted"
+WORKER_DIED = "worker process stopped unexpectedly"
 
 
 def get_session(request: Request) -> Iterator[Session]:
@@ -33,22 +54,50 @@ def get_session(request: Request) -> Iterator[Session]:
         yield session
 
 
+def job_done_callback(store: JobStore, job_id: str) -> Callable[[Future], None]:
+    """Fail the job if its future raised; run_job itself never raises, so that means the
+    worker process died (BrokenProcessPool). A future cancelled at shutdown is left queued
+    for the next startup to fail."""
+
+    def done(future: Future) -> None:
+        if future.cancelled():
+            return
+        exc = future.exception()
+        if exc is not None:
+            logger.error("job %s: worker process failed", job_id, exc_info=exc)
+            store.finish_failed(job_id, WORKER_DIED, time.time())
+
+    return done
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings if settings is not None else Settings.from_env()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        config = load_config()
+        catalogue = load_catalogue()
         try:
             engine = open_db(settings.events_db, create=False)
         except NotAnEventsDatabase as exc:
             raise RuntimeError(
                 f"{exc}. Build one with: uv run optimiser events build-fixture --db {settings.events_db}"
             ) from exc
-        app.state.events_engine = engine
-        app.state.config = load_config()
-        app.state.catalogue = load_catalogue()
         try:
-            yield
+            store = JobStore(settings.jobs_db)
+            store.fail_unfinished(RESTARTED, time.time())
+            pool = ProcessPoolExecutor(
+                settings.max_workers, mp_context=multiprocessing.get_context("spawn")
+            )
+            try:
+                app.state.events_engine = engine
+                app.state.config = config
+                app.state.catalogue = catalogue
+                app.state.store = store
+                app.state.pool = pool
+                yield
+            finally:
+                pool.shutdown(wait=False, cancel_futures=True)
         finally:
             engine.dispose()
 
@@ -107,6 +156,55 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return StrataOut(
             genders=[GENDER_FROM_ENGINE[g] for g in GENDERS if g in genders],
             age_groups=[a for a in AGE_GROUPS if a in age_groups],
+        )
+
+    @app.post("/api/plans", status_code=202, response_model=JobCreated)
+    def create_plan(
+        req: ProfileRequest, request: Request, session: Session = Depends(get_session)
+    ) -> JobCreated:
+        state = request.app.state
+        try:
+            profile = check_profile(req, session, state.config, state.catalogue)
+        except ProfileInvalid as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        store: JobStore = state.store
+        job_id = store.create(profile.model_dump_json(), time.time())
+        try:
+            future = state.pool.submit(run_job, job_id, settings)
+        except Exception:
+            # e.g. BrokenProcessPool: never leave the job queued with nothing to run it.
+            logger.exception("job %s could not be submitted", job_id)
+            store.finish_failed(job_id, WORKER_DIED, time.time())
+        else:
+            future.add_done_callback(job_done_callback(store, job_id))
+        return JobCreated(job_id=job_id)
+
+    @app.get("/api/plans/{job_id}", response_model=JobStatusOut)
+    def get_plan(job_id: str, request: Request) -> JobStatusOut:
+        state = request.app.state
+        store: JobStore = state.store
+        row = store.get(job_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail=f"unknown job {job_id!r}")
+        if row.status == "running":
+            timeout = settings.job_timeout_s
+            if store.fail_if_overdue(
+                job_id, time.time(), timeout + READ_GRACE_S, f"timed out after {timeout:g} s"
+            ):
+                row = store.get(job_id)
+                assert row is not None
+        result = None
+        if row.status == "done" and row.result_json is not None:
+            result = to_http_result(
+                PlanResult.model_validate_json(row.result_json),
+                state.config.value("eps_fitness_minutes"),
+            )
+        return JobStatusOut(
+            job_id=row.id,
+            status=row.status,
+            progress=row.progress,
+            error=row.error,
+            result=result,
         )
 
     return app
