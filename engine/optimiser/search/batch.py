@@ -10,19 +10,12 @@ from typing import Any
 
 import numpy as np
 
-from optimiser.model.batch import BatchModel
+from optimiser.model.batch import BatchModel, EpsTooFine  # EpsTooFine is re-exported here
 from optimiser.search.problem import (
     NoFeasibleSchedule, SearchMeta, SearchProblem, SearchResult)
 
 _INT64_MAX = int(np.iinfo(np.int64).max)
 _UINT32_ROWS = int(np.iinfo(np.uint32).max) + 1     # a uint32 parent index can address this many rows
-
-
-class EpsTooFine(ValueError):
-    """ε divides the state space into more boxes than the batch search's int64 group key can number.
-
-    The reference search (`dp.solve`) keys boxes by tuples and has no such limit, so a caller can
-    fall back to it for this ε."""
 
 
 def check_parent_index(rows: int) -> None:

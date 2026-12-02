@@ -17,7 +17,7 @@ from optimiser.model.interface import StepResult
 from optimiser.config.loader import Config, ConfigError
 from optimiser.model.response import GainCurve, gain_curve, steady_state_fitness
 from optimiser.profile.prepare import PlanInputs
-from optimiser.search.batch import EpsTooFine
+from optimiser.model.batch import EpsTooFine
 
 PhysioState = tuple[float, ...]
 

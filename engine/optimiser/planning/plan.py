@@ -18,8 +18,8 @@ from optimiser.planning.result import (
 from optimiser.profile.prepare import PlanInputs, prepare_inputs
 from optimiser.profile.schema import Profile
 from optimiser.profile.targets import absolute_segments
-from optimiser.model.batch import BatchModel
-from optimiser.search.batch import EpsTooFine, solve_batch
+from optimiser.model.batch import BatchModel, EpsTooFine
+from optimiser.search.batch import solve_batch
 from optimiser.search.dp import solve
 from optimiser.search.problem import NoFeasibleSchedule, SearchProblem, SearchResult, weekly_minutes
 

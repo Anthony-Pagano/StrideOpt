@@ -115,3 +115,18 @@ def test_cost_is_bit_identical_when_the_exponent_is_one(data):
     feasible, nxt, costs = model.step_batch(states, w)
     scalar = [model.step(tuple(r), DAY, w) for r in states.tolist()]
     assert costs.tolist() == [r.cost for r in scalar if r.feasible]
+
+
+def test_the_model_does_not_import_the_search_package():
+    import subprocess
+    import sys
+    code = ("import sys, optimiser.model.physio_v1; "
+            "print(sorted(m for m in sys.modules if m == 'optimiser.search' or m.startswith('optimiser.search.')))")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout
+    assert out.strip() == "[]"
+
+
+def test_eps_too_fine_lives_beside_the_batch_protocol_and_is_re_exported():
+    from optimiser.model.batch import EpsTooFine
+    from optimiser.search import batch as search_batch
+    assert search_batch.EpsTooFine is EpsTooFine and issubclass(EpsTooFine, ValueError)
