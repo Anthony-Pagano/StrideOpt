@@ -12,7 +12,7 @@ function dayNumber(date: string): string {
 export function PlanCalendar({ weeks }: { weeks: Week[] }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[56rem] table-fixed border-collapse">
+      <table className="w-full min-w-[44rem] table-fixed border-collapse">
         <thead>
           <tr>
             {WEEKDAYS.map((d) => (

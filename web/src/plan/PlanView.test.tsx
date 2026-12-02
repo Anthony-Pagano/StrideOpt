@@ -19,7 +19,9 @@ function restDay(date: string): Day {
 }
 
 function nearlyAllRest(): PlanResult {
-  const days = Array.from({ length: 111 }, (_, i) => restDay(addDays("2027-01-04", i)));
+  const days = Array.from({ length: 111 }, (_, i) =>
+    restDay(addDays("2027-01-04", i)),
+  );
   days[2] = {
     date: "2027-01-06",
     sport: "run",
@@ -48,7 +50,10 @@ function renderView(result: PlanResult) {
   return render(
     <MemoryRouter initialEntries={["/plans/job1"]}>
       <Routes>
-        <Route path="/plans/:jobId" element={<PlanView jobId="job1" result={result} />}>
+        <Route
+          path="/plans/:jobId"
+          element={<PlanView jobId="job1" result={result} />}
+        >
           <Route path="days/:date" element={<p>child</p>} />
         </Route>
       </Routes>
@@ -67,12 +72,24 @@ describe("PlanView", () => {
       qualified: true,
       goal_seconds: 25200,
       predicted_finish_seconds: 25080,
-      predicted_splits: { run: 7200, zzz: 5, t2: 60, bike: 9000, swim: 1800, t1: 90 },
+      predicted_splits: {
+        run: 7200,
+        zzz: 5,
+        t2: 60,
+        bike: 9000,
+        swim: 1800,
+        t1: 90,
+      },
     };
     renderView(result);
-    expect(screen.getByRole("heading", { level: 1, name: "Your plan" })).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { level: 2, name: "On track: predicted 6:58 vs goal 7:00" }),
+      screen.getByRole("heading", { level: 1, name: "Your plan" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", {
+        level: 2,
+        name: "On track: predicted 6:58 vs goal 7:00",
+      }),
     ).toBeInTheDocument();
     expect(
       screen.getByText("Predictions are approximate, to within a few minutes."),
@@ -93,21 +110,53 @@ describe("PlanView", () => {
     const links = screen.getAllByRole("link");
     expect(links).toHaveLength(1);
     expect(links[0]).toHaveAttribute("href", "/plans/job1/days/2027-01-06");
-    expect(within(links[0] as HTMLElement).getByText("45 min")).toBeInTheDocument();
+    expect(
+      within(links[0] as HTMLElement).getByText("45 min"),
+    ).toBeInTheDocument();
     expect(screen.getAllByText("Rest").length).toBeGreaterThan(100);
   });
 
-  it("each sport shows its text label, not only a colour", () => {
-    renderView(SAMPLE_PLAN);
-    for (const label of ["Swim", "Bike", "Run"]) {
-      expect(screen.getAllByText(label).length).toBeGreaterThan(0);
+  it("each sport shows its text label inside its workout link, not only a colour", () => {
+    const sports = [
+      ["swim", "Swim"],
+      ["bike", "Bike"],
+      ["run", "Run"],
+      ["brick", "Brick"],
+    ] as const;
+    const base = nearlyAllRest();
+    const days = base.days.map((d) => d);
+    sports.forEach(([sport], i) => {
+      days[i] = {
+        date: addDays("2027-01-04", i),
+        sport,
+        workout_id: `w-${sport}`,
+        name: `${sport} session`,
+        duration_min: 30 + i,
+        segments_absolute: [],
+      };
+    });
+    renderView({ ...base, days });
+    for (const [sport, label] of sports) {
+      const link = screen.getAllByRole("link").find((a) =>
+        a.getAttribute("href")?.endsWith(
+          `/days/${addDays(
+            "2027-01-04",
+            sports.findIndex(([s]) => s === sport),
+          )}`,
+        ),
+      );
+      expect(link).toBeDefined();
+      expect(within(link as HTMLElement).getByText(label)).toBeInTheDocument();
     }
   });
 
   it("default view is list on narrow screens and grid at >=768px; the toggle switches", async () => {
     const user = userEvent.setup();
     const { unmount } = renderView(nearlyAllRest());
-    expect(screen.getByRole("button", { name: "List" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "List" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     expect(screen.queryAllByRole("columnheader")).toHaveLength(0);
     await user.click(screen.getByRole("button", { name: "Calendar" }));
     expect(screen.getByRole("button", { name: "Calendar" })).toHaveAttribute(
