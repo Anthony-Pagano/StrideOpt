@@ -34,3 +34,9 @@ def test_eps_tie_keeps_first_and_separates_week_counters():
     eps = ToyEps(2.0, 2.0)
     a, b, d = c(4, 2, 5), c(5, 3, 5), c(4, 2, 7, week=1)
     assert prune_eps([a, b, d], MODEL, eps) == [a, d]
+
+
+def test_exact_drops_equal_cost_dominated_label_whatever_the_order():
+    a, b = c(5, 2, 3), c(4, 3, 3)
+    assert prune_exact([a, b], MODEL) == [a]
+    assert prune_exact([b, a], MODEL) == [a]

@@ -21,6 +21,10 @@ def prune_exact[S](cands: list[Candidate[S]], model: AthleteModel) -> list[Candi
         kept: list[int] = []
         for i in sorted(indices, key=lambda j: (cands[j].cost, j)):
             if not any(model.dominates(cands[k].state, cands[i].state) for k in kept):
+                # an equal-cost kept label that i dominates is itself dominated (cost <= its cost)
+                kept = [k for k in kept
+                        if not (cands[k].cost == cands[i].cost
+                                and model.dominates(cands[i].state, cands[k].state))]
                 kept.append(i)
         keep.update(kept)
     return [cand for i, cand in enumerate(cands) if i in keep]
