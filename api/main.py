@@ -10,9 +10,10 @@ from collections.abc import AsyncIterator, Callable, Iterator
 from concurrent.futures import Future, ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 from contextlib import asynccontextmanager, contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -20,6 +21,7 @@ from starlette.datastructures import State
 
 from sqlalchemy.orm import Session
 
+from api.exports import to_csv, to_ics
 from api.jobs import READ_GRACE_S, JobStore
 from api.mapping import to_http_result
 from api.schemas import (
@@ -28,6 +30,7 @@ from api.schemas import (
     HealthOut,
     JobCreated,
     JobStatusOut,
+    PlanResultOut,
     ProfileRequest,
     StrataOut,
 )
@@ -246,6 +249,44 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
         return JobCreated(job_id=job_id)
 
+    def mapped_result(state: State, result_json: str) -> PlanResultOut:
+        return to_http_result(
+            PlanResult.model_validate_json(result_json),
+            state.config.value("eps_fitness_minutes"),
+        )
+
+    def finished_plan(job_id: str, request: Request) -> tuple[PlanResultOut, datetime]:
+        row = request.app.state.store.get(job_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail=f"unknown job {job_id!r}")
+        if row.status != "done" or row.result_json is None or row.finished_at is None:
+            raise HTTPException(
+                status_code=409, detail=f"plan is not ready: status is {row.status}"
+            )
+        stamp = datetime.fromtimestamp(row.finished_at, tz=timezone.utc)
+        return mapped_result(request.app.state, row.result_json), stamp
+
+    def attachment(content: str, media_type: str, job_id: str, ext: str) -> Response:
+        return Response(
+            content=content,
+            media_type=media_type,
+            headers={
+                "Content-Disposition": f'attachment; filename="strideopt-plan-{job_id}.{ext}"'
+            },
+        )
+
+    @app.get("/api/plans/{job_id}/export.csv")
+    def export_csv(job_id: str, request: Request) -> Response:
+        result, _ = finished_plan(job_id, request)
+        return attachment(to_csv(result), "text/csv; charset=utf-8", job_id, "csv")
+
+    @app.get("/api/plans/{job_id}/export.ics")
+    def export_ics(job_id: str, request: Request) -> Response:
+        result, stamp = finished_plan(job_id, request)
+        return attachment(
+            to_ics(job_id, result, stamp), "text/calendar; charset=utf-8", job_id, "ics"
+        )
+
     @app.get("/api/plans/{job_id}", response_model=JobStatusOut)
     def get_plan(job_id: str, request: Request) -> JobStatusOut:
         state = request.app.state
@@ -262,10 +303,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 assert row is not None
         result = None
         if row.status == "done" and row.result_json is not None:
-            result = to_http_result(
-                PlanResult.model_validate_json(row.result_json),
-                state.config.value("eps_fitness_minutes"),
-            )
+            result = mapped_result(state, row.result_json)
         return JobStatusOut(
             job_id=row.id,
             status=row.status,
