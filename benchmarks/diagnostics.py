@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import time
+from datetime import timedelta
 
 from benchmarks.harness import measure
 
@@ -11,13 +12,16 @@ PROFILES_DIR = "cli/examples"
 FULL = {"profile": "profile_703.json", "eps_scale": 1.0}
 QUICK = {"profile": "profile_703_3weeks.json", "eps_scale": 2.0}
 SPORTS = ("swim", "bike", "run")
+BRICK_SPORTS = ("bike", "run")
 # A reporting threshold, not a modelling value: the plan is said to taper when its final week's hours fall
 # below this fraction of its peak week's (spec §9: a taper is "a model sanity check, not a guarantee").
 TAPER_THRESHOLD = 0.6
 
 
 def _sport_share(days) -> dict[str, float]:
-    """Fraction of all training minutes per sport; a day's minutes split by its segments' time."""
+    """Fraction of all training minutes per sport; a day's minutes split by its segments' time.
+
+    A day whose segments have no timed duration goes to its own sport (a brick: evenly to bike and run)."""
     minutes = dict.fromkeys(SPORTS, 0.0)
     for day in days:
         seconds = {}
@@ -25,7 +29,10 @@ def _sport_share(days) -> dict[str, float]:
             seconds[seg.sport] = seconds.get(seg.sport, 0) + seg.repeats * ((seg.duration_s or 0) + seg.recovery_s)
         total = sum(seconds.values())
         if total <= 0:
-            continue
+            if day.duration_min <= 0:
+                continue
+            seconds = dict.fromkeys(BRICK_SPORTS if day.sport == "brick" else (day.sport,), 1)
+            total = len(seconds)
         for sport, s in seconds.items():
             minutes[sport] = minutes.get(sport, 0.0) + day.duration_min * s / total
     grand = sum(minutes.values())
@@ -66,9 +73,11 @@ def plan_metrics(params: dict) -> dict:
 
     weeks = [(w.week_start, w.minutes_used / 60, w.ceiling_minutes / 60) for w in plan.weekly_summary]
     sessions: dict = {}
+    block_days: dict = {}
     for day in plan.days:
-        monday = day.date.toordinal() - day.date.weekday()
+        monday = (day.date - timedelta(days=day.date.weekday())).isoformat()
         sessions[monday] = sessions.get(monday, 0) + (day.workout_id != "rest")
+        block_days[monday] = block_days.get(monday, 0) + 1
     hours = [h for _, h, _ in weeks]
     peak, final = max(hours), hours[-1]
     rest = [day.workout_id == "rest" for day in plan.days]
@@ -85,10 +94,11 @@ def plan_metrics(params: dict) -> dict:
         "max_labels": plan.search_meta.max_labels,
         "weekly_hours": [{"week_start": start.isoformat(), "hours": h, "ceiling_hours": c} for start, h, c in weeks],
         "sport_share": _sport_share(plan.days),
-        "sessions_per_week": list(sessions.values()),
+        "sessions_per_week": [{"week_start": monday, "sessions": n} for monday, n in sessions.items()],
         "taper": {"peak_week_hours": peak, "final_week_hours": final,
                   "final_week_fraction_of_peak": final / peak if peak > 0 else None,
-                  "present": final < TAPER_THRESHOLD * peak, "threshold": TAPER_THRESHOLD},
+                  "present": final < TAPER_THRESHOLD * peak, "threshold": TAPER_THRESHOLD,
+                  "final_week_days": block_days[weeks[-1][0].isoformat()]},
         "longest_rest_run_days": _longest_run(rest),
         "days_without_rest_longest_run": _longest_run([not r for r in rest]),
         "ok": True,
