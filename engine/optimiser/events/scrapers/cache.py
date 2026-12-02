@@ -18,7 +18,8 @@ from pathlib import Path
 from optimiser.events.ingest import NORMALISED_COLUMNS
 from optimiser.events.scrapers.base import RaceRef, ResultRow
 
-MAX_BUFFERED_ROWS = 2000
+MAX_ROWS_PER_FILE = 2_000
+MAX_BUFFERED_ROWS = 50_000  # across all files; reaching it flushes every buffer
 _MANIFEST = "manifest.json"
 
 
@@ -32,6 +33,7 @@ class RowCacheWriter:
         self._stage.mkdir(parents=True)
         self._buffers: dict[tuple[str, int], list[list[str]]] = {}
         self._races: dict[tuple[str, int], dict] = {}
+        self.buffered_rows = 0
 
     def _path(self, race_id: str, year: int) -> Path:
         return self._stage / "rows" / race_id / f"{year}.csv"
@@ -47,13 +49,22 @@ class RowCacheWriter:
         self._races[key]["rows"] += 1
         buf = self._buffers.setdefault(key, [])
         buf.append(row.cells())
-        if len(buf) >= MAX_BUFFERED_ROWS:
+        self.buffered_rows += 1
+        if len(buf) >= MAX_ROWS_PER_FILE:
             self._flush(key)
+        if self.buffered_rows >= MAX_BUFFERED_ROWS:
+            self._flush_all()
+
+    def _flush_all(self) -> None:
+        for key in list(self._buffers):
+            self._flush(key)
+        self._buffers.clear()
 
     def _flush(self, key: tuple[str, int]) -> None:
         buf = self._buffers.get(key)
         if not buf:
             return
+        self.buffered_rows -= len(buf)
         path = self._path(*key)
         new = not path.exists()
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -65,8 +76,7 @@ class RowCacheWriter:
         buf.clear()
 
     def commit(self, manifest: dict) -> dict:
-        for key in list(self._buffers):
-            self._flush(key)
+        self._flush_all()
         written = {**manifest, "races": [self._races[k] for k in sorted(self._races)]}
         (self._stage / _MANIFEST).write_text(json.dumps(written, indent=2), encoding="utf-8")
         shutil.rmtree(self._old, ignore_errors=True)

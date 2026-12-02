@@ -104,6 +104,22 @@ def test_many_race_years_and_buffer_flushes(tmp_path):
     assert [r.total_s for r in cache.rows("race-007", 2007)] == [10000 + i for i in range(20)]
 
 
+def test_total_buffered_rows_stay_below_the_global_cap(tmp_path, monkeypatch):
+    from optimiser.events.scrapers import cache as cache_mod
+    monkeypatch.setattr(cache_mod, "MAX_BUFFERED_ROWS", 100)
+    w = RowCacheWriter(tmp_path, "src")
+    for n in range(1000):
+        rid = f"race-{n:04d}"
+        for i in range(3):
+            w.add(_race(rid), _row(rid, total=10000 + i))
+            assert w.buffered_rows < 100
+    w.commit({"url": U, "md5": M})
+    cache = RowCache(tmp_path, "src")
+    assert len(cache.races()) == 1000
+    for r in cache.races():
+        assert [x.total_s for x in cache.rows(r.race_id, r.year)] == [10000, 10001, 10002]
+
+
 def test_cache_files_have_exactly_the_normalised_header(tmp_path):
     w = RowCacheWriter(tmp_path, "src")
     w.add(_race(), _row())
