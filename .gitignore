@@ -5,7 +5,5 @@ __pycache__/
 *.egg-info/
 dist/
 
-# M7: scraped rows and caches are never committed
-data/raw_cache/
-data/scraped/
-data/*.sqlite
+# M7: nothing under data/ (scraped rows, caches, databases) is ever committed
+/data/

@@ -18,10 +18,9 @@ from optimiser.events.scrapers import get_source
 from optimiser.events.scrapers import __main__ as scrapers_main
 from optimiser.events.scrapers.quality import format_hms, render_quality_report
 from optimiser.events.types import Stratum
+from personal_cells import CONTACT, IDENTIFIERS
 
 FIXTURES = Path(__file__).parent / "fixtures"
-IDENTIFIERS = ["Test Athlete", "Athlete 1", "Fakeburg", "FB, USA", "Testland", "7770001",
-               "7770016", "8880001"]
 DAY = date(2026, 1, 2)
 M3034 = Stratum("M", "30-34")
 SEGMENTS = ("swim", "t1", "bike", "t2", "run", "total")
@@ -240,7 +239,7 @@ def run_main(tmp_path, report):
 
         assert scrapers_main.main(
             ["fetch", "--source", source_id, "--scraped-dir", str(scraped),
-             "--contact", "ops@example.org"],
+             "--contact", CONTACT],
             transport=httpx.MockTransport(handle), sleep=lambda s: None,
             md5=hashlib.md5(body).hexdigest()) == 0
     cfg = tmp_path / "settings.yaml"
@@ -266,7 +265,7 @@ def test_report_has_no_identifier(tmp_path):
     assert run_main(tmp_path, report) == 0
     text = report.read_text(encoding="utf-8")
     assert "Testville 70.3 (testville)" in text
-    for ident in IDENTIFIERS:
+    for ident in [*IDENTIFIERS, CONTACT]:
         assert ident not in text, ident
 
 

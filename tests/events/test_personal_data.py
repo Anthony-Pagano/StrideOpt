@@ -11,10 +11,9 @@ import pytest
 
 from optimiser.events.scrapers import get_source
 from optimiser.events.scrapers.__main__ import main
+from personal_cells import CONTACT, IDENTIFIERS
 
 FIXTURES = Path(__file__).parent / "fixtures"
-IDENTIFIERS = ["Test Athlete", "Athlete 1", "Fakeburg", "FB, USA", "Testland", "7770001",
-               "7770016", "8880001"]
 FILES = {"zenodo_ironman": "zenodo_ironman_sample.csv",
          "zenodo_marathons": "zenodo_marathons_sample.csv"}
 
@@ -32,7 +31,7 @@ def test_no_identifier_reaches_rows_cache_logs_or_output(source_id, tmp_path, ca
 
     common = ["--source", source_id, "--scraped-dir", str(tmp_path)]
     with caplog.at_level(logging.DEBUG):
-        code = main(["fetch", *common, "--contact", "ops@example.org"],
+        code = main(["fetch", *common, "--contact", CONTACT],
                     transport=httpx.MockTransport(handle), sleep=lambda s: None, md5=md5)
         assert code == 0
         assert main(["inventory", *common]) == 0
@@ -43,11 +42,17 @@ def test_no_identifier_reaches_rows_cache_logs_or_output(source_id, tmp_path, ca
     haystacks = [*rows, caplog.text, captured.out, captured.err]
     haystacks += [p.read_bytes().decode("utf-8", "replace")
                   for p in tmp_path.rglob("*") if p.is_file()]
-    for ident in IDENTIFIERS:
+    haystacks += [str(p.relative_to(tmp_path)) for p in tmp_path.rglob("*")]
+    for ident in [*IDENTIFIERS, CONTACT]:
         assert not any(ident in h for h in haystacks), ident
 
 
-def test_the_fixtures_do_contain_the_identifiers():
-    for name in FILES.values():
-        text = (FIXTURES / name).read_text(encoding="utf-8")
-        assert any(ident in text for ident in IDENTIFIERS), name
+def test_the_identifier_list_comes_from_the_fixtures():
+    assert len(IDENTIFIERS) >= 20
+    texts = [(FIXTURES / name).read_text(encoding="utf-8") for name in FILES.values()]
+    for ident in IDENTIFIERS:
+        assert any(ident in text for text in texts), ident
+    for text in texts:
+        assert any(ident in text for ident in IDENTIFIERS)
+    assert "Test Athlete 22" in IDENTIFIERS and "7770016" in IDENTIFIERS
+    assert "Fakeburg" in IDENTIFIERS and "Testland" in IDENTIFIERS

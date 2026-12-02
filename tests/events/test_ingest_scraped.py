@@ -24,14 +24,13 @@ from optimiser.events.scrapers.base import RaceRef, ResultRow
 from optimiser.events.scrapers.cache import RowCacheWriter
 from optimiser.events.scrapers.settings import RaceSelection, RealDataSettings
 from optimiser.events.types import Stratum
+from personal_cells import CONTACT, IDENTIFIERS
 
 FIXTURES = Path(__file__).parent / "fixtures"
 BOUNDS = load_config().value("ingest_segment_bounds_s")
 M3034 = Stratum("M", "30-34")
 ATTRIBUTION = "Test Source, synthetic, 2024"
 SIX = {"swim", "t1", "bike", "t2", "run", "total"}
-IDENTIFIERS = ["Test Athlete", "Athlete 1", "Fakeburg", "FB, USA", "Testland", "7770001",
-               "7770016", "8880001"]
 
 
 def tri_row(race_id, year, i=0, status="finisher", **over):
@@ -346,7 +345,7 @@ def test_database_holds_no_identifier(tmp_path):
 
         code = scrapers_main.main(
             ["fetch", "--source", source_id, "--scraped-dir", str(scraped),
-             "--contact", "ops@example.org"],
+             "--contact", CONTACT],
             transport=httpx.MockTransport(handle), sleep=lambda s: None,
             md5=hashlib.md5(body).hexdigest())
         assert code == 0
@@ -363,5 +362,5 @@ def test_database_holds_no_identifier(tmp_path):
     assert code == 0
     data = db.read_bytes()
     assert b"testville" in data
-    for ident in IDENTIFIERS:
+    for ident in [*IDENTIFIERS, CONTACT]:
         assert ident.encode() not in data, ident
