@@ -10,6 +10,8 @@
 
 **Spec:** `docs/data/m7-design.md` (approved design), `docs/data/source-review.md` (source approvals), `docs/spec.md` §5.1. The owner's brief is summarised in Global Constraints.
 
+> **Note (3 Dec 2026):** this plan was executed as written, then amended by one fix wave after the final review. Where the code differs from a task below (the marathon `Agegroup` column, the report header and `Years:` line, name and year checks, parser versions), see "Amendments after the final review" in `docs/data/m7-design.md`.
+
 ## Global Constraints
 
 - May create or change only: `engine/optimiser/events/scrapers/**`, `engine/optimiser/events/ingest.py` (additive only), `tests/events/**`, `docs/data/**`, `docs/plans/m7-data-plan.md`, `pyproject.toml` and `uv.lock` (add `httpx` only), `.gitignore`.

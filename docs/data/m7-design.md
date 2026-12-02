@@ -106,3 +106,14 @@ All offline, against synthetic CSV fixtures with made-up names such as "Test Ath
 ## Left to the builder
 
 Exact column-to-field mapping for the marathon time columns, the manifest layout, and the event-name-to-race-key rule, all of which depend on what the first download shows.
+
+## Amendments after the final review (3 Dec 2026)
+
+These were decided by the session lead during the final review and are the owner's to overturn.
+
+- **Race names and years are checked before they reach the cache.** A marathon name must be one of the file's ten values; a 70.3 name must look like a race name; a year must be four digits; a record with a line break inside a cell is refused. A broken source file can no longer put a person's name into a cache path or the manifest.
+- **Marathon rows with no age use the file's age band**, only when the whole band sits inside one of our age groups. Wider bands (`18-34`) are left out rather than guessed.
+- **The report leaves quantile cells blank for a stratum with fewer than 30 finishers** (`report_min_n_quantiles` in `real_data.yaml`), and prints each race's year coverage.
+- **The 2 s gap between requests is enforced**, not only a default.
+- **A cache records the parser version that built it**; a cache from an older parser is fetched again rather than reused.
+
