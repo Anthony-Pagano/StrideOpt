@@ -50,3 +50,19 @@ def test_minutes_per_z():
 def test_invalid_quantiles_are_rejected(bad):
     with pytest.raises(ValueError):
         QuantileDistribution(bad)
+
+def test_minutes_per_z_outside_the_z_range_uses_the_slope_at_the_clamp():
+    assert LINEAR.minutes_per_z(Z_MAX + 0.1) == LINEAR.minutes_per_z(Z_MAX) > 0
+    assert LINEAR.minutes_per_z(10) == LINEAR.minutes_per_z(Z_MAX)
+    assert LINEAR.minutes_per_z(-10) == LINEAR.minutes_per_z(-Z_MAX) > 0
+
+@pytest.mark.parametrize("method", ["time_to_z", "z_to_time", "minutes_per_z"])
+def test_nan_input_is_an_error(method):
+    with pytest.raises(ValueError):
+        getattr(LINEAR, method)(math.nan)
+
+def test_infinite_inputs_still_clamp():
+    assert LINEAR.time_to_z(math.inf) == pytest.approx(-Z_MAX)
+    assert LINEAR.time_to_z(-math.inf) == pytest.approx(Z_MAX)
+    assert LINEAR.z_to_time(math.inf) == pytest.approx(1010)
+    assert LINEAR.z_to_time(-math.inf) == pytest.approx(1990)

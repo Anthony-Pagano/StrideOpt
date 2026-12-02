@@ -30,6 +30,8 @@ class QuantileDistribution:
         return self.quantiles[49]
 
     def time_to_z(self, t: float) -> float:
+        if math.isnan(t):
+            raise ValueError("t must not be NaN")
         q = self.quantiles
         if t <= q[0]:
             p = LEVELS[0]
@@ -45,6 +47,8 @@ class QuantileDistribution:
         return _N.inv_cdf(1 - p)
 
     def z_to_time(self, z: float) -> float:
+        if math.isnan(z):
+            raise ValueError("z must not be NaN")
         z = max(-Z_MAX, min(Z_MAX, z))
         pos = (1 - _N.cdf(z)) * 100 - 1  # index into quantiles, fractional
         pos = max(0.0, min(98.0, pos))
@@ -54,6 +58,9 @@ class QuantileDistribution:
         return min(b, max(a, a + (b - a) * f))
 
     def minutes_per_z(self, z: float) -> float:
+        if math.isnan(z):
+            raise ValueError("z must not be NaN")
+        z = max(-Z_MAX, min(Z_MAX, z))
         lo = max(z - 0.1, -Z_MAX)
         hi = min(z + 0.1, Z_MAX)
         return (self.z_to_time(lo) - self.z_to_time(hi)) / (hi - lo) / 60
