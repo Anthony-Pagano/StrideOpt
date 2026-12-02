@@ -1,4 +1,7 @@
+import logging
+
 import pytest
+from api_fixtures import profile_body
 from fastapi.testclient import TestClient
 
 import api.main
@@ -55,3 +58,21 @@ def test_startup_refuses_missing_events_db(api_settings, tmp_path):
     with pytest.raises(RuntimeError, match="build-fixture"):
         with TestClient(create_app(settings)):
             pass
+
+
+def test_events_db_connections_stay_in_one_thread(api_settings, caplog):
+    # Regression: a shared engine disposed at shutdown closed connections that threadpool
+    # threads had opened, and SQLAlchemy logged sqlite3.ProgrammingError for each.
+    with caplog.at_level(logging.ERROR, logger="sqlalchemy"):
+        with TestClient(create_app(api_settings)) as c:
+            assert c.get("/api/events").status_code == 200
+            assert c.get("/api/events/synthetic-703/strata").status_code == 200
+            # An unknown event is looked up in the events DB, then refused: no job is run.
+            r = c.post("/api/plans", json=profile_body(goal_event_id="nope"))
+            assert r.status_code == 422
+    assert not [
+        rec for rec in caplog.records
+        if "SQLite objects created in a thread" in rec.getMessage()
+        or (rec.exc_text and "SQLite objects created in a thread" in rec.exc_text)
+    ]
+    assert not [rec for rec in caplog.records if rec.name.startswith("sqlalchemy")]

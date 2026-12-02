@@ -9,9 +9,10 @@ import time
 from collections.abc import AsyncIterator, Callable, Iterator
 from concurrent.futures import Future, ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
+from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -52,9 +53,18 @@ RESTARTED = "server restarted"
 WORKER_DIED = "worker process stopped unexpectedly"
 
 
-def get_session(request: Request) -> Iterator[Session]:
-    with Session(request.app.state.events_engine) as session:
-        yield session
+@contextmanager
+def events_session(path: Path) -> Iterator[Session]:
+    """Open the events DB, yield a session, and dispose of the engine, all in the calling
+    thread. Routes call this in their (sync) bodies rather than through a yield dependency,
+    whose setup and teardown FastAPI may run in different threads; SQLite connections must
+    be closed in the thread that opened them."""
+    engine = open_db(path, create=False)
+    try:
+        with Session(engine) as session:
+            yield session
+    finally:
+        engine.dispose()
 
 
 def job_done_callback(
@@ -108,28 +118,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         config = load_config()
         catalogue = load_catalogue()
         try:
-            engine = open_db(settings.events_db, create=False)
+            # Startup check only: routes open their own engine per request (events_session).
+            open_db(settings.events_db, create=False).dispose()
         except NotAnEventsDatabase as exc:
             raise RuntimeError(
                 f"{exc}. Build one with: uv run optimiser events build-fixture --db {settings.events_db}"
             ) from exc
+        store = JobStore(settings.jobs_db)
+        store.fail_unfinished(RESTARTED, time.time())
+        app.state.config = config
+        app.state.catalogue = catalogue
+        app.state.store = store
+        app.state.shutting_down = False
+        app.state.pool = new_pool()
         try:
-            store = JobStore(settings.jobs_db)
-            store.fail_unfinished(RESTARTED, time.time())
-            app.state.events_engine = engine
-            app.state.config = config
-            app.state.catalogue = catalogue
-            app.state.store = store
-            app.state.shutting_down = False
-            app.state.pool = new_pool()
-            try:
-                yield
-            finally:
-                app.state.shutting_down = True
-                with pool_lock:
-                    app.state.pool.shutdown(wait=False, cancel_futures=True)
+            yield
         finally:
-            engine.dispose()
+            app.state.shutting_down = True
+            with pool_lock:
+                app.state.pool.shutdown(wait=False, cancel_futures=True)
 
     app = FastAPI(title="StrideOpt API", lifespan=lifespan)
     app.state.settings = settings
@@ -156,52 +163,53 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return HealthOut(status="ok")
 
     @app.get("/api/events", response_model=list[EventOut])
-    def events(session: Session = Depends(get_session)) -> list[EventOut]:
-        return [
-            EventOut(
-                id=e.id,
-                name=e.name,
-                event_type=e.event_type,
-                location=e.location,
-                sports=list(event_type(e.event_type).sports),
-            )
-            for e in list_events(session)
-        ]
+    def events() -> list[EventOut]:
+        with events_session(settings.events_db) as session:
+            return [
+                EventOut(
+                    id=e.id,
+                    name=e.name,
+                    event_type=e.event_type,
+                    location=e.location,
+                    sports=list(event_type(e.event_type).sports),
+                )
+                for e in list_events(session)
+            ]
 
     @app.get("/api/events/{event_id}/strata", response_model=StrataOut)
-    def strata(
-        event_id: str, request: Request, session: Session = Depends(get_session)
-    ) -> StrataOut:
+    def strata(event_id: str, request: Request) -> StrataOut:
         config = request.app.state.config
         min_n = config.value("events_min_n")
         min_n_pooled = config.value("events_min_n_pooled")
         genders: set[str] = set()
         age_groups: set[str] = set()
-        for gender in GENDERS:
-            for age_group in AGE_GROUPS:
-                try:
-                    get_event_distributions(
-                        session, event_id, Stratum(gender, age_group),
-                        min_n=min_n, min_n_pooled=min_n_pooled,
-                    )
-                except EventNotFound:
-                    raise HTTPException(status_code=404, detail=f"unknown event {event_id!r}")
-                except DistributionNotFound:
-                    continue
-                genders.add(gender)
-                age_groups.add(age_group)
+        with events_session(settings.events_db) as session:
+            for gender in GENDERS:
+                for age_group in AGE_GROUPS:
+                    try:
+                        get_event_distributions(
+                            session, event_id, Stratum(gender, age_group),
+                            min_n=min_n, min_n_pooled=min_n_pooled,
+                        )
+                    except EventNotFound:
+                        raise HTTPException(
+                            status_code=404, detail=f"unknown event {event_id!r}"
+                        )
+                    except DistributionNotFound:
+                        continue
+                    genders.add(gender)
+                    age_groups.add(age_group)
         return StrataOut(
             genders=[GENDER_FROM_ENGINE[g] for g in GENDERS if g in genders],
             age_groups=[a for a in AGE_GROUPS if a in age_groups],
         )
 
     @app.post("/api/plans", status_code=202, response_model=JobCreated)
-    def create_plan(
-        req: ProfileRequest, request: Request, session: Session = Depends(get_session)
-    ) -> JobCreated:
+    def create_plan(req: ProfileRequest, request: Request) -> JobCreated:
         state = request.app.state
         try:
-            profile = check_profile(req, session, state.config, state.catalogue)
+            with events_session(settings.events_db) as session:
+                profile = check_profile(req, session, state.config, state.catalogue)
         except ProfileInvalid as exc:
             raise HTTPException(status_code=422, detail=str(exc))
         store: JobStore = state.store
