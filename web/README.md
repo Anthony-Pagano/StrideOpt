@@ -54,11 +54,14 @@ The mock decides the outcome of a plan request from the seconds part of the goal
 
 The mock always returns the same fixed block (2027-01-04 to 2027-04-25), re-anchored to the goal time you enter. Its events are `synthetic-703` and `synthetic-marathon`.
 
+The mock always returns the 70.3 sample plan with a 10 h ceiling, whatever was entered (even for a marathon goal); the plan view labels it as a sample. Mock jobs live in the page, so reloading `/plans/:id` in mock mode shows "Plan not found"; reload-resume can only be shown against the real API.
+
 ## Running against the real API
 
 From the repository root:
 
 ```sh
+mkdir -p data
 uv run optimiser events build-fixture --db data/events.sqlite3
 uv run uvicorn api.main:app
 ```
@@ -95,7 +98,7 @@ Verified against the real API; the full report with evidence is the "Contract re
 **The API differs from its own OpenAPI schema**
 
 - **Error bodies are a string.** 422 is declared as a list of validation errors, but the API sends `{"detail": "<string>"}`. Observed for 422, 404 and 409; 500 was not provoked, and its body comes from the source (`{"detail": "internal server error"}`). The client reads `detail` when it is a string and otherwise falls back to a status-based message. Suggested: declare the error body as `{detail: string}`.
-- **Undeclared 404.** The job-status and export routes return 404 (and the exports 409) but declare only 200 and 422. The client reads the `detail` string. Suggested: declare them.
+- **Undeclared 404.** The job-status, export and `GET /api/events/{id}/strata` routes return 404 (and the exports 409) but declare only 200 and 422. The client reads the `detail` string. Suggested: declare them.
 - **`Content-Disposition` is not exposed through CORS.** The export responses send it, but there is no `Access-Control-Expose-Headers`, so a cross-origin `fetch` can't read it. The client builds the same name itself (`strideopt-plan-{jobId}.csv` / `.ics`). Suggested: `expose_headers=["Content-Disposition"]` in the CORS middleware.
 
 **The API and its schema agree, but differ from the spec** (declared in the OpenAPI, harmless, tolerated by the UI; the suggestion is to update the spec, no backend change)

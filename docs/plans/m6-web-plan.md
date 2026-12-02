@@ -98,7 +98,7 @@ The one real choice was where the API types come from. **Owner decision O1:** M5
   - `search_meta` has the extra fields `eps_scale` and `retries`, and `eps` may be null, as may its per-sport entries.
   - `predicted_splits` is a free-form map of name to seconds.
   - Segments carry `label`, `duration_s`, `distance_m`, `target` and `repeats`.
-- **A known schema mismatch:** the OpenAPI document declares 422 bodies as a list of validation errors, but the API sends `{"detail": "<string>"}` for every error (404, 409, 422 and 500). The client reads `detail` as a string when it is one and otherwise falls back to a status-based message. This goes to the owner as a report; nothing in `api/` changes.
+- **A known schema mismatch:** the OpenAPI document declares 422 bodies as a list of validation errors, but the API sends `{"detail": "<string>"}` for the errors observed (422, 404 and 409; 500 from the source only). The client reads `detail` as a string when it is one and otherwise falls back to a status-based message. This goes to the owner as a report; nothing in `api/` changes.
 - **Request limits** that the forms mirror:
   - `goal_time_seconds` > 0.
   - `weekly_hours_ceiling` above 0 and at most 40.
@@ -345,7 +345,7 @@ Component file breakdown within the folders, exact Tailwind classes, icon artwor
   Sport is never shown by colour alone: there is always an icon and a text label. Text contrast is at least 4.5:1.
 - **Dates:** calendar dates are `YYYY-MM-DD` strings, and all arithmetic goes through `web/src/lib/dates.ts`, on UTC components. Vitest runs with `TZ=America/Los_Angeles` so that local-time bugs show up.
 - **Layout:** responsive down to 375 px, and the plan view's grid/list breakpoint is 768 px.
-- **Commits** end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- **Commits** carry no Co-Authored-By trailer and do not mention Claude (owner rule).
 
 ## Review Focus
 
@@ -957,12 +957,13 @@ These are real mismatches: the generated client types and the live behaviour dis
    - UI handling: the client reads `detail` when it is a string and otherwise falls back to a status-based message.
    - Suggested backend change (optional): declare the error responses as `{detail: string}` (`responses=` on the routes), or drop the default 422 entry. Only the OpenAPI document is wrong.
 
-2. **Undeclared 404 (and 409) on the job-status and export routes.**
+2. **Undeclared 404 (and 409) on the job-status, export and strata routes.**
    - Schema says: `GET /api/plans/{job_id}`, `export.csv` and `export.ics` declare only `200` and `422`.
    - API does: an unknown job id returns `404 {"detail":"unknown job '<id>'"}` on all three. The two export routes also return `409` when the job is not done.
    - Evidence: `GET /api/plans/doesnotexist` and both export routes returned the 404 above; the 409 output is in entry 1.
+   - Also `GET /api/events/{id}/strata`: an unknown event id returns `404 {"detail":"unknown event '<id>'"}` (`api/main.py` ~251-252) while `openapi.json` lists only `200` and `422` for it. Verified by reading the source and the snapshot.
    - UI handling: the client reads the `detail` string for any error status (see entry 1).
-   - Suggested backend change (optional): add `404` (and `409` on the exports) to `responses=` on these routes.
+   - Suggested backend change (optional): add `404` (and `409` on the exports) to `responses=` on these routes, including strata.
 
 3. **`Content-Disposition` is not exposed through CORS.**
    - Schema says: nothing; the export routes declare no response headers.
