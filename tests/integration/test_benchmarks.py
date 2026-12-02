@@ -93,11 +93,24 @@ def test_report_quick(results):
     assert "quick run" in text and "no fit" in text and results["machine"]["commit"] in text
 
 
+def _section(text: str, heading: str) -> str:
+    start = text.index(heading)
+    nxt = text.find("\n## ", start + 1)
+    return text[start:] if nxt < 0 else text[start:nxt]
+
+
 def test_report_shows_a_timed_out_row_instead_of_numbers(results):
     import copy
     broken = copy.deepcopy(results)
-    broken["scaling"]["block_length_physio"]["rows"][0] |= {"ok": False, "runtime_s": None, "note": "timed out after 900 s"}
-    assert "timed out after 900 s" in report.render(broken)
+    row = broken["scaling"]["block_length_physio"]["rows"][0]
+    numbers = (report.secs(row["runtime_s"]), report.mem(row["peak_rss_mb"]), report.count(row["max_labels"]))
+    row |= {"ok": False, "runtime_s": None, "note": "timed out after 900 s"}
+    before = _section(report.render(results), "## 1.").count("\n| 7 |")
+    text = _section(report.render(broken), "## 1.")
+    assert "timed out after 900 s" in text
+    assert text.count("\n| 7 |") == before                        # the row is still in the table
+    first = next(ln for ln in text.splitlines() if ln.startswith("| 7 |"))
+    assert not any(n in first for n in numbers)                  # and its numbers are gone
 
 
 def test_render_is_a_pure_function_of_the_results(results):
@@ -105,7 +118,102 @@ def test_render_is_a_pure_function_of_the_results(results):
     edited = copy.deepcopy(results)
     edited["eps_gap"]["summary"]["1"]["truth_violations"] = 2
     edited["scaling"]["block_length_physio"]["fit"] = {"slope": 0.5, "intercept": 1.0, "r2": 0.99, "points": 5}
+    snapshot = copy.deepcopy(edited)
     text = report.render(edited)
-    start = text.index("## 4. ε-mode against brute force")
-    assert "truth violation" in text[start:start + 600].lower() and "2" in text[start:start + 600]
-    assert "run time ≈ " in text and "R² = 0.990" in text
+    assert edited == snapshot and report.render(edited) == text
+    sec4 = _section(text, "## 4. ε-mode against brute force")
+    assert sec4.split("\n\n")[1].startswith("**WARNING: truth violations. scale 1: 2 case(s)")
+    assert "run time ≈ 1.00 s + 0.500 s · days, R² = 0.990" in text
+
+
+def test_a_rest_only_plan_has_no_taper_fraction(results):
+    import copy
+    edited = copy.deepcopy(results)
+    edited["diagnostics"]["taper"] |= {"final_week_fraction_of_peak": None, "present": False}
+    sec5 = _section(report.render(edited), "## 5.")
+    assert "no week of this plan has any training" in sec5 and "Taper present" not in sec5
+
+
+def _blank_kind(edited, kind, scale, **change):
+    for x in edited["eps_gap"]["rows"]:
+        if x["goal"] == kind and f"{x['eps_scale']:g}" == scale:
+            for key, value in change.items():
+                if isinstance(value, dict) and isinstance(x.get(key), dict):
+                    x[key] = x[key] | value
+                else:
+                    x[key] = value
+    edited["eps_gap"]["summary"][scale]["cost_ratio"][kind] = {"min": None, "max": None, "n": 0}
+
+
+def _ratio_cell(text: str, scale: str, column: int) -> str:
+    sec = _section(text, "## 4.")
+    row = next(ln for ln in sec.splitlines() if ln.startswith(f"| {scale} | "))
+    return row.split(" | ")[column].strip(" |")
+
+
+def test_empty_cost_ratio_cells_say_what_the_rows_show(results):
+    import copy
+    edited = copy.deepcopy(results)
+    _blank_kind(edited, "easy", "1", ok=False, note="timed out")           # nothing finished
+    _blank_kind(edited, "eps_reachable", "1", eps={"qualified": False})    # finished, never both qualified
+    _blank_kind(edited, "just_inside", "1", eps={"qualified": False})      # ... and ε qualified on none
+    for x in edited["eps_gap"]["rows"]:                                    # both qualified, optimum costs zero
+        if x["goal"] == "easy" and f"{x['eps_scale']:g}" == "2":
+            x["cost_ratio"] = None
+            x["brute_force"]["total_cost"] = 0.0
+    edited["eps_gap"]["summary"]["2"]["cost_ratio"]["easy"] = {"min": None, "max": None, "n": 0}
+    text = report.render(edited)
+    assert _ratio_cell(text, "1", 6) == "no case finished"
+    assert _ratio_cell(text, "1", 3) == "no case with both qualified"
+    assert _ratio_cell(text, "1", 4) == "ε never qualified"
+    assert _ratio_cell(text, "2", 6) == "optimum costs zero in every case"
+    # just_inside: ε qualified somewhere, but never together with brute force -> not "never qualified"
+    edited2 = copy.deepcopy(results)
+    _blank_kind(edited2, "just_inside", "1")
+    for x in edited2["eps_gap"]["rows"]:
+        if x["goal"] == "just_inside" and f"{x['eps_scale']:g}" == "1":
+            x["brute_force"]["qualified"] = False
+    assert _ratio_cell(report.render(edited2), "1", 4) == "no case with both qualified"
+
+
+def test_speedup_failure_path_and_table_safety(results):
+    import copy
+    edited = copy.deepcopy(results)
+    row = edited["speedup"]["rows"][1]
+    row["second"] |= {"ok": False, "runtime_s": None, "note": "timed out after 900 s"}
+    row |= {"ok": False, "note": "did not finish: exact", "ratio": None, "same_answer": None}
+    text = report.render(edited)
+    sec3 = _section(text, "## 3.")
+    assert "did not finish: exact" in sec3 and "A/B" in sec3          # the other two instances still print ratios
+    assert "does not beat brute force" not in text and "not expected to beat" not in text
+    edited["scaling"]["catalogue_size"]["rows"][0] |= {"ok": False, "note": "failed: a | b\nc"}
+    sec2 = _section(report.render(edited), "## 2.")
+    assert "failed: a \\| b c" in sec2
+
+
+def test_failed_eps_row_has_the_header_cell_count(results):
+    import copy
+    edited = copy.deepcopy(results)
+    edited["eps_gap"]["rows"][0] |= {"ok": False, "note": "ε found no schedule: x"}
+    sec4 = _section(report.render(edited), "## 4.")
+    rows = [ln for ln in sec4.splitlines() if ln.startswith("| trained | far | 1 |") or ln.startswith("| athlete |")]
+    assert len(rows) == 2 and rows[0].count(" | ") == rows[1].count(" | ")
+    assert "ε found no schedule: x" in rows[1]
+
+
+def test_sig3_rounds_before_choosing_decimals():
+    assert report.sig3(0.9996) == "1.00" and report.sig3(9.996) == "10.0" and report.sig3(1234) == "1230"
+    assert report.sig3(0.00408) == "0.00408"
+
+
+def test_from_json_renders_the_same_text(results, tmp_path):
+    import json
+    saved = tmp_path / "r.json"
+    saved.write_text(json.dumps(results))
+    out = tmp_path / "r.md"
+    report.main(["--from-json", str(saved), "--out", str(out)])
+    assert out.read_text(encoding="utf-8") == report.render(results)
+    with pytest.raises(SystemExit):
+        report.main(["--from-json", str(saved), "--quick"])
+    with pytest.raises(SystemExit):
+        report.main(["--from-json", str(saved), "--timeout", "5"])
