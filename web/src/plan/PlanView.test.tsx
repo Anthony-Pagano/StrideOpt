@@ -1,0 +1,129 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Day, PlanResult } from "../api/types";
+import { addDays } from "../lib/dates";
+import { SAMPLE_PLAN } from "../mocks/data";
+import { PlanView } from "./PlanView";
+
+function restDay(date: string): Day {
+  return {
+    date,
+    sport: "rest",
+    workout_id: null,
+    name: "Rest",
+    duration_min: 0,
+    segments_absolute: [],
+  };
+}
+
+function nearlyAllRest(): PlanResult {
+  const days = Array.from({ length: 111 }, (_, i) => restDay(addDays("2027-01-04", i)));
+  days[2] = {
+    date: "2027-01-06",
+    sport: "run",
+    workout_id: "w1",
+    name: "Easy run",
+    duration_min: 45,
+    segments_absolute: [],
+  };
+  return { ...SAMPLE_PLAN, days };
+}
+
+function setWide(matches: boolean) {
+  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+    matches,
+    media: query,
+    onchange: null,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    dispatchEvent: vi.fn(() => false),
+  }));
+}
+
+function renderView(result: PlanResult) {
+  return render(
+    <MemoryRouter initialEntries={["/plans/job1"]}>
+      <Routes>
+        <Route path="/plans/:jobId" element={<PlanView jobId="job1" result={result} />}>
+          <Route path="days/:date" element={<p>child</p>} />
+        </Route>
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+afterEach(() => {
+  setWide(false);
+});
+
+describe("PlanView", () => {
+  it("shows the header, the approximate note and the splits in race order", () => {
+    const result: PlanResult = {
+      ...SAMPLE_PLAN,
+      qualified: true,
+      goal_seconds: 25200,
+      predicted_finish_seconds: 25080,
+      predicted_splits: { run: 7200, zzz: 5, t2: 60, bike: 9000, swim: 1800, t1: 90 },
+    };
+    renderView(result);
+    expect(screen.getByRole("heading", { level: 1, name: "Your plan" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "On track: predicted 6:58 vs goal 7:00" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Predictions are approximate, to within a few minutes."),
+    ).toBeInTheDocument();
+    const labels = screen.getAllByRole("term").map((t) => t.textContent);
+    expect(labels).toEqual(["Swim", "T1", "Bike", "T2", "Run", "zzz"]);
+    expect(screen.getByText("0:30:00")).toBeInTheDocument();
+  });
+
+  it("every week shows 'uses x of y h' even when nearly all rest", () => {
+    renderView(nearlyAllRest());
+    expect(screen.getAllByText(/^uses .* of 10 h$/)).toHaveLength(16);
+    expect(screen.getAllByText(/^Week \d+ · /)).toHaveLength(16);
+  });
+
+  it("rest days are not links; workout days link to days/<date>", () => {
+    renderView(nearlyAllRest());
+    const links = screen.getAllByRole("link");
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute("href", "/plans/job1/days/2027-01-06");
+    expect(within(links[0] as HTMLElement).getByText("45 min")).toBeInTheDocument();
+    expect(screen.getAllByText("Rest").length).toBeGreaterThan(100);
+  });
+
+  it("each sport shows its text label, not only a colour", () => {
+    renderView(SAMPLE_PLAN);
+    for (const label of ["Swim", "Bike", "Run"]) {
+      expect(screen.getAllByText(label).length).toBeGreaterThan(0);
+    }
+  });
+
+  it("default view is list on narrow screens and grid at >=768px; the toggle switches", async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderView(nearlyAllRest());
+    expect(screen.getByRole("button", { name: "List" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryAllByRole("columnheader")).toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "Calendar" }));
+    expect(screen.getByRole("button", { name: "Calendar" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getAllByRole("columnheader").length).toBeGreaterThan(0);
+    unmount();
+
+    setWide(true);
+    renderView(nearlyAllRest());
+    expect(screen.getByRole("button", { name: "Calendar" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await user.click(screen.getByRole("button", { name: "List" }));
+    expect(screen.queryAllByRole("columnheader")).toHaveLength(0);
+  });
+});

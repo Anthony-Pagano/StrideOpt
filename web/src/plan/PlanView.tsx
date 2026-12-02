@@ -1,10 +1,35 @@
+import { useMemo, useState } from "react";
 import type { PlanResult } from "../api/types";
+import { useMediaQuery } from "../lib/useMediaQuery";
+import { PlanCalendar } from "./PlanCalendar";
+import { PlanHeader } from "./PlanHeader";
+import { PlanList } from "./PlanList";
+import { Splits } from "./Splits";
+import { ViewToggle, type PlanViewMode } from "./ViewToggle";
+import { buildWeeks } from "./weeks";
 
-/** Placeholder; the plan view task replaces the body but keeps the heading. */
 export function PlanView({ jobId, result }: { jobId: string; result: PlanResult }) {
+  const wide = useMediaQuery("(min-width: 768px)");
+  const [chosen, setChosen] = useState<PlanViewMode | null>(null);
+  const mode: PlanViewMode = chosen ?? (wide ? "grid" : "list");
+  const weeks = useMemo(
+    () => buildWeeks(result.days, result.weekly_summary),
+    [result.days, result.weekly_summary],
+  );
+
   return (
-    <section data-job-id={jobId} data-qualified={result.qualified}>
+    <section
+      data-job-id={jobId}
+      data-qualified={result.qualified}
+      className="space-y-6"
+    >
       <h1 className="text-xl font-semibold">Your plan</h1>
+      <PlanHeader result={result} />
+      <Splits splits={result.predicted_splits} />
+      {/* Task 9: ExportButtons */}
+      <ViewToggle mode={mode} onChange={setChosen} />
+      {mode === "grid" ? <PlanCalendar weeks={weeks} /> : <PlanList weeks={weeks} />}
+      {/* Task 9: ModelAssumptions */}
     </section>
   );
 }
