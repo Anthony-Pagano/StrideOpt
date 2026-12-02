@@ -69,6 +69,32 @@ def test_fail_if_overdue(tmp_path):
     assert row.status == "failed" and row.error == "timed out"
 
 
+def test_finish_done_needs_a_running_job(tmp_path):
+    s = make(tmp_path)
+    jid = s.create("{}", now=1.0)
+    before = s.get(jid)
+    assert s.finish_done(jid, '{"r": 1}', now=2.0) is False
+    assert s.get(jid) == before
+
+
+def test_finish_failed_leaves_a_done_job_alone(tmp_path):
+    s = make(tmp_path)
+    jid = s.create("{}", now=1.0)
+    s.start(jid, now=2.0)
+    assert s.finish_done(jid, '{"r": 1}', now=3.0) is True
+    before = s.get(jid)
+    assert s.finish_failed(jid, "boom", now=4.0) is False
+    assert s.get(jid) == before
+
+
+def test_fail_if_overdue_ignores_a_job_that_never_started(tmp_path):
+    s = make(tmp_path)
+    jid = s.create("{}", now=1.0)
+    before = s.get(jid)
+    assert s.fail_if_overdue(jid, 10_000.0, 600.0, "timed out") is False
+    assert s.get(jid) == before
+
+
 def test_get_unknown_is_none(tmp_path):
     assert make(tmp_path).get("nope") is None
 

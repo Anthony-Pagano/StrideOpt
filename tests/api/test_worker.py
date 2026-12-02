@@ -1,5 +1,7 @@
 import logging
+import sqlite3
 import time
+from concurrent.futures import Future
 from dataclasses import replace
 
 import pytest
@@ -8,6 +10,7 @@ from physio_fixtures import fixture_db_path
 
 import api.worker as worker
 from api.jobs import JobStore
+from api.main import job_done_callback
 from api.mapping import to_http_result
 from api.settings import Settings
 from optimiser.config.loader import load_config
@@ -83,6 +86,53 @@ def test_unexpected_error_hides_details(store, settings, monkeypatch, caplog):
     row = store.get(job_id)
     assert row.status == "failed" and row.error == "internal error while planning"
     assert "secret internals" in caplog.text
+
+
+class StoreWontOpen:
+    def __init__(self, *a, **k):
+        raise sqlite3.OperationalError("unable to open database file")
+
+
+class StoreWontRead(JobStore):
+    def get(self, job_id):
+        raise sqlite3.OperationalError("database is locked")
+
+
+def run_through_callback(store, job_id, settings) -> None:
+    """Run the job in-process and hand its outcome to the server's done-callback, as the
+    pool would."""
+    future: Future = Future()
+    try:
+        worker.run_job(job_id, settings)
+    except Exception as exc:
+        future.set_exception(exc)
+    else:
+        future.set_result(None)
+    job_done_callback(store, job_id)(future)
+
+
+@pytest.mark.parametrize("broken_store", [StoreWontOpen, StoreWontRead])
+def test_failure_before_start_fails_the_job(store, settings, monkeypatch, broken_store):
+    job_id = new_job(store)
+    monkeypatch.setattr(worker, "JobStore", broken_store)
+    run_through_callback(store, job_id, settings)
+    row = store.get(job_id)
+    assert row.status == "failed"
+    assert row.error == "internal error while planning"
+
+
+def test_failure_after_start_never_raises(store, settings, monkeypatch, caplog):
+    def broken_finish(self, *a, **k):
+        raise sqlite3.OperationalError("disk I/O error")
+
+    monkeypatch.setattr(JobStore, "finish_done", broken_finish)
+    job_id = new_job(store)
+    with caplog.at_level(logging.ERROR, logger="api.worker"):
+        worker.run_job(job_id, settings)  # does not raise
+    assert "disk I/O error" in caplog.text
+    # Left running for the read-side timeout; the callback must not overwrite it.
+    run_through_callback(store, job_id, settings)
+    assert store.get(job_id).status == "running"
 
 
 def test_skips_a_job_that_is_not_queued(store, settings, monkeypatch):

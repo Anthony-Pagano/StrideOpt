@@ -1,6 +1,6 @@
 """SQLite-backed job store shared by the API server and worker processes.
 
-Every method opens its own short-lived connection (WAL, 30 s busy timeout),
+Every method opens its own short-lived connection (WAL, synchronous=NORMAL, 30 s busy timeout),
 does its work in one transaction and closes it. Updates are status-guarded so
 a late worker cannot overwrite a job the server already failed.
 """
@@ -54,6 +54,9 @@ class JobStore:
         try:
             con.execute("PRAGMA journal_mode=WAL")
             con.execute("PRAGMA busy_timeout=30000")
+            # Per-connection; safe under WAL (a power cut can lose the last commits, never
+            # corrupt the file) and saves an fsync per progress write.
+            con.execute("PRAGMA synchronous=NORMAL")
             with con:  # commit on success, roll back on error
                 yield con
         finally:
