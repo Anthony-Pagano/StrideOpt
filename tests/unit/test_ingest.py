@@ -106,3 +106,21 @@ def test_a_call_rebuilds_the_whole_event_type(session, tmp_path):
     run(session, write(tmp_path, FIVE, "a.csv"))                               # m2 is not in this call
     d = get_event_distributions(session, "m2", M3034, min_n=1)
     assert (d.pooled, d.n) == (True, 5)                                        # m2's own rows are gone
+
+def test_headerless_file_is_refused_without_echoing_its_contents(session, tmp_path):
+    path = tmp_path / "results.csv"
+    path.write_text("m1,2024,M,30-34,,,,,,10000,finisher,Jane Doe\n")
+    with pytest.raises(ValueError) as err:
+        run(session, path)
+    assert "Jane" not in str(err.value) and "10000" not in str(err.value)
+
+def test_shifted_row_does_not_echo_a_name_as_an_event_id(session, tmp_path):
+    with pytest.raises(ValueError) as err:
+        run(session, write(tmp_path, ["Jane Doe,2024,M,30-34,,,,,,10000,finisher"]))
+    assert "Jane" not in str(err.value) and "line 2" in str(err.value)
+
+def test_a_refused_call_leaves_the_database_untouched(session, tmp_path):
+    run(session, write(tmp_path, FIVE, "a.csv"))
+    with pytest.raises(ValueError):
+        run(session, write(tmp_path, FIVE, "a.csv"), write(tmp_path, [marathon("nope", 10000)], "b.csv"))
+    assert get_event_distributions(session, "m1", M3034, min_n=1).n == 5

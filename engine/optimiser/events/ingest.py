@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import csv
 import math
+import re
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,6 +28,7 @@ NORMALISED_COLUMNS: tuple[str, ...] = (
     "event_id", "year", "gender", "age_group", "swim_s", "t1_s",
     "bike_s", "t2_s", "run_s", "total_s", "status",
 )
+_SLUG = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 _STATUSES = ("finisher", "dnf", "dsq")
 
 
@@ -51,6 +53,8 @@ class _Group:
 def _check_header(path: Path, header: Sequence[str]) -> None:
     if tuple(header) == NORMALISED_COLUMNS:
         return
+    if not header or header[0] != "event_id":
+        raise ValueError(f"{path.name}: first line is not the normalised header")
     unexpected = [c for c in header if c not in NORMALISED_COLUMNS]
     missing = [c for c in NORMALISED_COLUMNS if c not in header]
     detail = f"unexpected columns {unexpected}, missing columns {missing}"
@@ -86,8 +90,10 @@ def ingest_results(
                     continue
                 event_id = row[0] if row else ""
                 if event_id not in event_types:
-                    raise ValueError(
-                        f"{Path(path).name} line {reader.line_num}: unknown event id {event_id!r}")
+                    where = f"{Path(path).name} line {reader.line_num}"
+                    if _SLUG.match(event_id):
+                        raise ValueError(f"{where}: unknown event id {event_id!r}")
+                    raise ValueError(f"{where}: event_id is not a valid id")
                 parsed.append((event_id, reader.line_num, row))
 
     races: dict[tuple[str, Stratum], _Group] = defaultdict(_Group)
