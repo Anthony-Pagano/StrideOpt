@@ -1,4 +1,7 @@
+from datetime import date
+
 import pytest
+from optimiser.catalogue.schema import load_catalogue
 from optimiser.config.loader import ConfigError, load_config
 from optimiser.model.physio_v1 import PhysioModelV1
 from physio_fixtures import PINNED, marathon_model, physio_config, physio_inputs, tri_model
@@ -6,6 +9,8 @@ from physio_fixtures import PINNED, marathon_model, physio_config, physio_inputs
 F0 = (0.320375, 0.593109, 0.528464)                      # swim, bike, run — from the M3 prototype
 FAT0 = (371.4175, 255.1347, 62.1237)                     # overall, legs, upper
 S0 = F0 + FAT0
+DAY = date(2027, 1, 4)
+CAT = load_catalogue()
 
 def test_pinned_values_match_the_yaml_today():
     cfg = load_config()
@@ -52,3 +57,56 @@ def test_config_that_breaks_monotonicity_is_refused():
 def test_other_gain_families_build(family):
     m = tri_model(diminishing_returns=PINNED["diminishing_returns"] | {"family": family})
     assert all(f > 0 for f in m.initial_state()[:3])
+
+@pytest.mark.parametrize("wid, expected, cost", [
+    ("rest",              (0.312837, 0.579154, 0.516030, 321.973613, 208.886657, 48.381980), 0.165730),
+    ("bike_easy_60",      (0.312837, 0.595230, 0.520506, 352.535634, 239.448678, 51.438182), 0.202361),
+    ("run_threshold_60",  (0.312837, 0.583588, 0.548955, 379.114536, 283.204383, 54.078809), 0.244671),
+    ("brick_90",          (0.312837, 0.606668, 0.540973, 400.924521, 297.065594, 56.242893), 0.272331),
+    ("swim_threshold_45", (0.352657, 0.579154, 0.516030, 373.610649, 219.195818, 100.019016), 0.225495),
+])
+def test_step_from_the_initial_state(wid, expected, cost):
+    r = tri_model().step(tri_model().initial_state(), DAY, CAT.by_id(wid))
+    assert r.feasible is True
+    assert r.next_state[:3] == pytest.approx(expected[:3], abs=1e-5)
+    assert r.next_state[3:] == pytest.approx(expected[3:], abs=1e-3)
+    assert r.cost == pytest.approx(cost, abs=1e-5)
+
+def test_bike_session_transfers_to_run_but_not_to_swim():
+    m = tri_model()
+    rest = m.step(m.initial_state(), DAY, CAT.by_id("rest")).next_state
+    ride = m.step(m.initial_state(), DAY, CAT.by_id("bike_easy_60")).next_state
+    assert ride[0] == rest[0] and ride[1] > rest[1] and ride[2] > rest[2]
+
+def test_overnight_is_the_rest_step():
+    m = tri_model()
+    assert m.overnight(m.initial_state()) == m.step(m.initial_state(), DAY, CAT.by_id("rest")).next_state
+
+def test_step_does_not_depend_on_the_day():
+    m = tri_model()
+    w = CAT.by_id("run_tempo_45")
+    assert m.step(m.initial_state(), DAY, w) == m.step(m.initial_state(), date(2031, 7, 9), w)
+
+def test_sessions_beyond_the_athletes_tolerance_are_infeasible_at_the_start():
+    m = tri_model()
+    blocked = [w.id for w in physio_inputs().workouts if not m.step(m.initial_state(), DAY, w).feasible]
+    assert blocked == ["bike_long_240", "run_long_120", "run_long_150", "swim_long_75"]
+    r = m.step(m.initial_state(), DAY, CAT.by_id("bike_long_240"))
+    assert (r.feasible, r.next_state, r.cost) == (False, None, 0.0)
+
+def test_fatigue_cap_blocks_a_session_the_athlete_could_otherwise_do():
+    m = tri_model()
+    tired = F0 + (900.0, 0.0, 0.0)                         # overall fatigue at its cap
+    assert m.step(m.initial_state(), DAY, CAT.by_id("brick_race_150")).feasible is True
+    assert m.step(tired, DAY, CAT.by_id("brick_race_150")).feasible is False     # 780 after decay + 137 > 900
+    assert m.step(tired, DAY, CAT.by_id("bike_easy_60")).feasible is True
+
+def test_rest_is_feasible_even_far_above_the_caps():
+    m = tri_model()
+    wrecked = F0 + (5000.0, 5000.0, 5000.0)
+    assert m.step(wrecked, DAY, CAT.by_id("rest")).feasible is True
+    assert not any(m.step(wrecked, DAY, w).feasible for w in physio_inputs().workouts if w.id != "rest")
+
+def test_workout_the_model_was_not_built_with_is_an_error():
+    with pytest.raises(ValueError, match="bike_easy_60"):
+        marathon_model().step(marathon_model().initial_state(), DAY, CAT.by_id("bike_easy_60"))

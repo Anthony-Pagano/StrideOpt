@@ -5,8 +5,10 @@ State: fitness per sport in scope (event-type order), then fatigue per component
 from __future__ import annotations
 
 import math
+from datetime import date
 from typing import Any, NamedTuple
 
+from optimiser.model.interface import StepResult
 from optimiser.config.loader import Config, ConfigError
 from optimiser.model.response import GainCurve, gain_curve, steady_state_fitness
 from optimiser.profile.prepare import PlanInputs
@@ -113,3 +115,43 @@ class PhysioModelV1:
     def initial_state(self, profile: Any = None, event: Any = None) -> PhysioState:
         """The athlete's state on day 0; the arguments are ignored (the inputs fixed it)."""
         return self._initial
+
+    def step(self, state: PhysioState, day: date, workout: Any) -> StepResult[PhysioState]:
+        """One day: tomorrow's state, feasibility and cost. `day` is unused (P1: Markov)."""
+        table = self._workouts.get(workout.id)
+        if table is None:
+            raise ValueError(f"workout {workout.id!r} is not in the catalogue this model was built with")
+        own, eff, load = table
+        n = len(own)
+        fitness = state[:n]
+        fatigue = state[n:]
+
+        next_fitness = tuple(
+            lam * f + curve.gain(e, f)
+            for lam, curve, e, f in zip(self._fitness_decay, self._curves, eff, fitness))
+
+        total_own = sum(own)
+        relief = 1.0
+        if total_own > 0.0:
+            relief = 1.0 / (1.0 + self._relief * (sum(o * f for o, f in zip(own, fitness)) / total_own))
+        next_fatigue = tuple(
+            mu * x + l * relief for mu, x, l in zip(self._fatigue_decay, fatigue, load))
+
+        if workout.sport != "rest":
+            for o, base, per_z, f in zip(own, self._tolerance_base, self._tolerance_per_z, fitness):
+                if o > 0.0 and o > base + per_z * f:
+                    return StepResult(False, None, 0.0)
+            for x, cap in zip(next_fatigue, self._fatigue_cap):
+                if x > cap:
+                    return StepResult(False, None, 0.0)
+
+        exponent = self._cost_exponent
+        cost = sum(w * (x / cap) ** exponent
+                   for w, x, cap in zip(self._cost_weight, next_fatigue, self._fatigue_cap))
+        return StepResult(True, next_fitness + next_fatigue, cost)
+
+    def overnight(self, state: PhysioState) -> PhysioState:
+        """The state after a rest day: every part decays, nothing is added."""
+        n = len(self._fitness_decay)
+        return (tuple(lam * f for lam, f in zip(self._fitness_decay, state[:n]))
+                + tuple(mu * x for mu, x in zip(self._fatigue_decay, state[n:])))
