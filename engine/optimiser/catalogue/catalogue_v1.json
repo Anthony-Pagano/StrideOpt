@@ -1,0 +1,1238 @@
+{
+ "version": "v1",
+ "provenance": {
+  "status": "assumption",
+  "source": "placeholder numbers from optimiser.catalogue.placeholder (decision M2-8); not fitted"
+ },
+ "workouts": [
+  {
+   "id": "rest",
+   "name": "Rest",
+   "sport": "rest",
+   "segments": [],
+   "total_duration_min": 0,
+   "stimulus": {
+    "swim": 0.0,
+    "bike": 0.0,
+    "run": 0.0
+   },
+   "fatigue_load": {
+    "overall": 0.0,
+    "legs": 0.0,
+    "upper": 0.0
+   }
+  },
+  {
+   "id": "bike_easy_45",
+   "name": "Easy ride",
+   "sport": "bike",
+   "segments": [
+    {
+     "duration_s": 2700,
+     "intensity_pct_threshold": 60.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 45,
+   "stimulus": {
+    "swim": 0.0,
+    "bike": 27.0,
+    "run": 0.0
+   },
+   "fatigue_load": {
+    "overall": 27.0,
+    "legs": 27.0,
+    "upper": 2.7
+   }
+  },
+  {
+   "id": "bike_easy_60",
+   "name": "Easy ride",
+   "sport": "bike",
+   "segments": [
+    {
+     "duration_s": 3600,
+     "intensity_pct_threshold": 60.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 60,
+   "stimulus": {
+    "swim": 0.0,
+    "bike": 36.0,
+    "run": 0.0
+   },
+   "fatigue_load": {
+    "overall": 36.0,
+    "legs": 36.0,
+    "upper": 3.6
+   }
+  },
+  {
+   "id": "bike_endurance_60",
+   "name": "Endurance ride",
+   "sport": "bike",
+   "segments": [
+    {
+     "duration_s": 3600,
+     "intensity_pct_threshold": 70.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 60,
+   "stimulus": {
+    "swim": 0.0,
+    "bike": 49.0,
+    "run": 0.0
+   },
+   "fatigue_load": {
+    "overall": 49.0,
+    "legs": 49.0,
+    "upper": 4.9
+   }
+  },
+  {
+   "id": "bike_endurance_90",
+   "name": "Endurance ride",
+   "sport": "bike",
+   "segments": [
+    {
+     "duration_s": 5400,
+     "intensity_pct_threshold": 70.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 90,
+   "stimulus": {
+    "swim": 0.0,
+    "bike": 73.5,
+    "run": 0.0
+   },
+   "fatigue_load": {
+    "overall": 73.5,
+    "legs": 73.5,
+    "upper": 7.3
+   }
+  },
+  {
+   "id": "bike_endurance_120",
+   "name": "Endurance ride",
+   "sport": "bike",
+   "segments": [
+    {
+     "duration_s": 7200,
+     "intensity_pct_threshold": 68.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 120,
+   "stimulus": {
+    "swim": 0.0,
+    "bike": 92.5,
+    "run": 0.0
+   },
+   "fatigue_load": {
+    "overall": 92.5,
+    "legs": 92.5,
+    "upper": 9.2
+   }
+  },
+  {
+   "id": "bike_long_150",
+   "name": "Long ride",
+   "sport": "bike",
+   "segments": [
+    {
+     "duration_s": 9000,
+     "intensity_pct_threshold": 68.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 150,
+   "stimulus": {
+    "swim": 0.0,
+    "bike": 115.6,
+    "run": 0.0
+   },
+   "fatigue_load": {
+    "overall": 115.6,
+    "legs": 115.6,
+    "upper": 11.6
+   }
+  },
+  {
+   "id": "bike_long_180",
+   "name": "Long ride",
+   "sport": "bike",
+   "segments": [
+    {
+     "duration_s": 10800,
+     "intensity_pct_threshold": 66.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 180,
+   "stimulus": {
+    "swim": 0.0,
+    "bike": 130.7,
+    "run": 0.0
+   },
+   "fatigue_load": {
+    "overall": 130.7,
+    "legs": 130.7,
+    "upper": 13.1
+   }
+  },
+  {
+   "id": "bike_long_240",
+   "name": "Long ride",
+   "sport": "bike",
+   "segments": [
+    {
+     "duration_s": 14400,
+     "intensity_pct_threshold": 65.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 240,
+   "stimulus": {
+    "swim": 0.0,
+    "bike": 169.0,
+    "run": 0.0
+   },
+   "fatigue_load": {
+    "overall": 169.0,
+    "legs": 169.0,
+    "upper": 16.9
+   }
+  },
+  {
+   "id": "bike_tempo_60",
+   "name": "Tempo ride",
+   "sport": "bike",
+   "segments": [
+    {
+     "duration_s": 900,
+     "intensity_pct_threshold": 60.0,
+     "repeats": 1,
+     "recovery_s": 0
+    },
+    {
+     "duration_s": 1800,
+     "intensity_pct_threshold": 83.0,
+     "repeats": 1,
+     "recovery_s": 0
+    },
+    {
+     "duration_s": 900,
+     "intensity_pct_threshold": 60.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 60,
+   "stimulus": {
+    "swim": 0.0,
+    "bike": 52.4,
+    "run": 0.0
+   },
+   "fatigue_load": {
+    "overall": 52.4,
+    "legs": 52.4,
+    "upper": 5.2
+   }
+  },
+  {
+   "id": "bike_tempo_90",
+   "name": "Tempo intervals",
+   "sport": "bike",
+   "segments": [
+    {
+     "duration_s": 900,
+     "intensity_pct_threshold": 60.0,
+     "repeats": 1,
+     "recovery_s": 0
+    },
+    {
+     "duration_s": 1500,
+     "intensity_pct_threshold": 83.0,
+     "repeats": 2,
+     "recovery_s": 300
+    },
+    {
+     "duration_s": 900,
+     "intensity_pct_threshold": 60.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 90,
+   "stimulus": {
+    "swim": 0.0,
+    "bike": 79.6,
+    "run": 0.0
+   },
+   "fatigue_load": {
+    "overall": 79.6,
+    "legs": 79.6,
+    "upper": 8.0
+   }
+  },
+  {
+   "id": "bike_sweetspot_75",
+   "name": "Sweet-spot intervals",
+   "sport": "bike",
+   "segments": [
+    {
+     "duration_s": 900,
+     "intensity_pct_threshold": 60.0,
+     "repeats": 1,
+     "recovery_s": 0
+    },
+    {
+     "duration_s": 720,
+     "intensity_pct_threshold": 90.0,
+     "repeats": 3,
+     "recovery_s": 240
+    },
+    {
+     "duration_s": 720,
+     "intensity_pct_threshold": 60.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 75,
+   "stimulus": {
+    "swim": 0.0,
+    "bike": 69.8,
+    "run": 0.0
+   },
+   "fatigue_load": {
+    "overall": 69.8,
+    "legs": 69.8,
+    "upper": 7.0
+   }
+  },
+  {
+   "id": "bike_threshold_60",
+   "name": "Threshold intervals",
+   "sport": "bike",
+   "segments": [
+    {
+     "duration_s": 900,
+     "intensity_pct_threshold": 60.0,
+     "repeats": 1,
+     "recovery_s": 0
+    },
+    {
+     "duration_s": 480,
+     "intensity_pct_threshold": 100.0,
+     "repeats": 3,
+     "recovery_s": 240
+    },
+    {
+     "duration_s": 540,
+     "intensity_pct_threshold": 60.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 60,
+   "stimulus": {
+    "swim": 0.0,
+    "bike": 59.4,
+    "run": 0.0
+   },
+   "fatigue_load": {
+    "overall": 59.4,
+    "legs": 59.4,
+    "upper": 5.9
+   }
+  },
+  {
+   "id": "bike_threshold_75",
+   "name": "Long threshold intervals",
+   "sport": "bike",
+   "segments": [
+    {
+     "duration_s": 900,
+     "intensity_pct_threshold": 60.0,
+     "repeats": 1,
+     "recovery_s": 0
+    },
+    {
+     "duration_s": 1200,
+     "intensity_pct_threshold": 98.0,
+     "repeats": 2,
+     "recovery_s": 300
+    },
+    {
+     "duration_s": 600,
+     "intensity_pct_threshold": 60.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 75,
+   "stimulus": {
+    "swim": 0.0,
+    "bike": 83.2,
+    "run": 0.0
+   },
+   "fatigue_load": {
+    "overall": 83.2,
+    "legs": 83.2,
+    "upper": 8.3
+   }
+  },
+  {
+   "id": "bike_vo2_60",
+   "name": "VO2 intervals",
+   "sport": "bike",
+   "segments": [
+    {
+     "duration_s": 900,
+     "intensity_pct_threshold": 60.0,
+     "repeats": 1,
+     "recovery_s": 0
+    },
+    {
+     "duration_s": 240,
+     "intensity_pct_threshold": 112.0,
+     "repeats": 5,
+     "recovery_s": 240
+    },
+    {
+     "duration_s": 300,
+     "intensity_pct_threshold": 60.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 60,
+   "stimulus": {
+    "swim": 0.0,
+    "bike": 62.1,
+    "run": 0.0
+   },
+   "fatigue_load": {
+    "overall": 62.1,
+    "legs": 62.1,
+    "upper": 6.2
+   }
+  },
+  {
+   "id": "bike_race_pace_120",
+   "name": "Race-pace ride",
+   "sport": "bike",
+   "segments": [
+    {
+     "duration_s": 1200,
+     "intensity_pct_threshold": 62.0,
+     "repeats": 1,
+     "recovery_s": 0
+    },
+    {
+     "duration_s": 1500,
+     "intensity_pct_threshold": 80.0,
+     "repeats": 3,
+     "recovery_s": 300
+    },
+    {
+     "duration_s": 600,
+     "intensity_pct_threshold": 60.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 120,
+   "stimulus": {
+    "swim": 0.0,
+    "bike": 105.1,
+    "run": 0.0
+   },
+   "fatigue_load": {
+    "overall": 105.1,
+    "legs": 105.1,
+    "upper": 10.5
+   }
+  },
+  {
+   "id": "run_easy_30",
+   "name": "Easy run",
+   "sport": "run",
+   "segments": [
+    {
+     "duration_s": 1800,
+     "intensity_pct_threshold": 70.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 30,
+   "stimulus": {
+    "swim": 0.0,
+    "bike": 0.0,
+    "run": 24.5
+   },
+   "fatigue_load": {
+    "overall": 24.5,
+    "legs": 31.8,
+    "upper": 2.4
+   }
+  },
+  {
+   "id": "run_easy_45",
+   "name": "Easy run",
+   "sport": "run",
+   "segments": [
+    {
+     "duration_s": 2700,
+     "intensity_pct_threshold": 70.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 45,
+   "stimulus": {
+    "swim": 0.0,
+    "bike": 0.0,
+    "run": 36.7
+   },
+   "fatigue_load": {
+    "overall": 36.7,
+    "legs": 47.8,
+    "upper": 3.7
+   }
+  },
+  {
+   "id": "run_easy_60",
+   "name": "Easy run",
+   "sport": "run",
+   "segments": [
+    {
+     "duration_s": 3600,
+     "intensity_pct_threshold": 70.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 60,
+   "stimulus": {
+    "swim": 0.0,
+    "bike": 0.0,
+    "run": 49.0
+   },
+   "fatigue_load": {
+    "overall": 49.0,
+    "legs": 63.7,
+    "upper": 4.9
+   }
+  },
+  {
+   "id": "run_endurance_75",
+   "name": "Endurance run",
+   "sport": "run",
+   "segments": [
+    {
+     "duration_s": 4500,
+     "intensity_pct_threshold": 74.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 75,
+   "stimulus": {
+    "swim": 0.0,
+    "bike": 0.0,
+    "run": 68.5
+   },
+   "fatigue_load": {
+    "overall": 68.5,
+    "legs": 89.0,
+    "upper": 6.8
+   }
+  },
+  {
+   "id": "run_long_90",
+   "name": "Long run",
+   "sport": "run",
+   "segments": [
+    {
+     "duration_s": 5400,
+     "intensity_pct_threshold": 72.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 90,
+   "stimulus": {
+    "swim": 0.0,
+    "bike": 0.0,
+    "run": 77.8
+   },
+   "fatigue_load": {
+    "overall": 77.8,
+    "legs": 101.1,
+    "upper": 7.8
+   }
+  },
+  {
+   "id": "run_long_105",
+   "name": "Long run",
+   "sport": "run",
+   "segments": [
+    {
+     "duration_s": 6300,
+     "intensity_pct_threshold": 72.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 105,
+   "stimulus": {
+    "swim": 0.0,
+    "bike": 0.0,
+    "run": 90.7
+   },
+   "fatigue_load": {
+    "overall": 90.7,
+    "legs": 117.9,
+    "upper": 9.1
+   }
+  },
+  {
+   "id": "run_long_120",
+   "name": "Long run",
+   "sport": "run",
+   "segments": [
+    {
+     "duration_s": 7200,
+     "intensity_pct_threshold": 70.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 120,
+   "stimulus": {
+    "swim": 0.0,
+    "bike": 0.0,
+    "run": 98.0
+   },
+   "fatigue_load": {
+    "overall": 98.0,
+    "legs": 127.4,
+    "upper": 9.8
+   }
+  },
+  {
+   "id": "run_long_150",
+   "name": "Long run",
+   "sport": "run",
+   "segments": [
+    {
+     "duration_s": 9000,
+     "intensity_pct_threshold": 70.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 150,
+   "stimulus": {
+    "swim": 0.0,
+    "bike": 0.0,
+    "run": 122.5
+   },
+   "fatigue_load": {
+    "overall": 122.5,
+    "legs": 159.2,
+    "upper": 12.2
+   }
+  },
+  {
+   "id": "run_tempo_45",
+   "name": "Tempo run",
+   "sport": "run",
+   "segments": [
+    {
+     "duration_s": 600,
+     "intensity_pct_threshold": 70.0,
+     "repeats": 1,
+     "recovery_s": 0
+    },
+    {
+     "duration_s": 1500,
+     "intensity_pct_threshold": 88.0,
+     "repeats": 1,
+     "recovery_s": 0
+    },
+    {
+     "duration_s": 600,
+     "intensity_pct_threshold": 70.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 45,
+   "stimulus": {
+    "swim": 0.0,
+    "bike": 0.0,
+    "run": 48.6
+   },
+   "fatigue_load": {
+    "overall": 48.6,
+    "legs": 63.2,
+    "upper": 4.9
+   }
+  },
+  {
+   "id": "run_tempo_60",
+   "name": "Tempo intervals",
+   "sport": "run",
+   "segments": [
+    {
+     "duration_s": 900,
+     "intensity_pct_threshold": 70.0,
+     "repeats": 1,
+     "recovery_s": 0
+    },
+    {
+     "duration_s": 900,
+     "intensity_pct_threshold": 90.0,
+     "repeats": 2,
+     "recovery_s": 180
+    },
+    {
+     "duration_s": 540,
+     "intensity_pct_threshold": 70.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 60,
+   "stimulus": {
+    "swim": 0.0,
+    "bike": 0.0,
+    "run": 62.6
+   },
+   "fatigue_load": {
+    "overall": 62.6,
+    "legs": 81.4,
+    "upper": 6.3
+   }
+  },
+  {
+   "id": "run_threshold_60",
+   "name": "Threshold intervals",
+   "sport": "run",
+   "segments": [
+    {
+     "duration_s": 900,
+     "intensity_pct_threshold": 70.0,
+     "repeats": 1,
+     "recovery_s": 0
+    },
+    {
+     "duration_s": 360,
+     "intensity_pct_threshold": 100.0,
+     "repeats": 4,
+     "recovery_s": 120
+    },
+    {
+     "duration_s": 780,
+     "intensity_pct_threshold": 70.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 60,
+   "stimulus": {
+    "swim": 0.0,
+    "bike": 0.0,
+    "run": 66.2
+   },
+   "fatigue_load": {
+    "overall": 66.2,
+    "legs": 86.1,
+    "upper": 6.6
+   }
+  },
+  {
+   "id": "run_vo2_45",
+   "name": "VO2 intervals",
+   "sport": "run",
+   "segments": [
+    {
+     "duration_s": 900,
+     "intensity_pct_threshold": 70.0,
+     "repeats": 1,
+     "recovery_s": 0
+    },
+    {
+     "duration_s": 180,
+     "intensity_pct_threshold": 110.0,
+     "repeats": 5,
+     "recovery_s": 120
+    },
+    {
+     "duration_s": 300,
+     "intensity_pct_threshold": 70.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 45,
+   "stimulus": {
+    "swim": 0.0,
+    "bike": 0.0,
+    "run": 50.8
+   },
+   "fatigue_load": {
+    "overall": 50.8,
+    "legs": 66.0,
+    "upper": 5.1
+   }
+  },
+  {
+   "id": "run_race_pace_75",
+   "name": "Race-pace run",
+   "sport": "run",
+   "segments": [
+    {
+     "duration_s": 900,
+     "intensity_pct_threshold": 70.0,
+     "repeats": 1,
+     "recovery_s": 0
+    },
+    {
+     "duration_s": 900,
+     "intensity_pct_threshold": 86.0,
+     "repeats": 3,
+     "recovery_s": 120
+    },
+    {
+     "duration_s": 540,
+     "intensity_pct_threshold": 70.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 75,
+   "stimulus": {
+    "swim": 0.0,
+    "bike": 0.0,
+    "run": 77.6
+   },
+   "fatigue_load": {
+    "overall": 77.6,
+    "legs": 100.8,
+    "upper": 7.8
+   }
+  },
+  {
+   "id": "swim_easy_30",
+   "name": "Easy swim",
+   "sport": "swim",
+   "segments": [
+    {
+     "duration_s": 1800,
+     "intensity_pct_threshold": 80.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 30,
+   "stimulus": {
+    "swim": 32.0,
+    "bike": 0.0,
+    "run": 0.0
+   },
+   "fatigue_load": {
+    "overall": 32.0,
+    "legs": 6.4,
+    "upper": 32.0
+   }
+  },
+  {
+   "id": "swim_easy_45",
+   "name": "Easy swim",
+   "sport": "swim",
+   "segments": [
+    {
+     "duration_s": 2700,
+     "intensity_pct_threshold": 80.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 45,
+   "stimulus": {
+    "swim": 48.0,
+    "bike": 0.0,
+    "run": 0.0
+   },
+   "fatigue_load": {
+    "overall": 48.0,
+    "legs": 9.6,
+    "upper": 48.0
+   }
+  },
+  {
+   "id": "swim_endurance_45",
+   "name": "Endurance swim",
+   "sport": "swim",
+   "segments": [
+    {
+     "duration_s": 300,
+     "intensity_pct_threshold": 75.0,
+     "repeats": 1,
+     "recovery_s": 0
+    },
+    {
+     "duration_s": 2100,
+     "intensity_pct_threshold": 88.0,
+     "repeats": 1,
+     "recovery_s": 0
+    },
+    {
+     "duration_s": 300,
+     "intensity_pct_threshold": 75.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 45,
+   "stimulus": {
+    "swim": 54.5,
+    "bike": 0.0,
+    "run": 0.0
+   },
+   "fatigue_load": {
+    "overall": 54.5,
+    "legs": 10.9,
+    "upper": 54.5
+   }
+  },
+  {
+   "id": "swim_endurance_60",
+   "name": "Endurance swim",
+   "sport": "swim",
+   "segments": [
+    {
+     "duration_s": 600,
+     "intensity_pct_threshold": 75.0,
+     "repeats": 1,
+     "recovery_s": 0
+    },
+    {
+     "duration_s": 2700,
+     "intensity_pct_threshold": 88.0,
+     "repeats": 1,
+     "recovery_s": 0
+    },
+    {
+     "duration_s": 300,
+     "intensity_pct_threshold": 75.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 60,
+   "stimulus": {
+    "swim": 72.1,
+    "bike": 0.0,
+    "run": 0.0
+   },
+   "fatigue_load": {
+    "overall": 72.1,
+    "legs": 14.4,
+    "upper": 72.1
+   }
+  },
+  {
+   "id": "swim_long_75",
+   "name": "Long swim",
+   "sport": "swim",
+   "segments": [
+    {
+     "duration_s": 600,
+     "intensity_pct_threshold": 75.0,
+     "repeats": 1,
+     "recovery_s": 0
+    },
+    {
+     "duration_s": 3600,
+     "intensity_pct_threshold": 85.0,
+     "repeats": 1,
+     "recovery_s": 0
+    },
+    {
+     "duration_s": 300,
+     "intensity_pct_threshold": 75.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 75,
+   "stimulus": {
+    "swim": 86.3,
+    "bike": 0.0,
+    "run": 0.0
+   },
+   "fatigue_load": {
+    "overall": 86.3,
+    "legs": 17.3,
+    "upper": 86.3
+   }
+  },
+  {
+   "id": "swim_threshold_45",
+   "name": "CSS intervals",
+   "sport": "swim",
+   "segments": [
+    {
+     "duration_s": 600,
+     "intensity_pct_threshold": 75.0,
+     "repeats": 1,
+     "recovery_s": 0
+    },
+    {
+     "duration_s": 240,
+     "intensity_pct_threshold": 100.0,
+     "repeats": 6,
+     "recovery_s": 60
+    },
+    {
+     "duration_s": 300,
+     "intensity_pct_threshold": 75.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 45,
+   "stimulus": {
+    "swim": 56.6,
+    "bike": 0.0,
+    "run": 0.0
+   },
+   "fatigue_load": {
+    "overall": 56.6,
+    "legs": 11.3,
+    "upper": 56.6
+   }
+  },
+  {
+   "id": "swim_threshold_60",
+   "name": "CSS intervals",
+   "sport": "swim",
+   "segments": [
+    {
+     "duration_s": 600,
+     "intensity_pct_threshold": 75.0,
+     "repeats": 1,
+     "recovery_s": 0
+    },
+    {
+     "duration_s": 240,
+     "intensity_pct_threshold": 100.0,
+     "repeats": 8,
+     "recovery_s": 60
+    },
+    {
+     "duration_s": 600,
+     "intensity_pct_threshold": 75.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 60,
+   "stimulus": {
+    "swim": 75.4,
+    "bike": 0.0,
+    "run": 0.0
+   },
+   "fatigue_load": {
+    "overall": 75.4,
+    "legs": 15.1,
+    "upper": 75.4
+   }
+  },
+  {
+   "id": "swim_speed_45",
+   "name": "Speed intervals",
+   "sport": "swim",
+   "segments": [
+    {
+     "duration_s": 600,
+     "intensity_pct_threshold": 75.0,
+     "repeats": 1,
+     "recovery_s": 0
+    },
+    {
+     "duration_s": 90,
+     "intensity_pct_threshold": 108.0,
+     "repeats": 10,
+     "recovery_s": 90
+    },
+    {
+     "duration_s": 300,
+     "intensity_pct_threshold": 75.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 45,
+   "stimulus": {
+    "swim": 49.5,
+    "bike": 0.0,
+    "run": 0.0
+   },
+   "fatigue_load": {
+    "overall": 49.5,
+    "legs": 9.9,
+    "upper": 49.5
+   }
+  },
+  {
+   "id": "swim_race_pace_60",
+   "name": "Race-pace swim",
+   "sport": "swim",
+   "segments": [
+    {
+     "duration_s": 600,
+     "intensity_pct_threshold": 75.0,
+     "repeats": 1,
+     "recovery_s": 0
+    },
+    {
+     "duration_s": 720,
+     "intensity_pct_threshold": 95.0,
+     "repeats": 3,
+     "recovery_s": 120
+    },
+    {
+     "duration_s": 480,
+     "intensity_pct_threshold": 75.0,
+     "repeats": 1,
+     "recovery_s": 0
+    }
+   ],
+   "total_duration_min": 60,
+   "stimulus": {
+    "swim": 73.5,
+    "bike": 0.0,
+    "run": 0.0
+   },
+   "fatigue_load": {
+    "overall": 73.5,
+    "legs": 14.7,
+    "upper": 73.5
+   }
+  },
+  {
+   "id": "brick_60",
+   "name": "Short brick",
+   "sport": "brick",
+   "segments": [
+    {
+     "duration_s": 2700,
+     "intensity_pct_threshold": 70.0,
+     "repeats": 1,
+     "recovery_s": 0,
+     "sport": "bike"
+    },
+    {
+     "duration_s": 900,
+     "intensity_pct_threshold": 85.0,
+     "repeats": 1,
+     "recovery_s": 0,
+     "sport": "run"
+    }
+   ],
+   "total_duration_min": 60,
+   "stimulus": {
+    "swim": 0.0,
+    "bike": 36.7,
+    "run": 18.1
+   },
+   "fatigue_load": {
+    "overall": 54.8,
+    "legs": 60.2,
+    "upper": 5.5
+   }
+  },
+  {
+   "id": "brick_90",
+   "name": "Brick",
+   "sport": "brick",
+   "segments": [
+    {
+     "duration_s": 3600,
+     "intensity_pct_threshold": 75.0,
+     "repeats": 1,
+     "recovery_s": 0,
+     "sport": "bike"
+    },
+    {
+     "duration_s": 1800,
+     "intensity_pct_threshold": 85.0,
+     "repeats": 1,
+     "recovery_s": 0,
+     "sport": "run"
+    }
+   ],
+   "total_duration_min": 90,
+   "stimulus": {
+    "swim": 0.0,
+    "bike": 56.2,
+    "run": 36.1
+   },
+   "fatigue_load": {
+    "overall": 92.4,
+    "legs": 103.2,
+    "upper": 9.2
+   }
+  },
+  {
+   "id": "brick_race_150",
+   "name": "Race-pace brick",
+   "sport": "brick",
+   "segments": [
+    {
+     "duration_s": 7200,
+     "intensity_pct_threshold": 78.0,
+     "repeats": 1,
+     "recovery_s": 0,
+     "sport": "bike"
+    },
+    {
+     "duration_s": 1800,
+     "intensity_pct_threshold": 88.0,
+     "repeats": 1,
+     "recovery_s": 0,
+     "sport": "run"
+    }
+   ],
+   "total_duration_min": 150,
+   "stimulus": {
+    "swim": 0.0,
+    "bike": 121.7,
+    "run": 38.7
+   },
+   "fatigue_load": {
+    "overall": 160.4,
+    "legs": 172.0,
+    "upper": 16.0
+   }
+  }
+ ]
+}
