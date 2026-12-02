@@ -224,3 +224,13 @@ The owner should still read the licence on each Zenodo record, and the two A7 ca
 - The brief (§5.3) says not to cache raw pages because they hold names. Spec §5.1 says "cache raw pages locally". The brief is the more protective reading and I intend to follow it; the spec line should be amended to match.
 - The brief puts tests in `tests/events/` and the plan in `docs/plans/`. The repository so far uses `tests/unit/` etc. and `docs/superpowers/plans/`. I will follow the brief unless you say otherwise.
 - The sum-of-segments check (§5.5) is new behaviour in `ingest.py`. The existing synthetic fixture builds totals as exact sums, so it should pass any tolerance.
+
+## First real download (3 Dec 2026)
+
+Both approved files were fetched once each through the polite client (robots.txt allowed the path; Zenodo's `Crawl-delay: 10` was honoured), and their md5 checksums matched the record pages. The marathon file was streamed twice more the same day to diagnose the exclusion below; nothing from those runs was kept. Counts are in `quality-report.md`.
+
+- **IRONMAN file (A7):** 3,632,230 rows read, 2,023,554 kept. The rest are full-distance races (1,299,237), entrants who did not start (274,249), professionals (32,207), rows with no usable gender or age group (2,571) and relay or team entries (412). 307 distinct 70.3 race names; the 13 Australian venues in `real_data.yaml` hold 108,946 rows.
+- **Marathon file (B1):** 3,343,216 rows read, 2,825,832 kept. 48,507 runners were under 18. **468,877 rows have no age in the source**: the `Age` cell holds the file's missing-value marker for whole race-years (Honolulu 2004–2005 and 2008–2019, Chicago 2015 and 2018–2019, Marine Corps 2019, Houston 2011 and 2019, Twin Cities 2004, Grandma's 2004, and a few hundred scattered rows). Those race-years are absent from the curves; the adapter is not dropping usable rows.
+- The marathon file lists finishers only, so every marathon curve has zero non-finishers.
+- In the IRONMAN file, a finisher with any blank split is left out of every segment's curve (existing ingest rule). This is uneven across races: 18 of 15,226 rows at Cairns, but 1,822 of 2,751 at Mandurah, so Mandurah's curves rest on 772 finishers.
+- Segment times add up to the total within 4 s for every finisher checked, so the 5 s sum-of-segments tolerance excluded nothing.
