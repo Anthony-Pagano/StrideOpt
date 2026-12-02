@@ -1,0 +1,79 @@
+export function apiBaseUrl(): string {
+  const raw: unknown = import.meta.env.VITE_API_BASE_URL;
+  const base = typeof raw === "string" && raw !== "" ? raw : "http://localhost:8000";
+  return base.replace(/\/+$/, "");
+}
+
+export class ApiError extends Error {
+  readonly status: number | null;
+
+  constructor(message: string, status: number | null) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+const EXPORT_NOT_FOUND = "This plan doesn't exist or has expired.";
+
+async function request(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch {
+    throw new ApiError(`Can't reach the StrideOpt API at ${apiBaseUrl()}. Is it running?`, null);
+  }
+}
+
+async function errorFromResponse(res: Response, notFoundMessage?: string): Promise<ApiError> {
+  const status = res.status;
+  if (status === 500) {
+    return new ApiError("The server had a problem. Please try again.", status);
+  }
+  if (status === 404 && notFoundMessage !== undefined) {
+    return new ApiError(notFoundMessage, status);
+  }
+  let detail: unknown;
+  try {
+    const body: unknown = await res.json();
+    if (typeof body === "object" && body !== null && "detail" in body) {
+      detail = body.detail;
+    }
+  } catch {
+    // Non-JSON body: fall through to the HTTP-status message.
+  }
+  if (typeof detail === "string") return new ApiError(detail, status);
+  return new ApiError(`Unexpected response from the server (HTTP ${String(status)}).`, status);
+}
+
+export async function apiFetch<T>(
+  path: string,
+  init: RequestInit & { notFoundMessage?: string } = {},
+): Promise<T> {
+  const { notFoundMessage, ...rest } = init;
+  const headers = new Headers(rest.headers);
+  headers.set("Accept", "application/json");
+  if (rest.body !== undefined && rest.body !== null) {
+    headers.set("Content-Type", "application/json");
+  }
+  const res = await request(`${apiBaseUrl()}${path}`, { ...rest, headers });
+  if (!res.ok) throw await errorFromResponse(res, notFoundMessage);
+  if (res.status === 204) return undefined as T;
+  return (await res.json()) as T;
+}
+
+export async function downloadExport(jobId: string, kind: "csv" | "ics"): Promise<void> {
+  const res = await request(
+    `${apiBaseUrl()}/api/plans/${encodeURIComponent(jobId)}/export.${kind}`,
+    {},
+  );
+  if (!res.ok) throw await errorFromResponse(res, EXPORT_NOT_FOUND);
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `strideopt-plan-${jobId}.${kind}`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
