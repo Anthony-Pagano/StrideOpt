@@ -86,6 +86,49 @@ describe("ExportButtons", () => {
     });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
+
+  it("each button is disabled only while its own download runs", async () => {
+    const id = await jobId();
+    let releaseCsv: () => void = () => {};
+    let releaseIcs: () => void = () => {};
+    const csvGate = new Promise<void>((resolve) => {
+      releaseCsv = resolve;
+    });
+    const icsGate = new Promise<void>((resolve) => {
+      releaseIcs = resolve;
+    });
+    mockServer.use(
+      http.get(`${BASE}/api/plans/${id}/export.csv`, async () => {
+        await csvGate;
+        return new HttpResponse("a,b\n", { headers: { "Content-Type": "text/csv" } });
+      }),
+      http.get(`${BASE}/api/plans/${id}/export.ics`, async () => {
+        await icsGate;
+        return new HttpResponse("BEGIN:VCALENDAR\n", {
+          headers: { "Content-Type": "text/calendar" },
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    render(<ExportButtons jobId={id} />);
+    const csv = screen.getByRole("button", { name: "Download CSV" });
+    const ics = screen.getByRole("button", { name: "Download calendar (.ics)" });
+    await user.click(csv);
+    expect(csv).toBeDisabled();
+    expect(ics).toBeEnabled();
+    await user.click(ics);
+    expect(csv).toBeDisabled();
+    expect(ics).toBeDisabled();
+    releaseIcs();
+    await vi.waitFor(() => {
+      expect(ics).toBeEnabled();
+    });
+    expect(csv).toBeDisabled();
+    releaseCsv();
+    await vi.waitFor(() => {
+      expect(csv).toBeEnabled();
+    });
+  });
 });
 
 describe("ModelAssumptions", () => {

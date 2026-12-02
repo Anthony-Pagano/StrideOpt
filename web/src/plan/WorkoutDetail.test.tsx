@@ -109,4 +109,13 @@ describe("WorkoutDetail", () => {
     expect(within(dialog).getByText("No workout on this day.")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Close" })).toBeInTheDocument();
   });
+
+  it("malformed date deep link shows 'No workout on this day.' and keeps the plan", async () => {
+    const id = await doneJob();
+    renderApp(`/plans/${id}/days/foo`);
+    expect(await screen.findByRole("heading", { name: "Your plan" })).toBeInTheDocument();
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("No workout on this day.")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Close" })).toBeInTheDocument();
+  });
 });

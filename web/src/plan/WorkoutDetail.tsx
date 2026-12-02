@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef } from "react";
 import { useNavigate, useParams } from "react-router";
 import { usePlanJob } from "../api/queries";
 import type { Segment } from "../api/types";
-import { formatDay } from "../lib/dates";
+import { formatDay, isIsoDate } from "../lib/dates";
 import { formatMinutes, formatSegmentDuration } from "../lib/format";
 import { SportBadge } from "../ui/SportBadge";
 
@@ -100,7 +100,7 @@ export function WorkoutDetail() {
       ) : (
         <div className="space-y-3">
           <h2 id={headingId} className="text-lg font-semibold">
-            {formatDay(date)}
+            {isIsoDate(date) ? formatDay(date) : null}
           </h2>
           <p>No workout on this day.</p>
           {closeButton}

@@ -10,18 +10,18 @@ const BUTTONS: { kind: Kind; label: string }[] = [
 ];
 
 export function ExportButtons({ jobId }: { jobId: string }) {
-  const [busy, setBusy] = useState<Kind | null>(null);
+  const [busy, setBusy] = useState<Record<Kind, boolean>>({ csv: false, ics: false });
   const [error, setError] = useState<unknown>(null);
 
   async function run(kind: Kind) {
-    setBusy(kind);
+    setBusy((b) => ({ ...b, [kind]: true }));
     setError(null);
     try {
       await downloadExport(jobId, kind);
     } catch (e) {
       setError(e);
     } finally {
-      setBusy(null);
+      setBusy((b) => ({ ...b, [kind]: false }));
     }
   }
 
@@ -32,7 +32,7 @@ export function ExportButtons({ jobId }: { jobId: string }) {
           <button
             key={kind}
             type="button"
-            disabled={busy === kind}
+            disabled={busy[kind]}
             onClick={() => void run(kind)}
             className="rounded border border-gray-400 bg-white px-3 py-1.5 text-sm font-medium text-gray-900 hover:bg-gray-100 disabled:opacity-50"
           >
