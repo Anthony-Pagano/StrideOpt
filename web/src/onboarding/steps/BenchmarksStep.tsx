@@ -4,6 +4,7 @@ import { useForm, useWatch, type UseFormRegisterReturn } from "react-hook-form";
 import { useNavigate } from "react-router";
 import { formatSegmentDuration, parseClock } from "../../lib/format";
 import { ErrorAlert } from "../../ui/ErrorAlert";
+import { RetryAlert } from "../../ui/RetryAlert";
 import { Field, inputClass } from "../Field";
 import { benchmarksFormSchema, type BenchmarksForm } from "../schemas";
 import {
@@ -21,7 +22,7 @@ const TITLE = STEP_TITLES.benchmarks;
 export function BenchmarksStep() {
   const { events, sports } = useScope();
   const navigate = useNavigate();
-  if (events.isPending || events.isError) {
+  if (events.data === undefined) {
     return (
       <WizardLayout
         step="benchmarks"
@@ -33,14 +34,22 @@ export function BenchmarksStep() {
         nextDisabled
       >
         {events.isError ? (
-          <ErrorAlert error={events.error} />
+          <RetryAlert
+            error={events.error}
+            onRetry={() => void events.refetch()}
+          />
         ) : (
           <p>Loading…</p>
         )}
       </WizardLayout>
     );
   }
-  return <BenchmarksForm_ sports={sports} />;
+  return (
+    <BenchmarksForm_
+      sports={sports}
+      error={events.isError ? events.error : null}
+    />
+  );
 }
 
 function toForm(
@@ -146,7 +155,13 @@ function Radio({
   );
 }
 
-function BenchmarksForm_({ sports }: { sports: InScopeSport[] }) {
+function BenchmarksForm_({
+  sports,
+  error,
+}: {
+  sports: InScopeSport[];
+  error: unknown;
+}) {
   const { data, save } = useWizard();
   const navigate = useNavigate();
   const {
@@ -185,6 +200,7 @@ function BenchmarksForm_({ sports }: { sports: InScopeSport[] }) {
       formId={FORM_ID}
       onBack={onBack}
     >
+      {error ? <ErrorAlert error={error} /> : null}
       <form
         id={FORM_ID}
         onSubmit={(e) => void handleSubmit(onSubmit)(e)}
@@ -245,7 +261,6 @@ function BenchmarksForm_({ sports }: { sports: InScopeSport[] }) {
                   {...props}
                   {...register("run.time")}
                   type="text"
-                  inputMode="numeric"
                   autoComplete="off"
                   className={inputClass}
                 />
@@ -271,7 +286,6 @@ function BenchmarksForm_({ sports }: { sports: InScopeSport[] }) {
                   {...props}
                   {...register("swim.t400")}
                   type="text"
-                  inputMode="numeric"
                   autoComplete="off"
                   className={inputClass}
                 />
@@ -288,7 +302,6 @@ function BenchmarksForm_({ sports }: { sports: InScopeSport[] }) {
                   {...props}
                   {...register("swim.t200")}
                   type="text"
-                  inputMode="numeric"
                   autoComplete="off"
                   className={inputClass}
                 />

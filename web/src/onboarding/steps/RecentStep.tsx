@@ -2,6 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { useNavigate } from "react-router";
 import { ErrorAlert } from "../../ui/ErrorAlert";
+import { RetryAlert } from "../../ui/RetryAlert";
 import { Field, inputClass } from "../Field";
 import { recentFormSchema, type RecentForm } from "../schemas";
 import {
@@ -24,7 +25,7 @@ const LABELS: Record<InScopeSport, string> = {
 export function RecentStep() {
   const { events, sports } = useScope();
   const navigate = useNavigate();
-  if (events.isPending || events.isError) {
+  if (events.data === undefined) {
     return (
       <WizardLayout
         step="recent"
@@ -36,14 +37,22 @@ export function RecentStep() {
         nextDisabled
       >
         {events.isError ? (
-          <ErrorAlert error={events.error} />
+          <RetryAlert
+            error={events.error}
+            onRetry={() => void events.refetch()}
+          />
         ) : (
           <p>Loading…</p>
         )}
       </WizardLayout>
     );
   }
-  return <RecentForm_ sports={sports} />;
+  return (
+    <RecentForm_
+      sports={sports}
+      error={events.isError ? events.error : null}
+    />
+  );
 }
 
 function toData(values: RecentForm, sports: InScopeSport[]): RecentData {
@@ -55,7 +64,13 @@ function toData(values: RecentForm, sports: InScopeSport[]): RecentData {
   return out;
 }
 
-function RecentForm_({ sports }: { sports: InScopeSport[] }) {
+function RecentForm_({
+  sports,
+  error,
+}: {
+  sports: InScopeSport[];
+  error: unknown;
+}) {
   const { data, save } = useWizard();
   const navigate = useNavigate();
   const schema = recentFormSchema(sports);
@@ -82,6 +97,7 @@ function RecentForm_({ sports }: { sports: InScopeSport[] }) {
 
   return (
     <WizardLayout step="recent" title={TITLE} formId={FORM_ID} onBack={onBack}>
+      {error ? <ErrorAlert error={error} /> : null}
       <form
         id={FORM_ID}
         onSubmit={(e) => void handleSubmit(onSubmit)(e)}

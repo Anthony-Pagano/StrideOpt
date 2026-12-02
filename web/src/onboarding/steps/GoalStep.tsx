@@ -5,6 +5,7 @@ import { useEvents } from "../../api/queries";
 import type { EventSummary } from "../../api/types";
 import { formatClock, parseClock } from "../../lib/format";
 import { ErrorAlert } from "../../ui/ErrorAlert";
+import { RetryAlert } from "../../ui/RetryAlert";
 import { Field, inputClass } from "../Field";
 import { goalFormSchema, type GoalForm } from "../schemas";
 import { useWizard } from "../state";
@@ -14,24 +15,35 @@ const FORM_ID = "goal-form";
 
 export function GoalStep() {
   const events = useEvents();
-  if (events.isPending) {
+  if (events.data === undefined) {
     return (
       <WizardLayout step="goal" title="Your goal" formId={FORM_ID} nextDisabled>
-        <p>Loading races…</p>
+        {events.isError ? (
+          <RetryAlert
+            error={events.error}
+            onRetry={() => void events.refetch()}
+          />
+        ) : (
+          <p>Loading races…</p>
+        )}
       </WizardLayout>
     );
   }
-  if (events.isError) {
-    return (
-      <WizardLayout step="goal" title="Your goal" formId={FORM_ID} nextDisabled>
-        <ErrorAlert error={events.error} />
-      </WizardLayout>
-    );
-  }
-  return <GoalForm_ events={events.data} />;
+  return (
+    <GoalForm_
+      events={events.data}
+      error={events.isError ? events.error : null}
+    />
+  );
 }
 
-function GoalForm_({ events }: { events: EventSummary[] }) {
+function GoalForm_({
+  events,
+  error,
+}: {
+  events: EventSummary[];
+  error: unknown;
+}) {
   const { data, save } = useWizard();
   const navigate = useNavigate();
   const {
@@ -55,6 +67,7 @@ function GoalForm_({ events }: { events: EventSummary[] }) {
 
   return (
     <WizardLayout step="goal" title="Your goal" formId={FORM_ID}>
+      {error ? <ErrorAlert error={error} /> : null}
       <form
         id={FORM_ID}
         onSubmit={(e) => void handleSubmit(onSubmit)(e)}
@@ -88,7 +101,6 @@ function GoalForm_({ events }: { events: EventSummary[] }) {
               {...props}
               {...register("goalTime")}
               type="text"
-              inputMode="numeric"
               autoComplete="off"
               className={inputClass}
             />

@@ -1,3 +1,4 @@
+import type { QueryClient } from "@tanstack/react-query";
 import { render, type RenderResult } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
@@ -7,6 +8,7 @@ import { createQueryClient } from "../api/queries";
 import type { WizardData } from "../onboarding/state";
 
 export type AppRender = RenderResult & {
+  queryClient: QueryClient;
   user: ReturnType<typeof userEvent.setup>;
 };
 
@@ -27,5 +29,5 @@ export function renderApp(
       </MemoryRouter>
     </AppProviders>,
   );
-  return { ...result, user };
+  return { ...result, queryClient, user };
 }

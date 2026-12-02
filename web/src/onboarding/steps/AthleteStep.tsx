@@ -4,6 +4,7 @@ import { useNavigate } from "react-router";
 import { useStrata } from "../../api/queries";
 import type { Strata } from "../../api/types";
 import { ErrorAlert } from "../../ui/ErrorAlert";
+import { RetryAlert } from "../../ui/RetryAlert";
 import { Field, inputClass } from "../Field";
 import { athleteFormSchema, type AthleteForm } from "../schemas";
 import { useWizard } from "../state";
@@ -23,7 +24,7 @@ export function AthleteStep() {
   const onBack = () => {
     void navigate("/setup/hours");
   };
-  if (strata.isError) {
+  if (strata.data === undefined) {
     return (
       <WizardLayout
         step="athlete"
@@ -32,27 +33,26 @@ export function AthleteStep() {
         onBack={onBack}
         nextDisabled
       >
-        <ErrorAlert error={strata.error} />
+        {strata.isError ? (
+          <RetryAlert
+            error={strata.error}
+            onRetry={() => void strata.refetch()}
+          />
+        ) : (
+          <p>Loading age groups…</p>
+        )}
       </WizardLayout>
     );
   }
-  if (!strata.data) {
-    return (
-      <WizardLayout
-        step="athlete"
-        title="About you"
-        formId={FORM_ID}
-        onBack={onBack}
-        nextDisabled
-      >
-        <p>Loading age groups…</p>
-      </WizardLayout>
-    );
-  }
-  return <AthleteForm strata={strata.data} />;
+  return (
+    <AthleteForm
+      strata={strata.data}
+      error={strata.isError ? strata.error : null}
+    />
+  );
 }
 
-function AthleteForm({ strata }: { strata: Strata }) {
+function AthleteForm({ strata, error }: { strata: Strata; error: unknown }) {
   const { data, save } = useWizard();
   const navigate = useNavigate();
   const {
@@ -85,6 +85,7 @@ function AthleteForm({ strata }: { strata: Strata }) {
       formId={FORM_ID}
       onBack={onBack}
     >
+      {error ? <ErrorAlert error={error} /> : null}
       <form
         id={FORM_ID}
         onSubmit={(e) => void handleSubmit(onSubmit)(e)}
