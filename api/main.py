@@ -33,7 +33,7 @@ from api.schemas import (
 )
 from api.settings import Settings
 from api.validation import ProfileInvalid, check_profile, format_errors
-from api.worker import run_job
+from api.worker import ignore_sigint, run_job
 from optimiser.catalogue.schema import load_catalogue
 from optimiser.config.loader import load_config
 from optimiser.events.db import (
@@ -81,7 +81,7 @@ def job_done_callback(
         exc = future.exception()
         if exc is None:
             return
-        if shutting_down():
+        if shutting_down() or isinstance(exc, (KeyboardInterrupt, SystemExit)):
             logger.warning("job %s: worker stopped during shutdown", job_id)
             return
         logger.error("job %s: worker process failed", job_id, exc_info=exc)
@@ -90,13 +90,28 @@ def job_done_callback(
     return done
 
 
+def stop_workers(pool: ProcessPoolExecutor) -> None:
+    """Terminate the pool's worker processes now, even mid-job."""
+    terminate = getattr(pool, "terminate_workers", None)
+    if terminate is not None:  # Python 3.14+
+        terminate()
+        return
+    # Before 3.14 there is no public way to stop a busy worker: shutdown() only waits for it.
+    # Fall back to the executor's private process table (pid -> multiprocessing.Process);
+    # it is None once the pool has been shut down, and empty if nothing was ever submitted.
+    for process in list((getattr(pool, "_processes", None) or {}).values()):
+        process.terminate()
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings if settings is not None else Settings.from_env()
     pool_lock = threading.Lock()
 
     def new_pool() -> ProcessPoolExecutor:
         return ProcessPoolExecutor(
-            settings.max_workers, mp_context=multiprocessing.get_context("spawn")
+            settings.max_workers,
+            mp_context=multiprocessing.get_context("spawn"),
+            initializer=ignore_sigint,
         )
 
     def submit(state: State, job_id: str) -> Future:
@@ -134,8 +149,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             yield
         finally:
+            # Flag first, so the callbacks of the killed jobs leave their rows for the next
+            # startup to fail as "server restarted"; then stop the workers so exit never
+            # waits for a long job.
             app.state.shutting_down = True
             with pool_lock:
+                stop_workers(app.state.pool)
                 app.state.pool.shutdown(wait=False, cancel_futures=True)
 
     app = FastAPI(title="StrideOpt API", lifespan=lifespan)

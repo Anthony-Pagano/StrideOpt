@@ -5,9 +5,10 @@ import time
 import uuid
 from concurrent.futures import Future
 from concurrent.futures.process import BrokenProcessPool
+from dataclasses import replace
 
 import pytest
-from api_fixtures import engine_profile_json, profile_body, wait_for
+from api_fixtures import engine_profile_json, profile_body, sigint_ignored, wait_for
 from fastapi.testclient import TestClient
 from optimiser.config.loader import ConfigError
 from optimiser.events.db import DistributionNotFound
@@ -208,6 +209,48 @@ def test_dead_worker_during_shutdown_leaves_the_job_for_restart(api_settings):
     row = store.get(job_id)
     assert row.status == "queued"
     assert row.error is None
+
+
+@pytest.mark.parametrize("exc", [KeyboardInterrupt(), SystemExit(1)])
+def test_interrupted_worker_leaves_the_job_for_restart(api_settings, exc):
+    store = JobStore(api_settings.jobs_db)
+    job_id = store.create(engine_profile_json(), time.time())
+    assert store.start(job_id, time.time())
+    future: Future = Future()
+    future.set_exception(exc)
+    job_done_callback(store, job_id)(future)  # flag not set: the exception type decides
+    row = store.get(job_id)
+    assert row.status == "running"
+    assert row.error is None
+
+
+def test_pool_workers_ignore_sigint(client):
+    assert client.app.state.pool.submit(sigint_ignored).result(timeout=60) is True
+
+
+def test_shutdown_stops_a_running_job_and_restart_fails_it(api_settings):
+    # eps_scale 2 on the full 111-day contract block takes well over 40 s to plan.
+    slow = replace(api_settings, eps_scale=2.0, job_timeout_s=600.0)
+    with TestClient(create_app(slow)) as c:
+        job_id = post_plan(c, profile_body(race_date="2027-04-25"))
+        deadline = time.monotonic() + 60
+        while c.get(f"/api/plans/{job_id}").json()["status"] != "running":
+            assert time.monotonic() < deadline, "job never started"
+            time.sleep(0.1)
+        t0 = time.monotonic()
+    exit_s = time.monotonic() - t0
+    assert exit_s < 5, f"shutdown took {exit_s:.1f} s"
+
+    store = JobStore(slow.jobs_db)
+    time.sleep(0.5)  # let the pool's manager thread process the killed worker
+    row = store.get(job_id)
+    assert row.status == "running"  # neither finished nor mislabelled as a dead worker
+    assert row.error is None
+
+    with TestClient(create_app(slow)) as c:
+        body = c.get(f"/api/plans/{job_id}").json()
+    assert body["status"] == "failed"
+    assert body["error"] == "server restarted"
 
 
 def test_shutdown_sets_the_flag_before_the_pool_stops(api_settings, monkeypatch):

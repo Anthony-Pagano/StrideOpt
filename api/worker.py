@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import signal
 import time
 
 from sqlalchemy.orm import Session
@@ -17,6 +18,12 @@ from optimiser.profile.schema import Profile
 from optimiser.search.problem import NoFeasibleSchedule
 
 logger = logging.getLogger("api.worker")
+
+
+def ignore_sigint() -> None:
+    """Pool initializer: Ctrl-C signals the whole process group, but only the server should
+    react to it; the server stops the workers itself at shutdown."""
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
 
 
 class JobTimedOut(Exception):

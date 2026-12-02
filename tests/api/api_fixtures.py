@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import signal
 import time
 from datetime import date, timedelta
 from pathlib import Path
@@ -30,6 +31,11 @@ CONTRACT_PROFILE: dict[str, Any] = {
 }
 
 TERMINAL = ("done", "failed")
+
+
+def sigint_ignored() -> bool:
+    """Run in a pool worker: is SIGINT ignored there? (top-level, so it pickles)"""
+    return signal.getsignal(signal.SIGINT) == signal.SIG_IGN
 
 
 def engine_profile_json(days: int = 7, **changes: Any) -> str:
