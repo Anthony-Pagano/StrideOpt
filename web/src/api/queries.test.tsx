@@ -45,11 +45,11 @@ beforeEach(() => {
   mockServer.use(...createHandlers({ baseUrl: BASE, now: () => clock }));
 });
 
-async function createJob(): Promise<string> {
+async function createJob(goalSeconds = 10_800): Promise<string> {
   const res = await fetch(`${BASE}/api/plans`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(profile(10_800)),
+    body: JSON.stringify(profile(goalSeconds)),
   });
   const body = (await res.json()) as { job_id: string };
   return body.job_id;
@@ -146,6 +146,28 @@ describe("queries", () => {
       },
       { timeout: 3000 },
     );
+  });
+
+  it.each([
+    ["done", 10_800],
+    ["failed", 10_802],
+  ] as const)("usePlanJob stops polling once the job is %s", async (final, goal) => {
+    const jobId = await createJob(goal);
+    let gets = 0;
+    mockServer.use(
+      http.get(`${BASE}/api/plans/:jobId`, () => {
+        gets += 1;
+        return undefined;
+      }),
+    );
+    clock += 7000;
+    const { result } = renderHook(() => usePlanJob(jobId), { wrapper: makeWrapper() });
+    await waitFor(() => {
+      expect(result.current.data?.status).toBe(final);
+    });
+    const seen = gets;
+    await new Promise((r) => setTimeout(r, 1200));
+    expect(gets).toBe(seen);
   });
 
   it("useCreatePlan returns a job id", async () => {
