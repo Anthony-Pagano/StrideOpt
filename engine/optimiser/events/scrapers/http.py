@@ -127,18 +127,36 @@ class PoliteClient:
         name, host = self._host(url)
         parts = urlsplit(url)
         if host.robots is None:
-            response = self._send(f"{parts.scheme}://{name}/robots.txt", allow_missing=True)
-            parser = RobotFileParser()
-            if response.status_code == 200:
-                response.read()
-                parser.parse(response.text.splitlines())
-            else:
-                parser.allow_all = True
-            response.close()
+            parser = self._fetch_robots(f"{parts.scheme}://{name}/robots.txt")
             host.robots = parser
             host.interval_s = max(self._min_interval_s, float(parser.crawl_delay(ROBOTS_TOKEN) or 0))
         if not host.robots.can_fetch(ROBOTS_TOKEN, url):
             raise RobotsDisallowed(f"robots.txt on {name} disallows the requested path")
+
+    def _fetch_robots(self, url: str) -> RobotFileParser:
+        """Fetch robots.txt, following redirects; only a final 404 means allow-all."""
+        for _ in range(MAX_REDIRECTS + 1):
+            response = self._send(url, allow_missing=True)
+            try:
+                status = response.status_code
+                if status in (301, 302, 303, 307, 308):
+                    location = response.headers.get("location")
+                    if not location:
+                        raise FetchError("robots.txt redirect without Location")
+                    url = urljoin(url, location)
+                    continue
+                parser = RobotFileParser()
+                if status == 200:
+                    response.read()
+                    parser.parse(response.text.splitlines())
+                elif status == 404:
+                    parser.allow_all = True
+                else:
+                    raise FetchError(f"unexpected status {status} for robots.txt")
+                return parser
+            finally:
+                response.close()
+        raise FetchError(f"robots.txt redirected more than {MAX_REDIRECTS} times")
 
     def _pace(self, host: _Host, wait_s: float = 0.0) -> None:
         """Sleep until the host interval (or a longer back-off) has passed."""

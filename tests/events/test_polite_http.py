@@ -251,3 +251,36 @@ def test_transport_error_mid_body_is_a_fetch_error():
     rig = Rig({f"{A}/robots.txt": httpx.Response(404), f"{A}/f": resp})
     with pytest.raises(FetchError):
         rig.fetch(f"{A}/f")
+
+
+def test_robots_redirect_is_followed_and_its_rules_apply():
+    rig = Rig(
+        {
+            f"{A}/robots.txt": httpx.Response(301, headers={"Location": f"{B}/robots.txt"}),
+            f"{B}/robots.txt": httpx.Response(200, text="User-agent: *\nDisallow: /private"),
+            f"{A}/private/x": ok(),
+        }
+    )
+    with pytest.raises(RobotsDisallowed):
+        rig.fetch(f"{A}/private/x")
+    assert f"{A}/private/x" not in rig.requested
+    assert rig.requested == [f"{A}/robots.txt", f"{B}/robots.txt"]
+
+
+def test_robots_redirect_loop_is_a_fetch_error():
+    rig = Rig(
+        {
+            f"{A}/robots.txt": [httpx.Response(302, headers={"Location": f"{A}/robots.txt"})] * 10,
+            f"{A}/f": ok(),
+        }
+    )
+    with pytest.raises(FetchError):
+        rig.fetch(f"{A}/f")
+    assert f"{A}/f" not in rig.requested
+
+
+def test_robots_with_unexpected_status_is_a_fetch_error_not_allow_all():
+    rig = Rig({f"{A}/robots.txt": httpx.Response(204), f"{A}/f": ok()})
+    with pytest.raises(FetchError):
+        rig.fetch(f"{A}/f")
+    assert f"{A}/f" not in rig.requested
