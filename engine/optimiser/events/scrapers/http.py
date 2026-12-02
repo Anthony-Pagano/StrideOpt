@@ -1,12 +1,16 @@
 """Polite HTTP client: the only code allowed to make network requests.
 
 Identifies itself with a contact address, obeys robots.txt (including
-Crawl-delay), spaces requests to each host, and backs off on 429 and 5xx.
-Time and sleeping are injected so tests never wait and never open a socket.
+Crawl-delay), spaces requests to each host by at least MIN_INTERVAL_FLOOR_S,
+and backs off on 429 and 5xx. A server that asks for a wait longer than
+MAX_RETRY_AFTER_S is left alone rather than waited on; a shorter wait is
+never cut. Time and sleeping are injected so tests never wait and never open
+a socket.
 """
 
 from __future__ import annotations
 
+import math
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -19,6 +23,8 @@ import httpx
 
 ROBOTS_TOKEN = "StrideOpt"
 MAX_REDIRECTS = 5
+MIN_INTERVAL_FLOOR_S = 2.0  # no setting or flag may space requests to a host closer
+MAX_RETRY_AFTER_S = 3600.0
 _CHUNK_BYTES = 64 * 1024
 
 
@@ -62,6 +68,10 @@ class PoliteClient:
     ) -> None:
         if not contact or not contact.strip():
             raise MissingContact("a contact address is required for the User-Agent")
+        if not (MIN_INTERVAL_FLOOR_S <= min_interval_s and math.isfinite(min_interval_s)):
+            raise ValueError(
+                f"the interval between requests must be at least {MIN_INTERVAL_FLOOR_S} s "
+                "and finite")
         self.user_agent = f"StrideOpt/0.1 (race-results research; contact: {contact.strip()})"
         self._min_interval_s = min_interval_s
         self._max_retries = max_retries
@@ -147,7 +157,11 @@ class PoliteClient:
                     continue
                 parser = RobotFileParser()
                 if status == 200:
-                    response.read()
+                    try:
+                        response.read()
+                    except httpx.HTTPError as exc:
+                        raise FetchError(
+                            f"could not read robots.txt from {urlsplit(url).netloc}") from exc
                     parser.parse(response.text.splitlines())
                 elif status == 404:
                     parser.allow_all = True
@@ -184,6 +198,9 @@ class PoliteClient:
             if status == 429 or status >= 500:
                 retry_after = self._retry_after(response)
                 response.close()
+                if retry_after is not None and retry_after > MAX_RETRY_AFTER_S:
+                    raise FetchError(
+                        f"{urlsplit(url).netloc} asked to wait {retry_after:.0f} s; giving up")
                 if attempt == self._max_retries:
                     raise FetchError(f"HTTP {status} after {self._max_retries} retries")
                 if retry_after is not None:

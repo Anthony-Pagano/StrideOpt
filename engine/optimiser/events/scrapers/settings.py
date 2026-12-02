@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 import tempfile
 from dataclasses import dataclass
@@ -10,6 +11,7 @@ from pathlib import Path
 
 from optimiser.config.loader import ConfigError, load_config
 from optimiser.events.scrapers import SOURCES
+from optimiser.events.scrapers.http import MIN_INTERVAL_FLOOR_S
 from optimiser.events.types import EVENT_TYPES
 
 _SLUG = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
@@ -92,13 +94,18 @@ def load_real_data_settings(path: Path | None = None) -> RealDataSettings:
                     f"race_key {key!r} of {r.source} is listed under both "
                     f"{seen_keys[(r.source, key)]!r} and {r.id!r}")
             seen_keys[(r.source, key)] = r.id
+    interval = config.value("fetch_min_interval_s")
+    if (not isinstance(interval, (int, float)) or isinstance(interval, bool)
+            or not MIN_INTERVAL_FLOOR_S <= interval < math.inf):
+        raise ConfigError(
+            f"fetch_min_interval_s must be a number of at least {MIN_INTERVAL_FLOOR_S}")
     min_n_quantiles = config.value("report_min_n_quantiles")
     if (not isinstance(min_n_quantiles, int) or isinstance(min_n_quantiles, bool)
             or min_n_quantiles < MIN_REPORT_QUANTILE_N):
         raise ConfigError(
             f"report_min_n_quantiles must be an integer of at least {MIN_REPORT_QUANTILE_N}")
     return RealDataSettings(
-        fetch_min_interval_s=float(config.value("fetch_min_interval_s")),
+        fetch_min_interval_s=float(interval),
         sum_tolerance_s=float(config.value("ingest_sum_tolerance_s")),
         report_min_n_quantiles=min_n_quantiles,
         races=races)

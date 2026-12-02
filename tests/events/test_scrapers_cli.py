@@ -103,3 +103,15 @@ def test_blocked_source_exits_2_with_one_line(tmp_path, capsys):
     assert run(fetch_args(tmp_path, "--contact", "ops@example.org"), Server(403)) == 2
     captured = capsys.readouterr()
     assert len(captured.err.strip().splitlines()) == 1 and "403" in captured.err
+
+
+@pytest.mark.parametrize("interval", ["0.1", "0", "-5", "nan"])
+def test_a_min_interval_below_the_floor_exits_2_before_any_request(interval, tmp_path, capsys):
+    server = Server()
+    code = run(fetch_args(tmp_path, "--contact", "ops@example.org", "--min-interval", interval),
+               server)
+    assert code == 2
+    captured = capsys.readouterr()
+    assert captured.out == "" and len(captured.err.strip().splitlines()) == 1
+    assert "at least 2" in captured.err
+    assert server.requested == [] and list(tmp_path.iterdir()) == []

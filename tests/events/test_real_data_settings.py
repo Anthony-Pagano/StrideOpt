@@ -75,3 +75,10 @@ def test_report_min_n_quantiles_is_required(tmp_path):
                      if not line.startswith("report_min_n_quantiles"))
     with pytest.raises(ConfigError, match="report_min_n_quantiles"):
         load_real_data_settings(settings_file(tmp_path, race(), header=header))
+
+
+@pytest.mark.parametrize("value", ["1.5", "0", "-1", ".nan", '"fast"'])
+def test_fetch_min_interval_below_the_floor_is_refused(tmp_path, value):
+    header = HEADER.replace("{value: 3.5,", f"{{value: {value},")
+    with pytest.raises(ConfigError, match="fetch_min_interval_s"):
+        load_real_data_settings(settings_file(tmp_path, race(), header=header))

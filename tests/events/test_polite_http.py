@@ -6,6 +6,8 @@ import httpx
 import pytest
 
 from optimiser.events.scrapers.http import (
+    MAX_RETRY_AFTER_S,
+    MIN_INTERVAL_FLOOR_S,
     FetchError,
     MissingContact,
     PoliteClient,
@@ -284,3 +286,65 @@ def test_robots_with_unexpected_status_is_a_fetch_error_not_allow_all():
     with pytest.raises(FetchError):
         rig.fetch(f"{A}/f")
     assert f"{A}/f" not in rig.requested
+
+
+@pytest.mark.parametrize("interval", [1.99, 0.1, 0.0, -2.0, float("nan"), float("inf")])
+def test_an_interval_below_the_floor_is_refused(interval):
+    requested = []
+    transport = httpx.MockTransport(lambda r: requested.append(r) or httpx.Response(200))
+    with pytest.raises(ValueError, match="at least 2"):
+        PoliteClient(contact="ops@example.org", min_interval_s=interval, transport=transport)
+    assert requested == []
+    assert MIN_INTERVAL_FLOOR_S == 2.0
+
+
+def test_an_interval_at_or_above_the_floor_is_used():
+    clock = FakeClock()
+    routes = {f"{A}/robots.txt": httpx.Response(404), f"{A}/f1": ok(), f"{A}/f2": ok()}
+    client = PoliteClient(contact="ops@example.org", min_interval_s=3.5,
+                          transport=httpx.MockTransport(lambda r: routes[str(r.url)]),
+                          clock=clock, sleep=clock.sleep)
+    for url in (f"{A}/f1", f"{A}/f2"):
+        with client.stream(url) as chunks:
+            b"".join(chunks)
+    assert clock.sleeps == [3.5, 3.5]
+
+
+def test_a_robots_body_that_fails_to_arrive_is_a_fetch_error():
+    def broken():
+        yield b"User-agent: *\n"
+        raise httpx.ReadError("boom")
+
+    robots = httpx.Response(200, content=broken(), headers={"content-type": "text/plain"})
+    rig = Rig({f"{A}/robots.txt": robots, f"{A}/f": ok()})
+    with pytest.raises(FetchError) as exc:
+        rig.fetch(f"{A}/f")
+    assert str(exc.value) == "could not read robots.txt from a.example"
+    assert f"{A}/f" not in rig.requested
+
+
+@pytest.mark.parametrize("header", ["3601", "86400", "Fri, 01 Jan 2100 00:00:00 GMT"])
+def test_a_retry_after_beyond_the_limit_gives_up_without_waiting(header):
+    rig = Rig({f"{A}/robots.txt": httpx.Response(404),
+               f"{A}/f": [httpx.Response(429, headers={"Retry-After": header}), ok()]})
+    with pytest.raises(FetchError) as exc:
+        rig.fetch(f"{A}/f")
+    assert str(exc.value).startswith("a.example asked to wait ")
+    assert str(exc.value).endswith(" s; giving up")
+    assert rig.requested.count(f"{A}/f") == 1
+    assert all(s < MAX_RETRY_AFTER_S for s in rig.clock.sleeps)
+
+
+def test_a_retry_after_message_gives_the_wait_in_whole_seconds():
+    rig = Rig({f"{A}/robots.txt": httpx.Response(404),
+               f"{A}/f": [httpx.Response(503, headers={"Retry-After": "7200"}), ok()]})
+    with pytest.raises(FetchError, match=r"^a\.example asked to wait 7200 s; giving up$"):
+        rig.fetch(f"{A}/f")
+
+
+def test_a_retry_after_at_the_limit_is_waited_in_full():
+    rig = Rig({f"{A}/robots.txt": httpx.Response(404),
+               f"{A}/f": [httpx.Response(429, headers={"Retry-After": "3600"}), ok(b"done")]})
+    assert rig.fetch(f"{A}/f") == b"done"
+    t = rig.times[f"{A}/f"]
+    assert t[1] - t[0] >= 3600.0 and MAX_RETRY_AFTER_S == 3600.0
