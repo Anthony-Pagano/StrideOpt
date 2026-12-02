@@ -18,10 +18,13 @@ from optimiser.planning.result import (
 from optimiser.profile.prepare import PlanInputs, prepare_inputs
 from optimiser.profile.schema import Profile
 from optimiser.profile.targets import absolute_segments
+from optimiser.model.batch import BatchModel, EpsTooFine
+from optimiser.search.batch import solve_batch
 from optimiser.search.dp import solve
 from optimiser.search.problem import NoFeasibleSchedule, SearchProblem, SearchResult, weekly_minutes
 
-_REPLAY_TOLERANCE = 1e-6       # floating-point agreement between search and replay, not a modelling value
+_REPLAY_REL_TOLERANCE = 1e-9   # floating-point agreement between search and replay, not a modelling value
+_REPLAY_ABS_TOLERANCE = 1e-6
 
 Progress = Callable[[int, int], None]
 
@@ -52,7 +55,8 @@ def replay(model: PhysioModelV1, problem: SearchProblem,
 
 def make_plan(profile: Profile, session: Session, config: Config, catalogue: Catalogue, *,
               mode: Literal["eps", "exact"] = "eps", eps_scale: float = 1.0,
-              progress: Callable[[int, int], None] | None = None) -> PlanResult:
+              progress: Callable[[int, int], None] | None = None,
+              use_batch: bool = True) -> PlanResult:
     _check_options(mode, eps_scale)
     max_retries = _eps_retries(config)
     inputs = prepare_inputs(profile, session, config, catalogue)
@@ -61,7 +65,7 @@ def make_plan(profile: Profile, session: Session, config: Config, catalogue: Cat
     if mode == "exact":
         result, scale, retries = solve(problem, "exact", None, progress), None, 0
     else:
-        result, scale, retries = _solve_eps(problem, model, eps_scale, max_retries, progress)
+        result, scale, retries = _solve_eps(problem, model, eps_scale, max_retries, progress, use_batch)
     final_state = _checked_replay(model, problem, result)
     return _assemble(inputs, model, problem, result, final_state, config, catalogue, scale, retries)
 
@@ -82,12 +86,18 @@ def _eps_retries(config: Config) -> int:
 
 
 def _solve_eps(problem: SearchProblem, model: PhysioModelV1, scale: float, max_retries: int,
-               progress: Progress | None) -> tuple[SearchResult, float, int]:
-    """Search in eps mode, halving the scale after each NoFeasibleSchedule."""
+               progress: Progress | None, use_batch: bool = True) -> tuple[SearchResult, float, int]:
+    """Search in eps mode, halving the scale after each NoFeasibleSchedule.
+
+    Each attempt uses the batch search when the model supports it, and the reference search when the
+    batch search refuses that attempt's eps as too fine for its group key (EpsTooFine).
+    """
     retries = 0
+    batch = use_batch and isinstance(model, BatchModel)
     while True:
+        eps = model.default_eps(scale)
         try:
-            return solve(problem, "eps", model.default_eps(scale), progress), scale, retries
+            return _solve_eps_once(problem, eps, progress, batch), scale, retries
         except NoFeasibleSchedule:
             if retries >= max_retries:
                 raise
@@ -95,11 +105,22 @@ def _solve_eps(problem: SearchProblem, model: PhysioModelV1, scale: float, max_r
         scale /= 2
 
 
+def _solve_eps_once(problem: SearchProblem, eps: object, progress: Progress | None,
+                    batch: bool) -> SearchResult:
+    if batch:
+        try:
+            return solve_batch(problem, eps, progress)
+        except EpsTooFine:
+            pass                    # the reference search keys boxes by tuple and has no such limit
+    return solve(problem, "eps", eps, progress)
+
+
 def _checked_replay(model: PhysioModelV1, problem: SearchProblem, result: SearchResult) -> PhysioState:
     state, cost = replay(model, problem, result.schedule)
     seconds = model.race_performance(state)
-    if (abs(cost - result.total_cost) > _REPLAY_TOLERANCE
-            or abs(seconds - result.predicted_seconds) > _REPLAY_TOLERANCE):
+    close = {"rel_tol": _REPLAY_REL_TOLERANCE, "abs_tol": _REPLAY_ABS_TOLERANCE}
+    if not (math.isclose(cost, result.total_cost, **close)
+            and math.isclose(seconds, result.predicted_seconds, **close)):
         raise RuntimeError(
             f"replay disagrees with the search: replay (cost, seconds) = ({cost!r}, {seconds!r}), "
             f"search = ({result.total_cost!r}, {result.predicted_seconds!r})")
