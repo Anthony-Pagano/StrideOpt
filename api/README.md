@@ -52,8 +52,9 @@ A non-numeric value or one that is 0 or less stops startup with a message naming
 | `GET /api/plans/{id}/export.ics` | One all-day `VEVENT` per non-rest day. |
 
 Exports: unknown id 404; job not `done` (queued, running or failed) 409. Every error body is
-`{"detail": "<string>"}`, including 422 (all problems joined in one string) and 500 (`"internal server error"`,
-traceback only in the server log).
+`{"detail": "<string>"}`, including 422 (all problems joined in one string; a body that is not JSON gives
+`"request body is not valid JSON"`) and 500 (`"internal server error"`, with CORS headers, traceback logged once
+in the server log).
 
 `gender` is `male` or `female` (mapped to the engine's `M`/`F`). `POST` runs the engine's `prepare_inputs` once
 before creating the job, so an unplannable stratum or benchmark gives a 422 now, not a failed job later.
@@ -64,12 +65,18 @@ before creating the job, so an unplannable stratum or benchmark gives a 422 now,
   jobs SQLite file (stdlib `sqlite3`, WAL, one short connection per operation).
 - Timeout is cooperative: the progress callback (once per planned day) raises when past the deadline, and the
   job is marked failed. `GET /api/plans/{id}` also fails a `running` job older than timeout + 30 s.
-- A dead worker process is replaced automatically: a broken pool is recreated on the next submit.
+- A dead worker process is replaced automatically: a broken pool is recreated on the next submit. When one
+  worker dies, `ProcessPoolExecutor` marks the whole pool broken, so **every** job in flight or queued in that
+  pool fails with "worker process stopped unexpectedly", not only the job of the dead worker.
+- If the worker cannot open or read the job store before the job starts, the job fails with "internal error
+  while planning" (the server's done-callback writes it), so a job never stays `queued` with nothing to run it.
 - Ctrl-C stops running jobs at once (workers ignore SIGINT, the server terminates them). Those jobs are
-  marked "server restarted" on the next start.
+  marked "server restarted" on the next start. At shutdown uvicorn may print a `resource_tracker` warning
+  about "leaked semaphore objects"; it comes from terminating the pool workers and is harmless.
 - The events DB is opened per request, in the request's own thread. The engine's read-only connection cannot be
   shared across threads.
-- If the engine retries with finer boxes, progress restarts from 0.
+- If the engine finds no schedule it retries with finer boxes, up to `search_eps_retries` times (currently 2,
+  in `engine/optimiser/config/physio_v1.yaml`); progress restarts from 0 on each retry.
 
 ## Dependencies
 
@@ -113,8 +120,16 @@ Measured on a 16-week 70.3 block with the full catalogue:
 | 2 | about 4 to 5 min |
 | 1 | impractical |
 
-Speed and quality are engine work for M4 and later. ε-mode is biased towards under-training (decision M3-16),
-so coarse scales can give sparse plans.
+Speed and quality are engine work for M4 and later.
+
+**Why the contract example gives a sparse plan.** Its goal of 7:00 (25200 s) is easy for its benchmarks: the
+predicted finish is about 5:32 and `qualified` is `true`. Once the goal is met, the optimiser minimises fatigue
+(spec decision 2), so the plan is deliberately minimal: at `eps_scale` 8 it has 15 workouts in 111 days and no
+swims. This follows from the objective as specified. A harder goal of 18000 s (5:00) gives a
+full calendar: 107 workouts at `eps_scale` 8.
+
+Separately, ε-mode is biased towards under-training (decision M3-16), so coarse scales can make plans sparser
+than exact mode would.
 
 ## Relay to M6
 
@@ -122,7 +137,11 @@ so coarse scales can give sparse plans.
 - Extra fields: `baseline_finish_seconds`, `search_meta.eps_scale`, `search_meta.retries`.
 - `search_meta.eps` always has the three keys, `null` for sports not in the event.
 - Segment lists include `"Recovery"` rows with target `"easy"`; warm-up and cool-down show real targets.
-- Progress may drop back towards 0 once if the engine retries with finer boxes.
+- Progress may drop back towards 0 if the engine retries with finer boxes, up to `search_eps_retries` times
+  (currently 2).
+- The contract's example profile (goal 7:00) is easy for its benchmarks (`qualified: true`, predicted about
+  5:32), so its plan is deliberately minimal: 15 workouts in 111 days, no swims. Use a goal of 18000 s to see a
+  full calendar (107 workouts at `eps_scale` 8).
 - The contract's example event `im703-port-macquarie` does not exist yet; the fixture events are
   `synthetic-703` and `synthetic-marathon`.
 
