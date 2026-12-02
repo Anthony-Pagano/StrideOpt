@@ -341,6 +341,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--db", required=True, metavar="PATH")
     p.add_argument("--scraped-dir", type=Path, default=Path("data/scraped"))
     p.add_argument("--settings", type=Path, default=None)
+    p.add_argument("--report", type=Path, default=None, metavar="PATH")
     args = p.parse_args(argv)
 
     session: Session | None = None
@@ -350,10 +351,28 @@ def main(argv: Sequence[str] | None = None) -> int:
         bounds = load_config().value("ingest_segment_bounds_s")
         engine = open_db(args.db)
         session = Session(engine)
+        detail = IngestDetail()
         reports = ingest_scraped(
             session, scraped_dir=args.scraped_dir, sources=args.sources,
-            event_types=args.event_types, settings=settings, bounds=bounds)
+            event_types=args.event_types, settings=settings, bounds=bounds, detail=detail)
         session.commit()
+        if args.report is not None:
+            from datetime import date
+
+            from optimiser.events.scrapers.cache import RowCache
+            from optimiser.events.scrapers.quality import render_quality_report
+
+            manifests = {s_id: m for s_id in args.sources
+                         if (m := RowCache(args.scraped_dir, s_id).manifest()) is not None}
+            text = render_quality_report(
+                session, event_types=args.event_types, detail=detail, manifests=manifests,
+                min_n=load_config().value("events_min_n"), generated_on=date.today())
+            try:
+                args.report.write_text(text, encoding="utf-8")
+            except OSError as exc:
+                print(f"error: cannot write report: {exc.strerror or 'OSError'}",
+                      file=sys.stderr)
+                return 2
     except (ValueError, ConfigError, OSError, DatabaseError) as exc:
         if session is not None:
             session.rollback()
