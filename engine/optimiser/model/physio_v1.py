@@ -7,6 +7,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from datetime import date
+from collections.abc import Sequence
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -312,8 +313,9 @@ class PhysioModelV1:
     def step_batch(self, states: np.ndarray, workout: Workout) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """`step` for every row of `states`: (feasible per row, next states and costs of the feasible rows).
 
-        Sums run over sports and components left to right, as in `step`, so feasibility and fatigue
-        are bit-identical to it; fitness and cost may differ in the last place (exp and **).
+        Every operation is `step`'s, applied to columns; where `step` calls the built-in `sum` on floats
+        (the fitness-weighted mean, the cost) `_python_sum` reproduces it, so feasibility and fatigue
+        are bit-identical to `step`, and fitness and cost differ at most in the last place (exp and **).
         """
         table = self._workouts.get(workout.id)
         if table is None:
@@ -333,9 +335,7 @@ class PhysioModelV1:
         total_own = sum(own)
         relief: float | np.ndarray = 1.0
         if total_own > 0.0:
-            weighted = np.zeros(rows)
-            for i, o in enumerate(own):
-                weighted = weighted + o * states[:, i]
+            weighted = _python_sum([o * states[:, i] for i, o in enumerate(own)])
             relief = 1.0 / (1.0 + self._relief * (weighted / total_own))
         next_fatigue = [mu * states[:, n + c] + ell * relief
                         for c, (mu, ell) in enumerate(zip(self._fatigue_decay, load))]
@@ -349,12 +349,13 @@ class PhysioModelV1:
         for i, (lam, curve, e) in enumerate(zip(self._fitness_decay, self._curves, eff)):
             f = kept[:, i]
             out[:, i] = lam * f + _gain_batch(curve, e, f)
-        costs = np.zeros(kept.shape[0])
         exponent = self._cost_exponent
+        terms = []
         for c, (x, w, cap) in enumerate(zip(next_fatigue, self._cost_weight, self._fatigue_cap)):
             x = x[feasible]
             out[:, n + c] = x
-            costs = costs + w * (x / cap) ** exponent
+            terms.append(w * (x / cap) ** exponent)
+        costs = _python_sum(terms)
         return feasible, out, costs
 
     def box_count(self, eps: PhysioEps) -> int:
@@ -390,6 +391,23 @@ class PhysioModelV1:
         """Boxes per dimension, in box_key's order (fitness: the clamped range; fatigue: its box count)."""
         radices = [1 if hi == lo else int((hi - lo) // width) + 1 for lo, hi, width in eps.fitness]
         return radices + [int(boxes) for _, boxes in eps.fatigue]
+
+
+def _python_sum(terms: Sequence[np.ndarray | float]) -> np.ndarray:
+    """Elementwise `sum(terms)` exactly as CPython 3.12 sums floats: Neumaier compensated summation.
+
+    The terms are added in order from 0.0 with a running compensation; the compensation is added at
+    the end only when it is nonzero and finite (CPython's rule, so an infinite sum stays infinite).
+    """
+    total: np.ndarray | float = 0.0
+    compensation: np.ndarray | float = 0.0
+    with np.errstate(invalid="ignore", over="ignore"):      # inf terms: CPython is silent, so is this
+        for x in terms:
+            t = total + x
+            compensation = compensation + np.where(np.abs(total) >= np.abs(x), (total - t) + x, (x - t) + total)
+            total = t
+        use = (compensation != 0.0) & np.isfinite(compensation)
+        return np.asarray(np.where(use, total + compensation, total), dtype=np.float64)
 
 
 def _gain_batch(curve: GainCurve, stimulus: float, fitness: np.ndarray) -> np.ndarray | float:

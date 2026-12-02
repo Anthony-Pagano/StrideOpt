@@ -3,6 +3,7 @@ from datetime import date
 from hypothesis import given, settings, strategies as st
 from optimiser.catalogue.schema import load_catalogue
 from optimiser.model.batch import BatchModel
+from optimiser.model.physio_v1 import _python_sum
 from physio_fixtures import PINNED, marathon_model, physio_inputs, tri_model
 from toy_fixtures import MODEL as TOY
 
@@ -11,6 +12,7 @@ MODELS = {"exponential": tri_model(),
           "power": tri_model(diminishing_returns=PINNED["diminishing_returns"] | {"family": "power"}),
           "logistic": tri_model(diminishing_returns=PINNED["diminishing_returns"] | {"family": "logistic"}),
           "marathon": marathon_model()}
+LINEAR_COST = tri_model(fatigue_cost=PINNED["fatigue_cost"] | {"exponent": 1})
 WORKOUTS = {"marathon": physio_inputs(goal_event_id="synthetic-marathon", goal_time_seconds=13000).workouts}
 
 def workouts(name): return WORKOUTS.get(name, physio_inputs().workouts)
@@ -91,3 +93,25 @@ def test_box_index_that_would_overflow_is_refused():
     model = tri_model()
     with pytest.raises(ValueError, match="box"):
         model.box_count(model.default_eps(1e-9))             # ~10^9 boxes per dimension: far beyond int64
+
+@settings(max_examples=300, deadline=None)
+@given(st.lists(st.lists(st.floats(-1e6, 1e6), min_size=3, max_size=3), min_size=1, max_size=20),
+       st.sampled_from([1.0, 1e-9, 1e9]))
+def test_python_sum_helper_reproduces_the_builtin_sum(rows, scale):
+    rows = [[v * (scale if i == 1 else 1.0) for i, v in enumerate(r)] for r in rows]     # mixed magnitudes force compensation
+    columns = [np.array([r[i] for r in rows], dtype=np.float64) for i in range(3)]
+    assert _python_sum(columns).tolist() == [sum(r) for r in rows]
+
+def test_python_sum_helper_on_the_classic_case():
+    assert _python_sum([np.array([0.1]), np.array([0.2]), np.array([0.3])]).tolist() == [sum([0.1, 0.2, 0.3])] == [0.6]
+
+@settings(max_examples=150, deadline=None)
+@given(data=st.data())
+def test_cost_is_bit_identical_when_the_exponent_is_one(data):
+    # with exponent 1 no power is taken, so nothing but the summation can differ
+    model = LINEAR_COST
+    states = data.draw(state_matrix(model))
+    w = data.draw(st.sampled_from(physio_inputs().workouts))
+    feasible, nxt, costs = model.step_batch(states, w)
+    scalar = [model.step(tuple(r), DAY, w) for r in states.tolist()]
+    assert costs.tolist() == [r.cost for r in scalar if r.feasible]
