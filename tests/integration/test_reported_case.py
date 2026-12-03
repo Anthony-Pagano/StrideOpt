@@ -20,7 +20,7 @@ from optimiser.planning.plan import build_problem, make_plan
 from optimiser.planning.result import PlanResult, WeekSummary
 from optimiser.profile.prepare import PlanInputs, prepare_inputs
 from optimiser.profile.schema import Profile
-from physio_fixtures import REPORTED_PROFILE, fixture_db_path
+from physio_fixtures import EXAMPLE_PROFILE, REPORTED_PROFILE, fixture_db_path
 
 API_EPS_SCALE = 4.0
 
@@ -127,6 +127,60 @@ def test_the_reported_plan_does_not_sit_in_an_edge_box(plan):
         lo, hi, _ = eps.fitness[i]
         reached = [model.z_floor[i] + s[i] for s in states]
         assert lo <= min(reached) and max(reached) <= hi, (sport, lo, hi, min(reached), max(reached))
+
+
+def _profile_inputs(data: dict) -> PlanInputs:
+    engine = open_db(fixture_db_path(), create=False)
+    try:
+        with Session(engine) as session:
+            return prepare_inputs(Profile.model_validate(data), session, load_config(), load_catalogue())
+    finally:
+        engine.dispose()
+
+
+def _reach_athletes() -> dict[str, dict]:
+    reported = json.loads(REPORTED_PROFILE.read_text())
+    return {
+        "reported": reported,
+        # every benchmark, recent hours at the 70.3 reference
+        "trained": json.loads(EXAMPLE_PROFILE.read_text()) | {"recent_weekly_hours": {"swim": 2, "bike": 5, "run": 3}},
+        # a 35-minute 5 km and nothing else, 0 recent hours: every sport starts below the slowest 1 %
+        "below the curve": reported | {"benchmarks": {"bike": None, "swim": None, "run": {"five_k_seconds": 2100}},
+                                       "recent_weekly_hours": {"swim": 0, "bike": 0, "run": 0}},
+    }
+
+
+@pytest.mark.parametrize("athlete", list(_reach_athletes()))
+def test_a_year_of_the_strongest_workout_every_day_stays_inside_the_box_range(athlete):
+    """A bound on every plan, not only the one the search finds: for each sport, the workout that raises that
+    sport's fitness most, every day for 364 days, never takes floor + fitness above the top of its box range.
+
+    The weekly ceiling and feasibility are ignored: the steps run on a copy of the model whose session tolerance
+    and fatigue caps nothing can exceed, which leaves the fitness update and the box range as they are. Each
+    sport's fitness update depends only on its own fitness and the workout, and does not fall as fitness rises
+    (the model contract), so the day-by-day best is the most any sequence of workouts can reach.
+    """
+    inputs = _profile_inputs(_reach_athletes()[athlete])
+    model = PhysioModelV1(inputs, load_config())
+    unbounded = load_config().with_values({
+        "session_tolerance": {"base": {s: 1e9 for s in ("swim", "bike", "run")},
+                              "per_fitness_z": {s: 0 for s in ("swim", "bike", "run")}},
+        "fatigue_cap": {c: 1e12 for c in ("overall", "legs", "upper")}})
+    relaxed = PhysioModelV1(inputs, unbounded)
+    eps, relaxed_eps = model.default_eps(API_EPS_SCALE), relaxed.default_eps(API_EPS_SCALE)
+    assert relaxed_eps.fitness == eps.fitness and relaxed.z_floor == model.z_floor
+    workouts = build_problem(inputs, relaxed).workouts
+    day = inputs.profile.block_start_date
+    for i, sport in enumerate(model.sports):
+        lo, hi, _ = eps.fitness[i]
+        state = relaxed.initial_state()
+        highest = model.z_floor[i] + state[i]
+        for _ in range(364):
+            steps = [relaxed.step(state, day, w) for w in workouts]
+            assert all(s.feasible for s in steps)
+            state = max((s.next_state for s in steps), key=lambda x: x[i])
+            highest = max(highest, model.z_floor[i] + state[i])
+        assert highest <= hi, (athlete, sport, lo, hi, highest)
 
 
 def _short_reported_profile(tmp_path) -> str:
