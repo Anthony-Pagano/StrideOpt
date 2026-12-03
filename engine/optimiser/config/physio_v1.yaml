@@ -125,7 +125,7 @@ eps_fatigue_boxes:
 fitness_box_range_pct:
   value: {slower: 5, faster: 12}
   status: assumption
-  source: "spec §7.4 example range around the baseline split; not tuned"
+  source: "spec §7.4 fitness box range per sport: from `slower` % slower than the split at the athlete's start before race-day carry-over (or that start itself when it lies below the curve's slowest 1 %) to `faster` % faster than the potential split (decision RS-6); not tuned"
 search_eps_retries:
   value: 2
   status: assumption

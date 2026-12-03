@@ -154,7 +154,7 @@ Sports in scope = sports of the goal event. Benchmarks are only required for spo
 
 **Missing benchmarks [DECISION + ASSUMPTION]:** extrapolate from the athlete's strongest sport (highest z), conservatively. Conservativeness factor is config (`status: assumption`). Real benchmarks always override extrapolation.
 
-**Missing benchmarks and recent training [PROPOSED — owner should confirm]:** the extrapolation moves toward a beginner's level as the athlete's recent training in that sport falls short of the event's reference volume (§6.3). With `S` = the strongest sport's z less the conservativeness factor, `B` = `beginner_z` + the sport's reference fitness, and `shortfall` = max(0, 1 − fitness now / reference fitness), the sport's potential z is `S − shortfall · max(0, S − B)`. At or above the reference volume it is `S`. With fitness now of 0 (no recent training in the sport or in one that transfers to it) it is `B`, so the athlete starts at `beginner_z` before race-day carry-over; when `S` is below `B` it stays `S` at any volume. `beginner_z` is config (`status: assumption`). The sport is still flagged extrapolated. Details and reasoning: `docs/superpowers/specs/2026-12-03-realistic-starting-estimate-design.md`, section 3.
+**Missing benchmarks and recent training [PROPOSED — owner should confirm]:** the extrapolation moves toward a beginner's level as the athlete's recent training in that sport falls short of the event's reference volume (§6.3). With `S` = the strongest sport's z less the conservativeness factor, `B` = `beginner_z` + the sport's reference fitness, and `shortfall` = max(0, 1 − fitness now / reference fitness) (0 when the sport's reference fitness is 0), the sport's potential z is `S − shortfall · max(0, S − B)`, then limited to the range of the event's curve (1–99 %, §5.1). At or above the reference volume it is `S`. With fitness now of 0 (no recent training in the sport or in one that transfers to it) it is `B`, so the athlete starts at `beginner_z` before race-day carry-over; when `S` is below `B` it stays `S` at any volume. `beginner_z` is config (`status: assumption`). The sport is still flagged extrapolated. Details and reasoning: `docs/superpowers/specs/2026-12-03-realistic-starting-estimate-design.md`, section 3.
 
 **`recent_weekly_hours` [PROPOSED — owner should confirm]:** needed to set initial fitness (how much of current ability is decayable) and initial tolerance. Without it the model cannot distinguish a currently-trained athlete from a detrained one with the same benchmark.
 
@@ -246,7 +246,7 @@ fatigue_c' = e^(−1/τ_c)   · fatigue_c  +  load_c(workout, fitness)         c
 - **Tolerance / feasibility:** a workout is infeasible if its demand exceeds what current fitness supports, or if the relevant fatigue components plus its load exceed thresholds. [ASSUMPTION]
 - **Cost per slot:** a function of the fatigue state after the step (fatigue *experienced*, not the sum of workout loads). [DECISION: slot-by-slot, from current fatigue; exact function ASSUMPTION]
 - **race_performance:** for each sport, `z_s = z_floor_s + fitness_s − penalty_s(fatigue)`; `split_s = z_to_time(z_s)` from the event's segment distribution; total = Σ splits + T1 + T2 (transitions from the DB median of the stratum [PROPOSED]). [DECISION: qualify on total predicted time, after race-day fatigue]
-- **Initial state:** from benchmarks → baseline z per sport; split into `z_floor` and decayable `fitness_0` using `recent_weekly_hours` (steady-state assumption). Initial fatigue = steady-state for recent volume. [ASSUMPTION]
+- **Initial state:** from benchmarks → potential z per sport (§5.2 for a sport with no benchmark); decayable `fitness_0` is the steady state at `recent_weekly_hours` (steady-state assumption), and `z_floor` is the potential z minus the larger of `fitness_0` and the reference fitness (next bullet). Initial fatigue = steady-state for recent volume. [ASSUMPTION]
 - **Floor at the reference volume:** `reference_weekly_hours` gives, per event type, the weekly hours per sport at which the benchmark → split conversion (§5.3) is taken to hold. `F_ref_s` is the steady-state fitness at those hours and `F_now_s` the steady-state fitness at `recent_weekly_hours` (transfer included; `F_now_s` is `fitness_0`). The benchmark's z is the athlete's potential, and `z_floor_s = potential_s − max(F_now_s, F_ref_s)`: an athlete below the reference volume starts `F_ref_s − F_now_s` below their potential and earns it back as fitness rises; at or above it the floor is unchanged. An event type with no entry, or a sport missing from its entry, is a configuration error. [PROPOSED; values ASSUMPTION — `docs/superpowers/specs/2026-12-03-realistic-starting-estimate-design.md`, sections 1–2]
 - **Race-day carry-over:** in `race_performance` each sport also loses `Σ over earlier sports t of race_carryover_z[t][s] · max(0, 1 − fitness_t / F_ref_t)`, from the fitness in the race-day state. An athlete at or above reference fitness in the earlier sport loses nothing, so for a trained athlete the 70.3 run conversion factor, which is already an off-the-bike pace (§5.3), stays the only brick effect. It falls as fitness rises, so P3 holds. Single-sport events have none; a carry-over from a sport whose `F_ref` is 0 is a configuration error. [PROPOSED; values ASSUMPTION — same design document, section 4]
 
@@ -288,13 +288,13 @@ Insert new labels into layer d+1 using the pruning rule of the active mode (§7.
 
 | Dimension | ε |
 |---|---|
-| bike, run fitness | ≈ 2 min of predicted split, converted to z via `minutes_per_z` at baseline |
+| bike, run fitness | ≈ 2 min of predicted split, converted to z via `minutes_per_z` at the athlete's start before race-day carry-over (`z_floor` + `fitness_0`; decision RS-6) |
 | swim fitness | ≈ 1 min of split |
 | fatigue overall, legs | 15 boxes across configured range |
 | fatigue upper | 5 boxes |
 | weekly minutes | not boxed (exact counter) |
 
-Fitness box ranges: fixed around baseline, e.g. −5 %…+12 % of each split (config), independent of D (P4).
+Fitness box ranges: fixed per sport, from 5 % slower than the split at the athlete's start before race-day carry-over (or that start itself when it lies below the curve's slowest 1 %) to 12 % faster than the potential split (percentages in config), independent of D (P4). Details: decision RS-6 in `docs/decisions.md`.
 
 Predicted time precision ≈ a few minutes (~1 % of a 7 h goal). Document this in the UI ("predictions are approximate to a few minutes").
 
