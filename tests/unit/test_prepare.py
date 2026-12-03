@@ -22,12 +22,29 @@ def test_full_triathlon_profile(fixture_engine):
     assert x.transition_seconds == pytest.approx({"t1": 300, "t2": 240}, abs=3)
     splits = sum(s.split_s for s in x.baseline.sports.values())
     assert x.baseline_finish_seconds == pytest.approx(splits + sum(x.transition_seconds.values()))
-    assert 17500 < x.baseline_finish_seconds < 21000          # about 5 h 20 min for this athlete
+    assert 17500 < x.baseline_finish_seconds < 21000          # about 5 h 24 min for this athlete
     s = x.baseline.sports
-    assert (s["swim"].split_s, s["bike"].split_s, s["run"].split_s) == pytest.approx((2300.0, 9643.2, 6673.3), abs=1.0)
-    assert (s["swim"].z, s["bike"].z, s["run"].z) == pytest.approx((-0.05, 0.47, 0.69), abs=0.02)
-    assert x.baseline_finish_seconds == pytest.approx(19156, abs=3)
+    # The example athlete trains 1.5 / 4 / 2.5 h a week against the 70.3 reference of 2 / 5 / 3, so the start sits
+    # below the benchmarks' potential (2300.0, 9643.2, 6673.3 s; z -0.05, 0.47, 0.69; finish 19156 s before).
+    assert (s["swim"].potential_split_s, s["bike"].potential_split_s, s["run"].potential_split_s) == pytest.approx(
+        (2300.0, 9643.2, 6673.3), abs=1.0)
+    assert (s["swim"].split_s, s["bike"].split_s, s["run"].split_s) == pytest.approx((2326.5, 9740.0, 6807.2), abs=1.0)
+    assert (s["swim"].z, s["bike"].z, s["run"].z) == pytest.approx((-0.11, 0.39, 0.57), abs=0.02)
+    assert x.baseline_finish_seconds == pytest.approx(19414, abs=3)
     assert not any(b.clamped for b in s.values())
+
+REPORTED = {"goal_event_id": "synthetic-703", "goal_time_seconds": 21600, "block_start_date": "2026-12-03",
+            "race_date": "2027-03-19", "weekly_hours_ceiling": 12, "gender": "M", "age_group": "18-24",
+            "benchmarks": {"bike": None, "run": {"five_k_seconds": 1440},
+                           "swim": {"css_400_seconds": 300, "css_200_seconds": 120}},
+            "recent_weekly_hours": {"swim": 1, "bike": 0, "run": 0}}
+
+def test_reported_profile_starts_at_the_design_estimate(fixture_engine):
+    with Session(fixture_engine) as s:
+        x = prepare_inputs(Profile.model_validate(REPORTED), s, CFG, CAT)
+    assert x.baseline_finish_seconds == pytest.approx(23866, abs=10)          # 6:37:46
+    assert x.baseline_finish_seconds == pytest.approx(
+        sum(b.split_s for b in x.baseline.sports.values()) + sum(x.transition_seconds.values()))
 
 def test_fitter_athlete_has_higher_z_and_faster_finish(fixture_engine):
     base = prepare(fixture_engine)

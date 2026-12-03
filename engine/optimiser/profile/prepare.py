@@ -39,7 +39,7 @@ def prepare_inputs(profile: Profile, session: Session, config: Config, catalogue
                                     min_n_pooled=config.value("events_min_n_pooled"))
     event = dists.event_type
     anchors = compute_anchors(profile.benchmarks, config)
-    baseline = compute_baseline(anchors, dists, config)
+    baseline = compute_baseline(anchors, dists, config, profile.recent_weekly_hours)
     transitions = {seg: dists.segments[seg].median for seg in event.transition_segments}
     finish = sum(s.split_s for s in baseline.sports.values()) + sum(transitions.values())
     return PlanInputs(profile, event, stratum, dists, baseline, catalogue.for_sports(event.sports),

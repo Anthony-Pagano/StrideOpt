@@ -1,4 +1,4 @@
-"""Baseline per sport: z of the athlete's predicted split on the race's quantile curve (spec §5.2, §5.3)."""
+"""Baseline per sport: z of the athlete's starting estimate on the race's quantile curve (spec §5.2, §5.3)."""
 
 from __future__ import annotations
 
@@ -10,7 +10,9 @@ from optimiser.config.loader import Config, ConfigError
 from optimiser.events.db import EventDistributions
 from optimiser.events.quantiles import Z_MAX
 from optimiser.events.types import EventType, Sport
+from optimiser.model.readiness import Readiness, compute_readiness
 from optimiser.profile.anchors import Anchors
+from optimiser.profile.schema import RecentWeeklyHours
 
 _SPEED_LO_MPS = 0.1  # bisection bracket, numerical bounds not a physiological constant
 _SPEED_HI_MPS = 30.0
@@ -70,47 +72,70 @@ def anchor_from_split_s(sport: Sport, split_s: float, event: EventType, config: 
 @dataclass(frozen=True)
 class SportBaseline:
     sport: Sport
-    z: float
+    z: float                             # day-0 z: potential_z - deficit_z - carryover_z (not clamped)
     split_s: float                       # always dist.z_to_time(z): the split the quantile curve gives for this z
     anchor: float
     extrapolated: bool
-    clamped: bool                        # the athlete lies outside the curve's 1-99 % range for this sport
+    clamped: bool                        # the benchmark, the missing-sport target or the day-0 z lies outside the curve's 1-99 % range
     benchmark_split_s: float | None      # the split model's prediction from the athlete's own anchor; None when extrapolated
+    potential_z: float                   # what the benchmark (or the missing-benchmark rule) gives
+    potential_split_s: float             # dist.z_to_time(potential_z)
+    deficit_z: float                     # max(0, reference fitness - fitness now) for this sport
+    carryover_z: float                   # race-day carry-over at day-0 fitness
 
 
 @dataclass(frozen=True)
 class Baseline:
     sports: Mapping[Sport, SportBaseline]
     anchors: Anchors
+    readiness: Readiness
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "sports", MappingProxyType(dict(self.sports)))
 
 
-def compute_baseline(anchors: Anchors, distributions: EventDistributions, config: Config) -> Baseline:
+def compute_baseline(anchors: Anchors, distributions: EventDistributions, config: Config,
+                     recent_weekly_hours: RecentWeeklyHours) -> Baseline:
+    """Each sport's starting estimate: its potential (benchmark, or the missing-benchmark rule), less the
+    shortfall of the athlete's recent training against the event's reference volume, less race-day
+    carry-over from under-trained earlier legs (design sections 2, 3 and 5)."""
     event = distributions.event_type
     segs = distributions.segments
-    measured: dict[Sport, SportBaseline] = {}
+    readiness = compute_readiness(event, recent_weekly_hours, config)
+    deficit = dict(zip(readiness.sports, readiness.deficit()))
+    carryover = {s: float(c) for s, c in zip(readiness.sports, readiness.carryover_penalty(readiness.now))}
+    reference = dict(zip(readiness.sports, readiness.reference))
+
+    benchmarks: dict[Sport, tuple[float, float, bool]] = {}     # sport -> (benchmark split, potential z, clamped)
     for sport in event.sports:
         anchor = anchors.for_sport(sport)
         if anchor is not None:
             dist = segs[event.segment_for(sport)]
             benchmark = predicted_split_s(sport, anchor, event, config)
-            z = dist.time_to_z(benchmark)
             clamped = benchmark < dist.quantiles[0] or benchmark > dist.quantiles[98]
-            measured[sport] = SportBaseline(sport, z, dist.z_to_time(z), anchor, False, clamped, benchmark)
-    if not measured:
+            benchmarks[sport] = (benchmark, dist.time_to_z(benchmark), clamped)
+    if not benchmarks:
         raise ValueError("at least one benchmark for a sport of the goal event is required")
-    z_target = max(s.z for s in measured.values()) - config.value("missing_benchmark_z_penalty")
+    strongest = max(z for _, z, _ in benchmarks.values()) - config.value("missing_benchmark_z_penalty")
+    beginner_z = config.value("beginner_z")
+
     result: dict[Sport, SportBaseline] = {}
     for sport in event.sports:
-        if sport in measured:
-            result[sport] = measured[sport]
-            continue
         dist = segs[event.segment_for(sport)]
-        split = dist.z_to_time(z_target)
-        result[sport] = SportBaseline(sport, dist.time_to_z(split), split,
-                                      anchor_from_split_s(sport, split, event, config), True,
-                                      abs(z_target) > Z_MAX, None)
+        if sport in benchmarks:
+            benchmark, potential_z, clamped = benchmarks[sport]
+            anchor = anchors.for_sport(sport)
+            potential_split = dist.z_to_time(potential_z)
+        else:
+            z_target = min(strongest, beginner_z + reference[sport])
+            potential_split = dist.z_to_time(z_target)
+            potential_z = dist.time_to_z(potential_split)
+            benchmark, clamped = None, abs(z_target) > Z_MAX
+            # the ability before race-day carry-over: workouts target what the athlete can do in training
+            anchor = anchor_from_split_s(sport, dist.z_to_time(potential_z - deficit[sport]), event, config)
+        z = potential_z - deficit[sport] - carryover[sport]
+        result[sport] = SportBaseline(sport, z, dist.z_to_time(z), anchor, sport not in benchmarks,
+                                      clamped or abs(z) > Z_MAX, benchmark, potential_z, potential_split,
+                                      deficit[sport], carryover[sport])
     final = {s: (result[s].anchor if s in result else None) for s in ("bike", "run", "swim")}
-    return Baseline(result, Anchors(final["bike"], final["run"], final["swim"]))
+    return Baseline(result, Anchors(final["bike"], final["run"], final["swim"]), readiness)

@@ -12,8 +12,9 @@ from sqlalchemy.orm import Session
 
 from optimiser.catalogue.schema import load_catalogue
 from optimiser.config.loader import Config, load_config
-from optimiser.events.db import open_db
+from optimiser.events.db import EventDistributions, get_event_distributions, open_db
 from optimiser.events.fixture import build_fixture_db
+from optimiser.events.types import Stratum
 from optimiser.model.physio_v1 import PhysioModelV1
 from optimiser.profile.prepare import PlanInputs, prepare_inputs
 from optimiser.profile.schema import Profile
@@ -80,6 +81,20 @@ def fixture_db_path() -> Path:
     path = Path(directory) / "events.sqlite"
     build_fixture_db(path, load_config())
     return path
+
+
+@functools.lru_cache(maxsize=None)
+def fixture_distributions(event_id: str, gender: str, age_group: str) -> EventDistributions:
+    """The fixture database's distributions for one event and stratum, with the configured minimum counts."""
+    config = physio_config()
+    engine = open_db(fixture_db_path(), create=False)
+    try:
+        with Session(engine) as session:
+            return get_event_distributions(session, event_id, Stratum(gender, age_group),
+                                           min_n=config.value("events_min_n"),
+                                           min_n_pooled=config.value("events_min_n_pooled"))
+    finally:
+        engine.dispose()
 
 
 def physio_inputs(**profile_changes: Any) -> PlanInputs:
