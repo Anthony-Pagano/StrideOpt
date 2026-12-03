@@ -105,8 +105,8 @@ describe("handlers", () => {
     expectValid(ref("HealthOut"), await res.json());
   });
 
-  it("GET /api/events validates as EventOut[]", async () => {
-    const res = await fetch(`${BASE}/api/events`);
+  it.each(["", "?all=true"])("GET /api/events%s validates as EventOut[]", async (query) => {
+    const res = await fetch(`${BASE}/api/events${query}`);
     expect(res.status).toBe(200);
     expectValid({ type: "array", items: ref("EventOut") }, await res.json());
   });

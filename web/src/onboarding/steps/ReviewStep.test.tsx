@@ -1,6 +1,7 @@
 import { screen } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
+import { MOCK_EVENTS } from "../../mocks/data";
 import { mockServer } from "../../mocks/server";
 import { renderApp } from "../../test/render";
 import type { WizardData } from "../state";
@@ -49,6 +50,36 @@ describe("review step", () => {
     expect(
       screen.getByRole("link", { name: "Edit Benchmarks" }),
     ).toHaveAttribute("href", "/setup/benchmarks");
+  });
+
+  it("states the race's field under the race", async () => {
+    renderApp("/setup/review", { wizard: full });
+    const race = await screen.findByText("70.3 triathlon");
+    const field = screen.getByText(
+      "Compared against a synthetic field of finishers, not real race results.",
+    );
+    expect(race.tagName).toBe("DD");
+    expect(field.tagName).toBe("DD");
+    expect(race.nextElementSibling).toBe(field);
+  });
+
+  it("states no field for a race whose type has none", async () => {
+    mockServer.use(
+      http.get("*/api/events", () =>
+        HttpResponse.json(
+          MOCK_EVENTS.map((e) => ({
+            ...e,
+            field_source: "",
+            field_synthetic: false,
+            field_races: 0,
+            field_years: "",
+          })),
+        ),
+      ),
+    );
+    renderApp("/setup/review", { wizard: full });
+    expect(await screen.findByText("70.3 triathlon")).toBeInTheDocument();
+    expect(screen.queryByText(/^Compared against/)).not.toBeInTheDocument();
   });
 
   it("review shows the 422 detail (goal :03 trigger) and keeps the data", async () => {

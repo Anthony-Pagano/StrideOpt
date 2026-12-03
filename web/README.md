@@ -52,13 +52,13 @@ The mock decides the outcome of a plan request from the seconds part of the goal
 | `:03` | The request is rejected with 422 "goal_time_seconds: mock validation error". |
 | anything else | Done, goal reached (2 min under). |
 
-The mock always returns the same fixed block (2027-01-04 to 2027-04-25), re-anchored to the goal time you enter. Its events are the four generic races a freshly built events fixture lists, in the same order and with the same fields: `10k` ("10 km"), `half_marathon` ("Half marathon"), `ironman_70_3` ("70.3 triathlon") and `marathon` ("Marathon"), each with a synthetic field.
+The mock always returns the same fixed block (2027-01-04 to 2027-04-25), re-anchored to the goal time you enter. Its events mirror a freshly built events fixture, in the same order and with the same fields, each with a synthetic field. By default it lists the four generic races: `10k` ("10 km"), `half_marathon` ("Half marathon"), `ironman_70_3` ("70.3 triathlon") and `marathon` ("Marathon"). With `?all=true` it also lists the fixture's specific races (`synthetic-10k`, `synthetic-703`, `synthetic-half-marathon`, `synthetic-marathon`), as the API does.
 
 The mock always returns the 70.3 sample plan with a 10 h ceiling, whatever was entered (even for a marathon goal); the plan view labels it as a sample. Mock jobs live in the page, so reloading `/plans/:id` in mock mode shows "Plan not found"; reload-resume can only be shown against the real API.
 
 ## The race's field
 
-Under the goal race, and in the plan's "Model assumptions", one sentence says what the race is compared against: a synthetic field (`field_synthetic`), or the number of real races, their years and the source. A race whose type has no field (`field_races` 0) gets no sentence. The plan view finds the race from the job status's `goal_event_id` in the events list, so the sentence survives a reload; if the race is no longer listed, the sentence is left out.
+Under the goal race, on the review step, and in the plan's "Model assumptions", one sentence says what the race is compared against: a synthetic field (`field_synthetic`), or the number of real races, their years and the source. A race whose type has no field (`field_races` 0) gets no sentence. The plan view finds the race from the job status's `goal_event_id` in the list of every event (`GET /api/events?all=true`, so a plan for a specific race is covered too), and the sentence survives a reload. If the race is no longer listed, the sentence is left out; if that list cannot be loaded, the section says the field could not be loaded.
 
 ## Running against the real API
 

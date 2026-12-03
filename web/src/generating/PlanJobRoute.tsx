@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Link, Outlet, useParams } from "react-router";
 import { ApiError } from "../api/client";
-import { useEvents, usePlanJob } from "../api/queries";
+import { useAllEvents, usePlanJob } from "../api/queries";
 import { fieldSentence } from "../lib/field";
 import { PlanView } from "../plan/PlanView";
 import { ErrorAlert } from "../ui/ErrorAlert";
@@ -26,10 +26,17 @@ function NotFoundScreen({ message }: { message: string }) {
   );
 }
 
-/** The field sentence for the race a plan was requested for; null until known, or if it is not listed. */
+const FIELD_NOT_LOADED = "The field behind this race could not be loaded.";
+
+/**
+ * The field sentence for the race a plan was requested for, looked up among every event
+ * (a plan may be for a specific race). Null while loading, or if the race is not listed.
+ */
 function usePlanField(eventId: string | undefined): string | null {
-  const events = useEvents();
-  const race = events.data?.find((e) => e.id === eventId);
+  const events = useAllEvents();
+  if (eventId === undefined) return null;
+  if (events.data === undefined) return events.isError ? FIELD_NOT_LOADED : null;
+  const race = events.data.find((e) => e.id === eventId);
   return race ? fieldSentence(race) : null;
 }
 

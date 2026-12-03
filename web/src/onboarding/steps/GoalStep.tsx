@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import type { ReactNode } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { useNavigate } from "react-router";
 import { useEvents } from "../../api/queries";
@@ -9,10 +10,11 @@ import { ErrorAlert } from "../../ui/ErrorAlert";
 import { RetryAlert } from "../../ui/RetryAlert";
 import { Field, inputClass } from "../Field";
 import { goalFormSchema, type GoalForm } from "../schemas";
-import { useWizard } from "../state";
+import { STEP_TITLES, useWizard } from "../state";
 import { WizardLayout } from "../WizardLayout";
 
 const FORM_ID = "goal-form";
+const TITLE = STEP_TITLES.goal;
 const NO_RACES = "The StrideOpt API lists no races, so there is nothing to plan for yet.";
 
 /** The races in the picker: generic ones (by distance) first, then specific ones. */
@@ -23,11 +25,20 @@ function raceGroups(events: EventSummary[]) {
   ].filter((g) => g.events.length > 0);
 }
 
+/** The step with no race to choose yet (loading, failed or empty): Next stays disabled. */
+function NoForm({ children }: { children: ReactNode }) {
+  return (
+    <WizardLayout step="goal" title={TITLE} formId={FORM_ID} nextDisabled>
+      {children}
+    </WizardLayout>
+  );
+}
+
 export function GoalStep() {
   const events = useEvents();
   if (events.data === undefined) {
     return (
-      <WizardLayout step="goal" title="Your goal" formId={FORM_ID} nextDisabled>
+      <NoForm>
         {events.isError ? (
           <RetryAlert
             error={events.error}
@@ -36,15 +47,15 @@ export function GoalStep() {
         ) : (
           <p>Loading races…</p>
         )}
-      </WizardLayout>
+      </NoForm>
     );
   }
   if (events.data.length === 0) {
     return (
-      <WizardLayout step="goal" title="Your goal" formId={FORM_ID} nextDisabled>
+      <NoForm>
         {events.isError ? <ErrorAlert error={events.error} /> : null}
         <p>{NO_RACES}</p>
-      </WizardLayout>
+      </NoForm>
     );
   }
   return (
@@ -91,7 +102,7 @@ function GoalForm_({
   };
 
   return (
-    <WizardLayout step="goal" title="Your goal" formId={FORM_ID}>
+    <WizardLayout step="goal" title={TITLE} formId={FORM_ID}>
       {error ? <ErrorAlert error={error} /> : null}
       <form
         id={FORM_ID}

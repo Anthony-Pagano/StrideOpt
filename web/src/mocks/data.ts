@@ -10,8 +10,9 @@ const SYNTHETIC_FIELD = {
   field_years: "2025",
 };
 
-// Mirrors the generic races the real API lists for a freshly built events fixture,
-// in its order, so one end-to-end test runs on both.
+// Mirrors every event of a freshly built events fixture, in the order the real API
+// lists them with `?all=true` (generic races first), so one end-to-end test runs on
+// both. By default the API, and the mock, list only the generic ones.
 export const MOCK_EVENTS: EventSummary[] = [
   {
     id: "10k",
@@ -47,6 +48,42 @@ export const MOCK_EVENTS: EventSummary[] = [
     location: "",
     sports: ["run"],
     generic: true,
+    ...SYNTHETIC_FIELD,
+  },
+  {
+    id: "synthetic-10k",
+    name: "Synthetic 10K (not a real race)",
+    event_type: "10k",
+    location: "Nowhere",
+    sports: ["run"],
+    generic: false,
+    ...SYNTHETIC_FIELD,
+  },
+  {
+    id: "synthetic-703",
+    name: "Synthetic 70.3 (not a real race)",
+    event_type: "ironman_70_3",
+    location: "Nowhere",
+    sports: ["swim", "bike", "run"],
+    generic: false,
+    ...SYNTHETIC_FIELD,
+  },
+  {
+    id: "synthetic-half-marathon",
+    name: "Synthetic Half Marathon (not a real race)",
+    event_type: "half_marathon",
+    location: "Nowhere",
+    sports: ["run"],
+    generic: false,
+    ...SYNTHETIC_FIELD,
+  },
+  {
+    id: "synthetic-marathon",
+    name: "Synthetic Marathon (not a real race)",
+    event_type: "marathon",
+    location: "Nowhere",
+    sports: ["run"],
+    generic: false,
     ...SYNTHETIC_FIELD,
   },
 ];

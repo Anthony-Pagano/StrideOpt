@@ -1,5 +1,5 @@
 import { http, HttpResponse, type RequestHandler } from "msw";
-import type { Day, JobCreated, JobStatus, PlanResult } from "../api/types";
+import type { Day, EventSummary, JobCreated, JobStatus, PlanResult } from "../api/types";
 import { addDays } from "../lib/dates";
 import { MOCK_EVENTS, MOCK_STRATA, SAMPLE_PLAN, SAMPLE_PLAN_NOT_QUALIFIED } from "./data";
 import { anchorResult, mockOutcome, mockTimeline } from "./timeline";
@@ -76,6 +76,16 @@ function toIcs(jobId: string, days: Day[], stampMs: number): string {
 }
 
 /**
+ * The events `GET /api/events` lists, as the real API does: with `all`, every event,
+ * generic first; otherwise the generic ones, or every event when none is generic.
+ */
+export function listEvents(events: EventSummary[], all: boolean): EventSummary[] {
+  const generic = events.filter((e) => e.generic);
+  if (all) return [...generic, ...events.filter((e) => !e.generic)];
+  return generic.length > 0 ? generic : events;
+}
+
+/**
  * The mock API: the real paths under `baseUrl`, with the same status codes and
  * `{"detail": string}` errors. Jobs live in memory inside this closure, and their
  * status follows `mockTimeline` from `now()` at creation.
@@ -133,7 +143,13 @@ export function createHandlers(opts: { baseUrl: string; now?: () => number }): R
   return [
     http.get(`${base}/api/health`, () => HttpResponse.json({ status: "ok" })),
 
-    http.get(`${base}/api/events`, () => HttpResponse.json(MOCK_EVENTS)),
+    http.get(`${base}/api/events`, ({ request }) => {
+      const all = new URL(request.url).searchParams.get("all") ?? "false";
+      if (all !== "true" && all !== "false") {
+        return detail(422, "all: must be true or false");
+      }
+      return HttpResponse.json(listEvents(MOCK_EVENTS, all === "true"));
+    }),
 
     http.get<{ eventId: string }>(`${base}/api/events/:eventId/strata`, ({ params }) => {
       if (!MOCK_EVENTS.some((e) => e.id === params.eventId)) {

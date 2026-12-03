@@ -7,7 +7,14 @@ import { createHandlers } from "../mocks/handlers";
 import { MOCK_EVENTS } from "../mocks/data";
 import { mockServer } from "../mocks/server";
 import { ApiError, apiBaseUrl } from "./client";
-import { createQueryClient, useCreatePlan, useEvents, usePlanJob, useStrata } from "./queries";
+import {
+  createQueryClient,
+  useAllEvents,
+  useCreatePlan,
+  useEvents,
+  usePlanJob,
+  useStrata,
+} from "./queries";
 import type { Profile } from "./types";
 
 const BASE = apiBaseUrl();
@@ -69,8 +76,16 @@ describe("createQueryClient", () => {
 });
 
 describe("queries", () => {
-  it("useEvents returns the mock events", async () => {
+  it("useEvents returns the mock's default list, the generic races", async () => {
     const { result } = renderHook(() => useEvents(), { wrapper: makeWrapper() });
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+    expect(result.current.data).toEqual(MOCK_EVENTS.filter((e) => e.generic));
+  });
+
+  it("useAllEvents returns every mock event, generic first", async () => {
+    const { result } = renderHook(() => useAllEvents(), { wrapper: makeWrapper() });
     await waitFor(() => {
       expect(result.current.isSuccess).toBe(true);
     });

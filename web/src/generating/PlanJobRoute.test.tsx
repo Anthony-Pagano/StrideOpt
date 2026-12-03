@@ -20,9 +20,9 @@ beforeEach(() => {
   mockServer.use(...createHandlers({ baseUrl: BASE, now: () => clock }));
 });
 
-function profile(goalSeconds: number): Profile {
+function profile(goalSeconds: number, eventId = "ironman_70_3"): Profile {
   return {
-    goal_event_id: "ironman_70_3",
+    goal_event_id: eventId,
     goal_time_seconds: goalSeconds,
     block_start_date: "2027-01-04",
     race_date: "2027-04-25",
@@ -38,11 +38,11 @@ function profile(goalSeconds: number): Profile {
   };
 }
 
-async function createJob(goalSeconds: number): Promise<string> {
+async function createJob(goalSeconds: number, eventId?: string): Promise<string> {
   const res = await fetch(`${BASE}/api/plans`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(profile(goalSeconds)),
+    body: JSON.stringify(profile(goalSeconds, eventId)),
   });
   const body = (await res.json()) as { job_id: string };
   return body.job_id;
@@ -166,6 +166,29 @@ describe("the race's field in the plan's assumptions", () => {
     expect(await within(details).findByText(SYNTHETIC)).toBeVisible();
   });
 
+  it("states the field of a plan for a specific race, which only ?all=true lists", async () => {
+    const id = await createJob(25200, "synthetic-703");
+    clock += 7000;
+    renderApp(`/plans/${id}`);
+    await screen.findByRole("heading", { name: "Your plan" });
+    expect(await screen.findByText(SYNTHETIC)).toBeInTheDocument();
+  });
+
+  it("says the field could not be loaded when the events list fails", async () => {
+    const id = await createJob(25200);
+    clock += 7000;
+    mockServer.use(http.get("*/api/events", () => HttpResponse.error()));
+    renderApp(`/plans/${id}`);
+    await screen.findByRole("heading", { name: "Your plan" });
+    const summary = screen.getByText("Model assumptions", { exact: true });
+    const details = summary.closest("details");
+    if (!details) throw new Error("no assumptions section");
+    expect(
+      await within(details).findByText("The field behind this race could not be loaded."),
+    ).toBeInTheDocument();
+    expect(within(details).queryByText(SYNTHETIC)).not.toBeInTheDocument();
+  });
+
   it("states no field, and no error, when the job's race is not in the events list", async () => {
     const id = await createJob(25200);
     clock += 7000;
@@ -178,7 +201,7 @@ describe("the race's field in the plan's assumptions", () => {
     await screen.findByRole("heading", { name: "Your plan" });
     // Let the events list arrive before checking that nothing was said.
     await waitFor(() => {
-      expect(queryClient.getQueryState(["events"])?.status).toBe("success");
+      expect(queryClient.getQueryState(["events", "all"])?.status).toBe("success");
     });
     expect(screen.queryByText(/^Compared against/)).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
