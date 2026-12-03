@@ -20,6 +20,8 @@ from optimiser.profile.prepare import PlanInputs, prepare_inputs
 from optimiser.profile.schema import Profile
 
 EXAMPLE_PROFILE = Path(__file__).parents[1] / "cli" / "examples" / "profile_703.json"
+# The reported case of the starting-estimate design: no bike benchmark, recent hours swim 1, bike 0, run 0.
+REPORTED_PROFILE = Path(__file__).parents[1] / "cli" / "examples" / "profile_703_untrained.json"
 
 # The model parameters as Task 1 set them, written out so later tuning of the YAML does not move these tests.
 PINNED: dict[str, Any] = {
@@ -104,6 +106,17 @@ def physio_inputs(**profile_changes: Any) -> PlanInputs:
     return _prepare(profile_changes)
 
 
+@functools.lru_cache(maxsize=None)
+def reported_inputs() -> PlanInputs:
+    """The reported profile (cli/examples/profile_703_untrained.json) through prepare_inputs."""
+    return _prepare_profile(json.loads(REPORTED_PROFILE.read_text()))
+
+
+@functools.lru_cache(maxsize=None)
+def reported_model() -> PhysioModelV1:
+    return PhysioModelV1(reported_inputs(), physio_config())
+
+
 def tri_model(**config_overrides: Any) -> PhysioModelV1:
     if not config_overrides:
         return _example_tri_model()
@@ -127,7 +140,11 @@ def _example_tri_model() -> PhysioModelV1:
 
 
 def _prepare(profile_changes: dict[str, Any]) -> PlanInputs:
-    profile = Profile.model_validate(json.loads(EXAMPLE_PROFILE.read_text()) | profile_changes)
+    return _prepare_profile(json.loads(EXAMPLE_PROFILE.read_text()) | profile_changes)
+
+
+def _prepare_profile(data: dict[str, Any]) -> PlanInputs:
+    profile = Profile.model_validate(data)
     engine = open_db(fixture_db_path(), create=False)
     try:
         with Session(engine) as session:

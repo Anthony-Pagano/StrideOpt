@@ -4,9 +4,11 @@ from datetime import date
 import pytest
 from optimiser.catalogue.schema import load_catalogue
 from optimiser.config.loader import ConfigError, load_config
-from optimiser.events.quantiles import QuantileDistribution
-from optimiser.model.physio_v1 import PhysioModelV1
-from physio_fixtures import PINNED, marathon_model, physio_config, physio_inputs, tri_model
+from optimiser.events.quantiles import Z_MAX, QuantileDistribution
+from optimiser.model.physio_v1 import PhysioEps, PhysioModelV1
+from optimiser.planning.plan import build_problem, replay
+from physio_fixtures import (PINNED, marathon_model, physio_config, physio_inputs, reported_inputs, reported_model,
+                             tri_model)
 
 F0 = (0.320375, 0.593109, 0.528464)                      # swim, bike, run — from the M3 prototype
 FAT0 = (371.4175, 255.1347, 62.1237)                     # overall, legs, upper
@@ -27,23 +29,30 @@ def test_initial_state_of_the_example_athlete():
     m = tri_model()
     assert m.initial_state() == pytest.approx(S0, abs=1e-3)
     assert m.initial_state()[:3] == pytest.approx(F0, abs=1e-5)
-    assert m.z_floor == pytest.approx((-0.369421, -0.123439, 0.160867), abs=1e-5)
+    # the example athlete trains 1.5 / 4 / 2.5 h a week, below the 70.3 reference of 2 / 5 / 3, so the floor sits the
+    # reference fitness below the potential (was (-0.369421, -0.123439, 0.160867): potential - fitness now)
+    assert m.z_floor == pytest.approx((-0.433161, -0.190759, 0.104837), abs=1e-5)
+    assert m.z_floor == pytest.approx(tuple(p - r for p, r in zip(
+        (physio_inputs().baseline.sports[s].potential_z for s in m.sports), m.readiness.reference)), abs=1e-12)
 
-def test_floor_plus_initial_fitness_is_the_baseline_z():
+def test_floor_plus_initial_fitness_less_carryover_is_the_baseline_z():
     m, x = tri_model(), physio_inputs()
+    carryover = m.readiness.carryover_penalty(m.initial_state()[:3])
     for i, sport in enumerate(m.sports):
-        assert m.z_floor[i] + m.initial_state()[i] == pytest.approx(x.baseline.sports[sport].z)
+        assert m.z_floor[i] + m.initial_state()[i] - carryover[i] == pytest.approx(x.baseline.sports[sport].z)
 
 def test_marathon_ignores_recent_hours_in_other_sports():
     m = marathon_model()
     assert m.initial_state() == pytest.approx((0.438521, 118.5457, 113.1762), abs=1e-3)
-    assert m.z_floor == pytest.approx((0.190443,), abs=1e-5)
+    assert m.z_floor == pytest.approx((-0.004638,), abs=1e-5)     # was 0.190443: 2.5 h of running against a reference of 5
 
 def test_athlete_with_no_recent_training():
     x = physio_inputs(recent_weekly_hours={"swim": 0, "bike": 0, "run": 0})
     m = PhysioModelV1(x, physio_config())
     assert m.initial_state() == (0.0,) * 6
-    assert m.z_floor == pytest.approx(tuple(x.baseline.sports[s].z for s in m.sports))
+    assert m.z_floor == pytest.approx(tuple(x.baseline.sports[s].potential_z - r
+                                            for s, r in zip(m.sports, m.readiness.reference)))
+    assert m.z_floor == pytest.approx(tuple(x.baseline.sports[s].z + x.baseline.sports[s].carryover_z for s in m.sports))
 
 def test_initial_state_ignores_its_arguments_and_is_stable():
     m = tri_model()
@@ -145,19 +154,103 @@ def test_race_prediction_from_the_initial_state():
     m = tri_model()
     splits = m.race_splits(m.overnight(m.initial_state()))
     assert list(splits) == ["swim", "t1", "bike", "t2", "run"]
-    assert (splits["swim"], splits["bike"], splits["run"]) == pytest.approx((2363.532, 9875.952, 6962.435), abs=0.05)
+    # slower than before (2363.532, 9875.952, 6962.435; 19741.919): the example athlete trains below the reference
+    assert (splits["swim"], splits["bike"], splits["run"]) == pytest.approx((2390.681, 9977.537, 7117.366), abs=0.05)
     assert (splits["t1"], splits["t2"]) == pytest.approx((300, 240), abs=3)
-    assert m.race_performance(m.overnight(m.initial_state())) == pytest.approx(19741.919, abs=0.1)
+    assert m.race_performance(m.overnight(m.initial_state())) == pytest.approx(20025.584, abs=0.1)
 
 def test_without_fatigue_the_prediction_is_the_baseline_finish():
-    m = tri_model()
+    for m, x in ((tri_model(), physio_inputs()), (reported_model(), reported_inputs())):
+        fresh = m.initial_state()[:3] + (0.0, 0.0, 0.0)
+        assert m.race_performance(fresh) == pytest.approx(x.baseline_finish_seconds, abs=1e-6)
+        splits = m.race_splits(fresh)
+        assert all(splits[s] == pytest.approx(x.baseline.sports[s].split_s, abs=1e-6) for s in m.sports)
+
+def test_fifteen_weeks_of_rest_does_not_meet_the_reported_goal():         # acceptance 1
+    inputs = reported_inputs()
+    m = PhysioModelV1(inputs, physio_config())
+    problem = build_problem(inputs, m)
+    state, _ = replay(m, problem, ["rest"] * problem.num_days)
+    assert problem.num_days == 106 and problem.goal_seconds == 21600
+    assert m.race_performance(state) > 21600
+
+def test_training_at_the_reference_reaches_the_potential():
+    for m, x in ((reported_model(), reported_inputs()), (tri_model(), physio_inputs())):
+        at_reference = tuple(m.readiness.reference) + (0.0,) * len(m.components)
+        splits = m.race_splits(at_reference)
+        for s in m.sports:
+            assert splits[s] == pytest.approx(x.baseline.sports[s].potential_split_s, rel=1e-9)
+    assert reported_inputs().baseline.sports["bike"].potential_z == pytest.approx(-0.84, abs=0.01)   # beginner + reference
+
+def test_a_weak_earlier_leg_slows_the_run():                              # acceptance 6
+    def run_split(bike_hours, **config):
+        x = physio_inputs(recent_weekly_hours={"swim": 1.5, "bike": bike_hours, "run": 2.5})
+        m = PhysioModelV1(x, physio_config(**config))
+        return m.race_splits(m.initial_state())["run"]
+    gap = run_split(0) - run_split(5)
+    gap_without_carryover = run_split(0, race_carryover_z={}) - run_split(5, race_carryover_z={})
+    assert gap > 0 and gap > gap_without_carryover + 60                  # 0.6 z of carry-over is minutes, not seconds
+
+def test_a_carryover_penalty_falls_as_the_earlier_leg_gets_fitter():
+    m = reported_model()
     fresh = m.initial_state()[:3] + (0.0, 0.0, 0.0)
-    assert m.race_performance(fresh) == pytest.approx(physio_inputs().baseline_finish_seconds, abs=1e-6)
+    fitter_bike = (fresh[0], fresh[1] + 0.3) + fresh[2:]
+    assert m.race_splits(fitter_bike)["run"] < m.race_splits(fresh)["run"]
+    assert m.race_splits(fitter_bike)["swim"] == m.race_splits(fresh)["swim"]
+
+# today's values for a trained athlete (every benchmark, recent hours at or above the 70.3 reference of 2 / 5 / 3),
+# captured from the code before the starting estimate depended on recent training
+TRAINED_TODAY = {
+    (2, 5, 3): dict(
+        z_floor=(-0.4331606822054257, -0.1907585352726306, 0.10483717993692998),
+        initial=(0.3841146955266284, 0.6604277920534969, 0.5844942882274328,
+                 457.09677147588127, 309.32715347990967, 79.62783324970249)),
+    (20, 20, 20): dict(
+        z_floor=(-1.1713780533948213, -0.707763398002323, -0.5213980913271647),
+        initial=(1.122332066716024, 1.1774326547831893, 1.2107295594915275,
+                 2383.03454558872, 1451.8421533239004, 578.2533411113408)),
+}
+TRAINED_EPS_TODAY = PhysioEps(
+    fitness=((-0.3210464605998334, 0.6640021059561457, 0.14512655045358666),
+             (0.06142940800223542, 1.5445765959740765, 0.10415093647394809),
+             (0.4016182158447014, 1.448384113498292, 0.10646744998039406)),
+    fatigue=((60.0, 15), (53.333333333333336, 15), (80.0, 5)))
+
+@pytest.mark.parametrize("hours", list(TRAINED_TODAY))
+def test_trained_athlete_floor_and_boxes_are_unchanged(hours):
+    x = physio_inputs(recent_weekly_hours=dict(zip(("swim", "bike", "run"), hours)))
+    m = PhysioModelV1(x, physio_config())
+    assert x.baseline_finish_seconds == 19156.45890599904
+    assert m.initial_state() == TRAINED_TODAY[hours]["initial"]
+    assert m.z_floor == TRAINED_TODAY[hours]["z_floor"]
+    assert m.z_floor == tuple(x.baseline.sports[s].potential_z - f for s, f in zip(m.sports, m.initial_state()))
+    assert m.default_eps(1.0) == TRAINED_EPS_TODAY
+    # the box range as the code built it before the change, from the baseline split and z
+    expected = []
+    for s, dist, minutes in zip(m.sports, m._sport_curve, (1, 2, 2)):
+        b = x.baseline.sports[s]
+        expected.append((dist.time_to_z(b.split_s * 1.05), dist.time_to_z(b.split_s * 0.88),
+                         minutes / dist.minutes_per_z(b.z)))
+    assert m.default_eps(1.0).fitness == tuple(expected)
+
+def test_a_start_below_the_curve_still_builds_and_predicts():             # Review Focus 1
+    x = physio_inputs(benchmarks={"run": {"ten_k_seconds": 4500}}, recent_weekly_hours={"swim": 0, "bike": 0, "run": 0})
+    run = x.baseline.sports["run"]
+    assert run.z < -Z_MAX and run.clamped is True and run.split_s == x.distributions.segments["run"].quantiles[98]
+    m = PhysioModelV1(x, physio_config())
+    eps = m.default_eps(1.0)
+    for lo, hi, width in eps.fitness:
+        assert lo < hi and width > 0
+    rested, _ = replay(m, build_problem(x, m), ["rest"] * 7)
+    assert 0 < m.race_performance(rested) < float("inf")
+    trained = m.step(m.initial_state(), DAY, CAT.by_id("run_easy_45")).next_state
+    assert m.race_performance(trained) <= m.race_performance(m.overnight(m.initial_state()))
+    assert all(k >= 0 for k in m.box_key(m.initial_state(), eps))
 
 def test_marathon_prediction():
     m = marathon_model()
     assert list(m.race_splits(m.initial_state())) == ["run"]
-    assert m.race_performance(m.overnight(m.initial_state())) == pytest.approx(13305.547, abs=0.1)
+    assert m.race_performance(m.overnight(m.initial_state())) == pytest.approx(13805.691, abs=0.1)   # was 13305.547: 2.5 h vs 5 h reference
 
 def test_dominates():
     m = tri_model()
@@ -170,9 +263,11 @@ def test_dominates():
 
 def test_default_eps_follows_the_spec_sizes():
     eps = tri_model().default_eps()
-    assert eps.fitness[0] == pytest.approx((-0.321046, 0.664002, 0.145127), abs=1e-4)      # swim: 1 minute
-    assert eps.fitness[1] == pytest.approx((0.061429, 1.544577, 0.104151), abs=1e-4)       # bike: 2 minutes
-    assert eps.fitness[2] == pytest.approx((0.401618, 1.448384, 0.106467), abs=1e-4)       # run: 2 minutes
+    # the example athlete starts below its potential, so each range now reaches lower (was -0.321046, 0.061429,
+    # 0.401618) and the widths are taken at the lower start; the top end is still set by the potential
+    assert eps.fitness[0] == pytest.approx((-0.383989, 0.664002, 0.143998), abs=1e-4)      # swim: 1 minute
+    assert eps.fitness[1] == pytest.approx((-0.005600, 1.544577, 0.103082), abs=1e-4)      # bike: 2 minutes
+    assert eps.fitness[2] == pytest.approx((0.344992, 1.448384, 0.105290), abs=1e-4)       # run: 2 minutes
     assert [(round(w, 3), n) for w, n in eps.fatigue] == [(60.0, 15), (53.333, 15), (80.0, 5)]
 
 def test_eps_scale_widens_every_box():
@@ -188,7 +283,7 @@ def test_box_key_of_the_initial_state_and_at_the_range_edges():
     eps = m.default_eps()
     assert m.box_key(m.initial_state(), eps) == (1, 3, 2, 6, 4, 0)
     assert m.box_key((0.0,) * 6, eps) == (0, 0, 0, 0, 0, 0)
-    assert m.box_key((9.0, 9.0, 9.0, 9e9, 9e9, 9e9), eps) == (6, 14, 9, 14, 14, 4)     # range is fixed (P4)
+    assert m.box_key((9.0, 9.0, 9.0, 9e9, 9e9, 9e9), eps) == (7, 15, 10, 14, 14, 4)    # range is fixed (P4); was (6, 14, 9, ...) before the range reached down to the start
 
 def test_flat_curve_cannot_size_a_box():
     x = physio_inputs()

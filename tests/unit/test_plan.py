@@ -27,11 +27,14 @@ def plan(days, catalogue=CAT, start="2027-01-04", **kwargs):
 
 def test_exact_plan_on_a_tiny_problem_matches_the_prototype():
     r = plan(4, SMALL, mode="exact")
-    assert [d.workout_id for d in r.days] == ["rest"] * 4
+    # The example athlete trains 1.5 / 4 / 2.5 h a week against a 70.3 reference of 2 / 5 / 3: it now starts slower, and
+    # bike fitness also cuts the run's carry-over, so one ride beats four rest days
+    # (was all rest: 19596.5068 s, cost 0.44131, miss 1596.5068; that schedule now predicts 19943.30 s)
+    assert [d.workout_id for d in r.days] == ["bike_threshold_60"] + ["rest"] * 3
     assert (r.qualified, r.goal_seconds) == (False, 18000)
-    assert r.predicted_finish_seconds == pytest.approx(19596.5068, abs=1e-3)
-    assert r.total_fatigue_cost == pytest.approx(0.44131, abs=1e-5)
-    assert r.miss_seconds == pytest.approx(1596.5068, abs=1e-3)
+    assert r.predicted_finish_seconds == pytest.approx(19934.6118, abs=1e-3)
+    assert r.total_fatigue_cost == pytest.approx(0.606186, abs=1e-5)
+    assert r.miss_seconds == pytest.approx(1934.6118, abs=1e-3)
     assert (r.search_meta.mode, r.search_meta.eps_scale, r.search_meta.retries, r.search_meta.layers) == ("exact", None, 0, 4)
 
 def test_plan_shape_for_a_full_week():
@@ -43,7 +46,7 @@ def test_plan_shape_for_a_full_week():
     assert list(r.predicted_splits) == ["swim", "t1", "bike", "t2", "run"]
     assert sum(r.predicted_splits.values()) == pytest.approx(r.predicted_finish_seconds)
     assert r.qualified == (r.predicted_finish_seconds <= r.goal_seconds)
-    assert r.baseline_finish_seconds == pytest.approx(19156.46, abs=0.5)
+    assert r.baseline_finish_seconds == pytest.approx(19413.65, abs=0.5)   # was 19156.46: 1.5 / 4 / 2.5 h vs a 2 / 5 / 3 reference
     assert (r.search_meta.mode, r.search_meta.eps_scale, r.search_meta.retries) == ("eps", 2.0, 0)
 
 def test_days_carry_names_and_absolute_targets():

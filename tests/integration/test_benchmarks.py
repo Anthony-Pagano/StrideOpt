@@ -113,7 +113,7 @@ def test_diagnostics_quick(results):
     assert set(out["taper"]) == {"peak_week_hours", "final_week_hours", "final_week_fraction_of_peak", "present",
                                  "threshold", "final_week_days"}
     assert out["sessions_per_week"][0]["week_start"] == out["weekly_hours"][0]["week_start"]
-    assert out["baseline_finish_seconds"] == pytest.approx(19156.46, abs=1)
+    assert out["baseline_finish_seconds"] == pytest.approx(19413.65, abs=1)   # was 19156.46: the example athlete trains 1.5 / 4 / 2.5 h against a 70.3 reference of 2 / 5 / 3
 
 
 def test_sport_share_distance_only_day():

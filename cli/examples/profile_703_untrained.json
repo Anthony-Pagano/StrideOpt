@@ -1,0 +1,24 @@
+{
+  "goal_event_id": "synthetic-703",
+  "goal_time_seconds": 21600,
+  "block_start_date": "2026-12-03",
+  "race_date": "2027-03-19",
+  "weekly_hours_ceiling": 12,
+  "gender": "M",
+  "age_group": "18-24",
+  "benchmarks": {
+    "bike": null,
+    "run": {
+      "five_k_seconds": 1440
+    },
+    "swim": {
+      "css_400_seconds": 300,
+      "css_200_seconds": 120
+    }
+  },
+  "recent_weekly_hours": {
+    "swim": 1,
+    "bike": 0,
+    "run": 0
+  }
+}

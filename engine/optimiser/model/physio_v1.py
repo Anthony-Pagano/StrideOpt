@@ -15,7 +15,8 @@ import numpy as np
 from optimiser.catalogue.schema import Workout
 from optimiser.model.interface import StepResult
 from optimiser.config.loader import Config, ConfigError
-from optimiser.model.response import GainCurve, gain_curve, steady_state_fitness
+from optimiser.model.readiness import Readiness, compute_readiness
+from optimiser.model.response import GainCurve, gain_curve
 from optimiser.profile.prepare import PlanInputs
 from optimiser.model.batch import EpsTooFine
 
@@ -46,6 +47,8 @@ class PhysioModelV1:
         self._read_parameters(config)
         self._workouts = {w.id: self._workout_table(w) for w in inputs.workouts}
         self._check_contract()
+        # from the model's own config, so the floor, the initial state and the carry-over agree with each other
+        self.readiness: Readiness = compute_readiness(inputs.event_type, inputs.profile.recent_weekly_hours, config)
         self._set_initial_state(inputs)
         self._set_race_and_boxes(inputs)
 
@@ -171,14 +174,19 @@ class PhysioModelV1:
                 )
 
     def _set_initial_state(self, inputs: PlanInputs) -> None:
-        """Steady state of the athlete's recent weekly hours; hours outside the event are ignored."""
+        """Steady state of the athlete's recent weekly hours; hours outside the event are ignored.
+
+        The floor sits the larger of fitness now and the reference fitness below the potential, so an
+        athlete below the event's reference volume starts below their potential and earns the gap back
+        with fitness; at or above the reference the floor is potential - fitness now (design section 2).
+        """
         hours = inputs.profile.recent_weekly_hours
         daily = tuple(float(getattr(hours, s)) / _DAYS_PER_WEEK * self._recent_stimulus_per_hour
                       for s in self.sports)
-        fitness = tuple(steady_state_fitness(curve, decay, eff)
-                        for curve, decay, eff in zip(self._curves, self._fitness_decay, self._effective(daily)))
+        fitness = self.readiness.now
         self.z_floor: tuple[float, ...] = tuple(
-            inputs.baseline.sports[s].z - f for s, f in zip(self.sports, fitness))
+            inputs.baseline.sports[s].potential_z - max(f, ref)
+            for s, f, ref in zip(self.sports, fitness, self.readiness.reference))
         relieved = tuple(d / (1.0 + self._relief * f) for d, f in zip(daily, fitness))
         fatigue = tuple(
             sum(ell * k for ell, k in zip(relieved, self._recent_factor[c])) / (1.0 - mu)
@@ -195,12 +203,15 @@ class PhysioModelV1:
         self._transition_s = {k: float(v) for k, v in inputs.transition_seconds.items()}
         ranges, per_z = [], []
         for sport, dist in zip(self.sports, self._sport_curve):
+            # floor + fitness runs from the day-0 ability (before carry-over) up to the potential, so the range
+            # reaches from `slower` below the first to `faster` beyond the second; neither depends on the block
             base = inputs.baseline.sports[sport]
-            mpz = dist.minutes_per_z(base.z)
+            start_z = base.potential_z - base.deficit_z
+            mpz = dist.minutes_per_z(start_z)
             if not mpz > 0.0:
                 raise ValueError(f"the {sport} time curve is flat at the baseline, so it cannot size a box")
-            lo = dist.time_to_z(base.split_s * (1.0 + self._box_slower_pct / 100.0))
-            hi = dist.time_to_z(base.split_s * (1.0 - self._box_faster_pct / 100.0))
+            lo = dist.time_to_z(dist.z_to_time(start_z) * (1.0 + self._box_slower_pct / 100.0))
+            hi = dist.time_to_z(base.potential_split_s * (1.0 - self._box_faster_pct / 100.0))
             ranges.append((lo, hi))
             per_z.append(mpz)
         self._box_range = tuple(ranges)
@@ -259,11 +270,12 @@ class PhysioModelV1:
         """Predicted split per race segment (sports from the model, transitions at their medians)."""
         n = len(self.sports)
         fitness, fatigue = state[:n], state[n:]
+        carryover = self.readiness.carryover_penalty(fitness)      # from earlier legs below their reference fitness
         out: dict[str, float] = {}
         times: dict[str, float] = {}
         for i, sport in enumerate(self.sports):
             drag = sum(p * x / cap for p, x, cap in zip(self._race_penalty[i], fatigue, self._fatigue_cap))
-            times[sport] = self._sport_curve[i].z_to_time(self.z_floor[i] + fitness[i] - drag)
+            times[sport] = self._sport_curve[i].z_to_time(self.z_floor[i] + fitness[i] - drag - carryover[i])
         for seg in self._race_order:
             out[seg] = times[seg] if seg in times else self._transition_s[seg]
         return out

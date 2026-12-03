@@ -9,7 +9,7 @@ from optimiser.model.physio_v1 import PhysioModelV1
 from optimiser.search.batch import check_parent_index, solve_batch
 from optimiser.search.dp import solve
 from optimiser.search.problem import NoFeasibleSchedule, SearchProblem
-from physio_fixtures import PINNED, marathon_model, physio_config, physio_inputs, tri_model
+from physio_fixtures import PINNED, marathon_model, physio_config, physio_inputs, reported_inputs, reported_model, tri_model
 from toy_fixtures import tiny_problem
 
 TRI_INPUTS = physio_inputs()
@@ -90,6 +90,21 @@ def test_batch_search_reproduces_the_reference_search(case):
     assert got.predicted_seconds == pytest.approx(ref.predicted_seconds, rel=1e-12)
     assert got.meta.eps == ref.meta.eps
     assert simulate(problem, got.schedule) == pytest.approx((got.total_cost, got.predicted_seconds), rel=1e-9, abs=1e-9)
+
+@pytest.mark.parametrize("scale", [2.0, 4.0])          # 4 is the API's default; 1.0 takes about 8 s
+def test_batch_search_reproduces_the_reference_search_for_an_untrained_athlete(scale):      # Review Focus 5
+    # the reported profile (no bike benchmark, 0 recent bike and run hours: much wider box ranges), cut to 10 days
+    inputs, model = reported_inputs(), reported_model()
+    p = SearchProblem(model=model, workouts=inputs.workouts, start_date=inputs.profile.block_start_date, num_days=10,
+                      ceiling_minutes=inputs.profile.ceiling_minutes, goal_seconds=inputs.profile.goal_time_seconds,
+                      initial_state=model.initial_state())
+    eps = model.default_eps(scale)
+    got, ref = solve_batch(p, eps), solve(p, "eps", eps)
+    assert got.meta.labels_per_layer == ref.meta.labels_per_layer and got.schedule == ref.schedule
+    assert outcome(got) == outcome(ref)
+    assert got.total_cost == pytest.approx(ref.total_cost, rel=1e-9, abs=1e-12)
+    assert got.predicted_seconds == pytest.approx(ref.predicted_seconds, rel=1e-12)
+    assert any(w != "rest" for w in got.schedule)                          # a full week forces at least one session
 
 def week_problem(ceiling, days=7):
     by_id = {w.id: w for w in TRI_WORKOUTS}
