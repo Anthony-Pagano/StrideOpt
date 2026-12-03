@@ -137,7 +137,7 @@ reference_weekly_hours:
     half_marathon: {run: 4}
     10k: {run: 3}
   status: assumption
-  source: "placeholder: weekly training hours per sport at which the benchmark conversion factors (bike_race_fraction_of_ftp, run_race_fraction_of_threshold_speed, swim_race_fraction_of_css) are taken to hold; an athlete training less than this in a sport starts below what the benchmark alone gives, and a sport with no benchmark starts closer to beginner_z (design sections 1 to 3); not validated"
+  source: "placeholder: weekly training hours per sport at which the benchmark conversion factors (bike_race_fraction_of_ftp, run_race_fraction_of_threshold_speed, swim_race_fraction_of_css) are taken to hold; an athlete whose steady-state fitness in a sport is below what these hours give (other sports' hours count through transfer) starts below what the benchmark alone gives, and a sport with no benchmark and fewer hours of its own than this starts closer to beginner_z (design sections 1 to 3); not validated"
 beginner_z:
   value: -1.5
   status: assumption
