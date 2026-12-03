@@ -57,6 +57,14 @@ PINNED: dict[str, Any] = {
     "eps_fatigue_boxes": {"overall": 15, "legs": 15, "upper": 5},
     "fitness_box_range_pct": {"slower": 5, "faster": 12},
     "search_eps_retries": 2,
+    "reference_weekly_hours": {
+        "ironman_70_3": {"swim": 2, "bike": 5, "run": 3},
+        "marathon": {"run": 5},
+        "half_marathon": {"run": 4},
+        "10k": {"run": 3},
+    },
+    "beginner_z": -1.5,
+    "race_carryover_z": {"ironman_70_3": {"swim": {"bike": 0.1, "run": 0.0}, "bike": {"run": 0.6}}},
 }
 
 
