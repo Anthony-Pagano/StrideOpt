@@ -2,6 +2,28 @@
 
 [![CI](https://github.com/Anthony-Pagano/StrideOpt/actions/workflows/ci.yml/badge.svg)](https://github.com/Anthony-Pagano/StrideOpt/actions/workflows/ci.yml)
 
+An endurance training schedule optimiser: from a goal race, a goal time and a few benchmarks, one search over every day of the block returns a dated plan of workouts with absolute targets.
+
+![The web app's plan view in demo mode: a 70.3 triathlon plan headed "On track: predicted 5:30 vs goal 5:30", with the sample athlete, the race, the synthetic field, the predicted swim, bike and run splits, and a calendar of the first five weeks of swim, bike, run and brick workouts, each with its duration](docs/images/plan-calendar.png)
+
+*The plan view of the web app's demo: the optimiser's own 70.3 plan for a sample athlete, computed in advance.*
+
+## Highlights
+
+- **Exact search checked against brute force.** On the search's simple test model (7 days, 9 workouts), exact
+  dynamic programming matched brute force on qualification, total cost and predicted time (by a different
+  schedule, tied on all three) in 0.0103 s against 17.6 s: about 1,700 times faster
+  ([`benchmarks/report.md`](benchmarks/report.md), section 3).
+- **19.8 times faster, same answer.** The NumPy batch ε-search ran 19.8 times faster than the plain reference
+  implementation on a 14-day block with all 41 catalogue entries, with identical schedules (same section).
+- **A 16-week plan in seconds.** At the API's default ε scale of 2, a 16-week 70.3 block took about 7 s, and an
+  under-trained athlete's 15-week block about 16–21 s (single runs on one laptop,
+  [`api/README.md`](api/README.md)); the coarser boxes cost accuracy, as "Status and limits" explains.
+- **1,032 Python tests and 268 web tests**, plus Playwright end-to-end tests with accessibility checks; CI
+  runs them all on every push to `main` and every pull request.
+
+## Overview
+
 StrideOpt plans an entire endurance training block in one go. You give it a goal race and time, the dates of the
 block, a weekly hours ceiling and a few fitness benchmarks; it returns one dated plan in which every day is either
 rest or a single workout with its structure, duration and absolute targets (power, pace or swim speed). The model
@@ -42,14 +64,10 @@ caps the number of labels per day, so by design the work grows linearly with the
 **The output.** A dated plan with the predicted finish and splits, weekly hours against the ceiling, and the model's
 assumptions. The web app shows it as a calendar with workout detail and CSV and ICS exports.
 
-Measured, from [`benchmarks/report.md`](benchmarks/report.md) (single runs on one laptop):
-
-- Exact mode against brute force on the search's simple test model (7 days, 9 workouts): 0.0103 s against
-  17.6 s, with the same qualification, cost and predicted time; the schedules themselves differed, tied on those.
-- The NumPy batch ε-search against the plain reference implementation on a 14-day block with all 41 catalogue
-  entries: 19.8 times faster, with identical schedules.
-- ε-mode search time at scale 1 grew close to linearly over the measured range: 63.3 s for 56 days to 403 s for
-  168 days, about 6.4 times the time for 3 times the days (linear fit R² = 0.998, intercept −109 s).
+Measured, from [`benchmarks/report.md`](benchmarks/report.md) (single runs on one laptop; the speed-ups are in the
+Highlights above): ε-mode search time at scale 1 grew close to linearly over the measured range, 63.3 s for 56
+days to 403 s for 168 days, about 6.4 times the time for 3 times the days (linear fit R² = 0.998, intercept
+−109 s).
 
 ## Run it
 
@@ -79,9 +97,8 @@ npm run dev:real
 
 The web app reads the API address from `VITE_API_BASE_URL` (default `http://localhost:8000`), and the API accepts
 requests from `http://localhost:5173` by default (`STRIDEOPT_CORS_ORIGINS`). The API plans at ε scale 2
-(`STRIDEOPT_EPS_SCALE`), twice the spec's box widths, at which a 16-week 70.3 plan took about 7 s (and an
-under-trained athlete's 15-week one about 16–21 s; single runs on one machine) in the measurements of
-[`api/README.md`](api/README.md); see "Status and limits" for what that costs.
+(`STRIDEOPT_EPS_SCALE`), twice the spec's box widths (timings in the Highlights above and in
+[`api/README.md`](api/README.md)); see "Status and limits" for what that costs.
 
 To try the interface without Python, run the web app against its built-in mock API, which serves the optimiser's
 plans for sample athletes, computed in advance ([`web/README.md`](web/README.md) also describes the static build of
@@ -132,8 +149,8 @@ uv run pytest -q
 cd web && npm test
 ```
 
-At the time of writing these run 1,032 Python tests and 258 web tests. The web app also has Playwright end-to-end
-tests; see [`web/README.md`](web/README.md).
+The web app also has Playwright end-to-end tests; see [`web/README.md`](web/README.md). The
+[CI workflow](.github/workflows/ci.yml) runs all of them, with the type check and lint.
 
 [`benchmarks/report.md`](benchmarks/report.md) is generated, never hand-edited. It measures run time and memory
 against block length and catalogue size, the speed-up comparisons, ε-mode's gap to the true optimum on blocks small

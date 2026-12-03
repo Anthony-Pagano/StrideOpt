@@ -32,6 +32,7 @@ npm run dev
 | `npm run api:snapshot` | Refresh `openapi.json` from a running API. |
 | `npm run api:types` | Regenerate `src/api/schema.d.ts` from `openapi.json`. |
 | `npm run test:fixtures` | Regenerate the hand-made sample plans the unit tests use, in `src/test/`. |
+| `npm run screenshot` | Regenerate the README's screenshot, `docs/images/plan-calendar.png` (the mock's 70.3 plan at 1280 px, from a dev server on a free port; needs the Playwright browser). |
 
 The first time you run Playwright, install its browser with `npx playwright install chromium`.
 

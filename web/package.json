@@ -15,7 +15,8 @@
     "e2e:real": "E2E_REAL=1 playwright test --project=desktop",
     "api:types": "openapi-typescript openapi.json -o src/api/schema.d.ts",
     "api:snapshot": "node scripts/snapshot_openapi.ts",
-    "test:fixtures": "node scripts/make_sample_plan.ts"
+    "test:fixtures": "node scripts/make_sample_plan.ts",
+    "screenshot": "node scripts/screenshot_plan.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.10",
