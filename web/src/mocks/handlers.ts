@@ -1,8 +1,8 @@
 import { http, HttpResponse, type RequestHandler } from "msw";
 import type { Day, EventSummary, JobCreated, JobStatus, PlanResult } from "../api/types";
 import { addDays } from "../lib/dates";
-import { MOCK_EVENTS, MOCK_STRATA, samplePlansFor, type SamplePlans } from "./data";
-import { anchorResult, mockOutcome, mockTimeline } from "./timeline";
+import { demoPlanFor, MOCK_EVENTS, MOCK_STRATA } from "./data";
+import { mockOutcome, mockTimeline } from "./timeline";
 
 const FAILED_AT_MS = 2500;
 const FAILED_PROGRESS = 0.6;
@@ -11,9 +11,8 @@ const FAILED_ERROR = "mock: no feasible schedule";
 interface MockJob {
   createdAt: number;
   eventId: string;
-  plans: SamplePlans;
-  goalSeconds: number;
-  outcome: "qualified" | "not_qualified" | "failed";
+  /** The precomputed plan for the race's distance, served as it is; null for a failing job. */
+  plan: PlanResult | null;
 }
 
 function detail(status: number, message: string): Response {
@@ -88,7 +87,8 @@ export function listEvents(events: EventSummary[], all: boolean): EventSummary[]
 
 /**
  * The mock API: the real paths under `baseUrl`, with the same status codes and
- * `{"detail": string}` errors. Jobs live in memory inside this closure, and their
+ * `{"detail": string}` errors. A done job's result is the optimiser's precomputed plan for
+ * the race's distance, unaltered: the visitor's profile only picks the race. Jobs live in memory inside this closure, and their
  * status follows `mockTimeline` from `now()` at creation.
  */
 export function createHandlers(opts: { baseUrl: string; now?: () => number }): RequestHandler[] {
@@ -96,15 +96,9 @@ export function createHandlers(opts: { baseUrl: string; now?: () => number }): R
   const now = opts.now ?? Date.now;
   const jobs = new Map<string, MockJob>();
 
-  function resultOf(job: MockJob): PlanResult | null {
-    if (job.outcome === "failed") return null;
-    const fixture = job.outcome === "qualified" ? job.plans.qualified : job.plans.notQualified;
-    return anchorResult(fixture, job.goalSeconds, job.outcome);
-  }
-
   function statusOf(jobId: string, job: MockJob): JobStatus {
     const elapsed = now() - job.createdAt;
-    if (job.outcome === "failed" && elapsed >= FAILED_AT_MS) {
+    if (job.plan === null && elapsed >= FAILED_AT_MS) {
       return {
         job_id: jobId,
         goal_event_id: job.eventId,
@@ -121,7 +115,7 @@ export function createHandlers(opts: { baseUrl: string; now?: () => number }): R
       status,
       progress,
       error: null,
-      result: status === "done" ? resultOf(job) : null,
+      result: status === "done" ? job.plan : null,
     };
   }
 
@@ -180,9 +174,7 @@ export function createHandlers(opts: { baseUrl: string; now?: () => number }): R
       jobs.set(jobId, {
         createdAt: now(),
         eventId: event.id,
-        plans: samplePlansFor(event),
-        goalSeconds: fields.goalSeconds,
-        outcome,
+        plan: outcome === "failed" ? null : demoPlanFor(event),
       });
       const created: JobCreated = { job_id: jobId };
       return HttpResponse.json(created, { status: 202 });

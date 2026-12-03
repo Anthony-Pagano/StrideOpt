@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SAMPLE_PLAN, SAMPLE_PLAN_NOT_QUALIFIED } from "../mocks/data";
+import { SAMPLE_PLAN, SAMPLE_PLAN_NOT_QUALIFIED } from "../test/samplePlans";
 import { headline } from "./outcome";
 
 describe("headline", () => {

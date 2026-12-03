@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Day, PlanResult } from "../api/types";
 import { addDays } from "../lib/dates";
-import { SAMPLE_PLAN } from "../mocks/data";
+import { SAMPLE_PLAN } from "../test/samplePlans";
 import { PlanView } from "./PlanView";
 
 function restDay(date: string): Day {
@@ -53,13 +53,19 @@ function setWide(matches: boolean) {
   }));
 }
 
-function renderView(result: PlanResult, raceName: string | null = null) {
+function renderView(
+  result: PlanResult,
+  raceName: string | null = null,
+  eventType: string | null = null,
+) {
   return render(
     <MemoryRouter initialEntries={["/plans/job1"]}>
       <Routes>
         <Route
           path="/plans/:jobId"
-          element={<PlanView jobId="job1" result={result} raceName={raceName} />}
+          element={
+            <PlanView jobId="job1" result={result} raceName={raceName} eventType={eventType} />
+          }
         >
           <Route path="days/:date" element={<p>child</p>} />
         </Route>
@@ -70,19 +76,44 @@ function renderView(result: PlanResult, raceName: string | null = null) {
 
 afterEach(() => {
   setWide(false);
+  vi.unstubAllEnvs();
 });
 
 describe("PlanView", () => {
-  it("shows the mock-plan note only for a mock-mode result", () => {
-    const note = "Sample plan from the mock API — not engine output.";
-    const { unmount } = renderView(SAMPLE_PLAN);
-    expect(screen.getByText(note)).toBeInTheDocument();
+  const DEMO_NOTE = /^Demo: the optimiser's plan for a sample athlete at this distance/;
+
+  it("in mock mode says the plan is a sample athlete's and names their goal and benchmarks", () => {
+    vi.stubEnv("VITE_USE_MOCK", "true");
+    const { unmount } = renderView(SAMPLE_PLAN, "70.3 triathlon", "ironman_70_3");
+    const header = screen.getByRole("heading", { level: 2 }).closest("header");
+    if (!header) throw new Error("no plan header");
+    expect(within(header).getByText(DEMO_NOTE)).toHaveTextContent(
+      "Apart from the race, the answers you entered are not used.",
+    );
+    expect(
+      within(header).getByText(
+        "Sample athlete: goal 5:30:00; bike FTP 250 W, 10 km run in 45:00, " +
+          "400 m swim in 7:20, 200 m swim in 3:30.",
+      ),
+    ).toBeVisible();
     unmount();
-    renderView({
-      ...SAMPLE_PLAN,
-      search_meta: { ...SAMPLE_PLAN.search_meta, mode: "exact" },
-    });
-    expect(screen.queryByText(note)).not.toBeInTheDocument();
+
+    renderView(SAMPLE_PLAN, "10 km", "10k");
+    expect(screen.getByText("Sample athlete: goal 49:00; 10 km run in 50:00.")).toBeVisible();
+  });
+
+  it("in mock mode says it is a demo before the race's event type is known", () => {
+    vi.stubEnv("VITE_USE_MOCK", "true");
+    renderView(SAMPLE_PLAN);
+    expect(screen.getByText(DEMO_NOTE)).toBeVisible();
+    expect(screen.queryByText(/^Sample athlete:/)).not.toBeInTheDocument();
+  });
+
+  it("says nothing about a demo against the real API", () => {
+    vi.stubEnv("VITE_USE_MOCK", "false");
+    renderView(SAMPLE_PLAN, "70.3 triathlon", "ironman_70_3");
+    expect(screen.queryByText(/^Demo:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Sample athlete:/)).not.toBeInTheDocument();
   });
 
   it("states the race and the plan's recorded field under the headline, visible on first render", () => {

@@ -4,7 +4,7 @@ import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiBaseUrl } from "../api/client";
 import { createHandlers } from "../mocks/handlers";
-import { SAMPLE_PLAN } from "../mocks/data";
+import { SAMPLE_PLAN } from "../test/samplePlans";
 import { mockServer } from "../mocks/server";
 import { ExportButtons } from "./ExportButtons";
 import { ModelAssumptions } from "./ModelAssumptions";

@@ -1,0 +1,96 @@
+{
+  "10k": {
+    "goal_event_id": "10k",
+    "goal_time_seconds": 2940.0,
+    "block_start_date": "2027-02-15",
+    "race_date": "2027-04-25",
+    "weekly_hours_ceiling": 6.0,
+    "gender": "female",
+    "age_group": "35-39",
+    "benchmarks": {
+      "bike": null,
+      "run": {
+        "five_k_seconds": null,
+        "ten_k_seconds": 3000.0
+      },
+      "swim": null
+    },
+    "recent_weekly_hours": {
+      "swim": 0.0,
+      "bike": 0.0,
+      "run": 2.5
+    }
+  },
+  "half_marathon": {
+    "goal_event_id": "half_marathon",
+    "goal_time_seconds": 6900.0,
+    "block_start_date": "2027-02-01",
+    "race_date": "2027-04-25",
+    "weekly_hours_ceiling": 7.0,
+    "gender": "female",
+    "age_group": "35-39",
+    "benchmarks": {
+      "bike": null,
+      "run": {
+        "five_k_seconds": null,
+        "ten_k_seconds": 3000.0
+      },
+      "swim": null
+    },
+    "recent_weekly_hours": {
+      "swim": 0.0,
+      "bike": 0.0,
+      "run": 3.5
+    }
+  },
+  "marathon": {
+    "goal_event_id": "marathon",
+    "goal_time_seconds": 14400.0,
+    "block_start_date": "2027-01-04",
+    "race_date": "2027-04-25",
+    "weekly_hours_ceiling": 9.0,
+    "gender": "female",
+    "age_group": "35-39",
+    "benchmarks": {
+      "bike": null,
+      "run": {
+        "five_k_seconds": null,
+        "ten_k_seconds": 3000.0
+      },
+      "swim": null
+    },
+    "recent_weekly_hours": {
+      "swim": 0.0,
+      "bike": 0.0,
+      "run": 4.0
+    }
+  },
+  "ironman_70_3": {
+    "goal_event_id": "ironman_70_3",
+    "goal_time_seconds": 19800.0,
+    "block_start_date": "2027-02-15",
+    "race_date": "2027-04-25",
+    "weekly_hours_ceiling": 10.0,
+    "gender": "male",
+    "age_group": "30-34",
+    "benchmarks": {
+      "bike": {
+        "ftp_watts": 250.0,
+        "twenty_min_power_watts": null
+      },
+      "run": {
+        "five_k_seconds": null,
+        "ten_k_seconds": 2700.0
+      },
+      "swim": {
+        "css_400_seconds": 440.0,
+        "css_200_seconds": 210.0
+      }
+    },
+    "recent_weekly_hours": {
+      "swim": 1.5,
+      "bike": 4.0,
+      "run": 2.5
+    }
+  }
+}

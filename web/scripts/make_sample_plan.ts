@@ -1,9 +1,9 @@
-// Writes the mock API's sample plans, each qualified and not qualified, to src/mocks/:
-// the 70.3 triathlon plan (sample_plan.json, sample_plan_not_qualified.json) and a
-// running-only plan per running distance (sample_plan_run_<event type>.json and
-// sample_plan_run_<event type>_not_qualified.json). Run with plain `node` (Node 22+
-// strips types), so keep to erasable syntax. Deterministic: fixed weekly patterns, no
-// randomness and no clock. The contract test checks the output against openapi.json.
+// Writes the hand-made 70.3 sample plans the unit tests use, qualified and not qualified,
+// to src/test/ (sample_plan.json, sample_plan_not_qualified.json). The mock API does not
+// serve them: it serves the optimiser's precomputed plans in src/demo/plans/. Run with
+// plain `node` (Node 22+ strips types), so keep to erasable syntax. Deterministic: fixed
+// weekly patterns, no randomness and no clock. The contract test checks the output against
+// openapi.json.
 import { writeFile } from "node:fs/promises";
 
 const BLOCK_START = "2027-01-04"; // a Monday
@@ -239,164 +239,6 @@ const RACE_WEEK: (Session | null)[] = [
 
 const triathlonSlots: (Session | null)[] = [...WEEKS.flatMap(trainingWeek), ...RACE_WEEK];
 
-// --- Running-only blocks ------------------------------------------------------------
-
-// One runner for every distance (paces from a 50-minute 10 km), with each distance's
-// volume and long run: a 10 km plan peaks at an 80-minute long run (about 13 km),
-// a marathon plan at 3 hours (about 29 km).
-const RUN_PACE = { easy: "6:00/km", long: "6:10/km", threshold: "4:50/km" };
-
-interface RunDistance {
-  eventType: "10k" | "half_marathon" | "marathon";
-  racePaceWorkout: string;
-  goalSeconds: number;
-  racePace: string;
-  // Minutes at a week scale of 1.0 (the peak weeks).
-  midweekEasyMin: number;
-  weekendEasyMin: number;
-  racePaceMin: number;
-  longRunMin: number;
-  // The starting estimate's margin over the prediction, and the fatigue costs.
-  baselineGainSeconds: number;
-  fatigueCost: { qualified: number; notQualified: number };
-}
-
-const RUN_DISTANCES: RunDistance[] = [
-  {
-    eventType: "10k",
-    racePaceWorkout: "10 km-pace run",
-    goalSeconds: 3000, // 50:00
-    racePace: "5:00/km",
-    midweekEasyMin: 40,
-    weekendEasyMin: 35,
-    racePaceMin: 20,
-    longRunMin: 80,
-    baselineGainSeconds: 180,
-    fatigueCost: { qualified: 182.5, notQualified: 201.75 },
-  },
-  {
-    eventType: "half_marathon",
-    racePaceWorkout: "Half-marathon-pace run",
-    goalSeconds: 6600, // 1:50:00
-    racePace: "5:13/km",
-    midweekEasyMin: 50,
-    weekendEasyMin: 45,
-    racePaceMin: 30,
-    longRunMin: 115,
-    baselineGainSeconds: 420,
-    fatigueCost: { qualified: 238.25, notQualified: 263.5 },
-  },
-  {
-    eventType: "marathon",
-    racePaceWorkout: "Marathon-pace run",
-    goalSeconds: 14400, // 4:00:00
-    racePace: "5:41/km",
-    midweekEasyMin: 60,
-    weekendEasyMin: 50,
-    racePaceMin: 45,
-    longRunMin: 180,
-    baselineGainSeconds: 900,
-    fatigueCost: { qualified: 304.5, notQualified: 336.0 },
-  },
-];
-
-function runIntervals(scale: number): Session {
-  const reps = clamp(Math.round(5 * scale), 3, 6);
-  return {
-    sport: "run",
-    workoutId: "run_threshold_intervals",
-    name: "Threshold intervals",
-    seconds: 900 + reps * (360 + 120) + 600,
-    rows: [
-      row("Warm-up", 900, null, RUN_PACE.easy),
-      row("Threshold intervals", 360, null, RUN_PACE.threshold, reps),
-      recovery(120, reps),
-      row("Cool-down", 600, null, RUN_PACE.easy),
-    ],
-  };
-}
-
-function easyRun(minutes: number): Session {
-  const seconds = roundTo(minutes, 5) * 60;
-  return {
-    sport: "run",
-    workoutId: "run_easy",
-    name: "Easy run",
-    seconds,
-    rows: [row("Easy run", seconds, null, RUN_PACE.easy)],
-  };
-}
-
-function racePaceRun(d: RunDistance, scale: number): Session {
-  const blockS = roundTo(d.racePaceMin * scale, 5) * 60;
-  return {
-    sport: "run",
-    workoutId: "run_race_pace",
-    name: d.racePaceWorkout,
-    seconds: 900 + blockS + 600,
-    rows: [
-      row("Warm-up", 900, null, RUN_PACE.easy),
-      row("Race pace", blockS, null, d.racePace),
-      row("Cool-down", 600, null, RUN_PACE.easy),
-    ],
-  };
-}
-
-function longRunFor(d: RunDistance, scale: number): Session {
-  const seconds = roundTo(d.longRunMin * scale, 5) * 60;
-  return {
-    sport: "run",
-    workoutId: "run_long",
-    name: "Long run",
-    seconds,
-    rows: [row("Long run", seconds, null, RUN_PACE.long)],
-  };
-}
-
-// Monday-first: rest, intervals, easy, race pace (not in recovery or taper weeks), rest,
-// easy, long.
-function runningWeek(d: RunDistance, w: (typeof WEEKS)[number]): (Session | null)[] {
-  return [
-    null,
-    runIntervals(w.scale),
-    easyRun(d.midweekEasyMin * w.scale),
-    w.light ? null : racePaceRun(d, w.scale),
-    null,
-    easyRun(d.weekendEasyMin * w.scale),
-    longRunFor(d, w.scale),
-  ];
-}
-
-function runOpeners(d: RunDistance): Session {
-  return {
-    sport: "run",
-    workoutId: "run_openers",
-    name: "Race-pace openers",
-    seconds: 600 + 3 * (180 + 120) + 600,
-    rows: [
-      row("Warm-up", 600, null, RUN_PACE.easy),
-      row("Race-pace openers", 180, null, d.racePace, 3),
-      recovery(120, 3),
-      row("Cool-down", 600, null, RUN_PACE.easy),
-    ],
-  };
-}
-
-function runningRaceWeek(d: RunDistance): (Session | null)[] {
-  return [
-    null,
-    runOpeners(d),
-    easyRun(30),
-    null,
-    easyRun(20),
-    null, // the day before the race
-  ];
-}
-
-function runningSlots(d: RunDistance): (Session | null)[] {
-  return [...WEEKS.flatMap((w) => runningWeek(d, w)), ...runningRaceWeek(d)];
-}
-
 // --- From sessions to a plan ----------------------------------------------------------
 
 function toDays(slots: (Session | null)[]) {
@@ -530,7 +372,7 @@ function plan(spec: PlanSpec, qualified: boolean) {
 }
 
 async function write(name: string, body: unknown): Promise<void> {
-  const out = new URL(`../src/mocks/${name}`, import.meta.url);
+  const out = new URL(`../src/test/${name}`, import.meta.url);
   await writeFile(out, JSON.stringify(body, null, 2) + "\n");
   console.log(`Wrote ${out.pathname}`);
 }
@@ -557,16 +399,3 @@ const triathlon: PlanSpec = {
 await write("sample_plan.json", plan(triathlon, true));
 await write("sample_plan_not_qualified.json", plan(triathlon, false));
 logWeeks(toDays(triathlon.slots));
-
-for (const d of RUN_DISTANCES) {
-  const running: PlanSpec = {
-    slots: runningSlots(d),
-    goalSeconds: d.goalSeconds,
-    baselineGainSeconds: d.baselineGainSeconds,
-    splits: (predicted) => ({ run: predicted }),
-    fatigueCost: d.fatigueCost,
-  };
-  await write(`sample_plan_run_${d.eventType}.json`, plan(running, true));
-  await write(`sample_plan_run_${d.eventType}_not_qualified.json`, plan(running, false));
-  logWeeks(toDays(running.slots));
-}

@@ -1,9 +1,12 @@
 import { screen, waitFor, within } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
 import { apiBaseUrl } from "../api/client";
+import type { JobStatus } from "../api/types";
 import { createHandlers } from "../mocks/handlers";
 import { mockServer } from "../mocks/server";
 import { renderApp } from "../test/render";
+import { SAMPLE_PLAN } from "../test/samplePlans";
 
 const BASE = apiBaseUrl();
 let clock = 0;
@@ -33,9 +36,19 @@ async function doneJob(): Promise<string> {
       recent_weekly_hours: { swim: 1.5, bike: 4, run: 3 },
     }),
   });
-  const body = (await res.json()) as { job_id: string };
+  const id = ((await res.json()) as { job_id: string }).job_id;
+  // The hand-made plan, whose workouts these tests know, in place of the precomputed one.
+  const done: JobStatus = {
+    job_id: id,
+    goal_event_id: "ironman_70_3",
+    status: "done",
+    progress: 1,
+    error: null,
+    result: SAMPLE_PLAN,
+  };
+  mockServer.use(http.get(`${BASE}/api/plans/${id}`, () => HttpResponse.json(done)));
   clock += 10_000;
-  return body.job_id;
+  return id;
 }
 
 async function dayLink(id: string, date: string): Promise<HTMLElement> {

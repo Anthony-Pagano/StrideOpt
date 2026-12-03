@@ -1,0 +1,1617 @@
+{
+  "qualified": false,
+  "goal_seconds": 6900.0,
+  "predicted_finish_seconds": 6916.906334519859,
+  "miss_seconds": 16.90633451985923,
+  "baseline_finish_seconds": 6846.030284600469,
+  "predicted_splits": {
+    "run": 6916.906334519859
+  },
+  "total_fatigue_cost": 8.235967134571768,
+  "days": [
+    {
+      "date": "2027-02-01",
+      "sport": "rest",
+      "workout_id": null,
+      "name": "Rest",
+      "duration_min": 0,
+      "segments_absolute": []
+    },
+    {
+      "date": "2027-02-02",
+      "sport": "rest",
+      "workout_id": null,
+      "name": "Rest",
+      "duration_min": 0,
+      "segments_absolute": []
+    },
+    {
+      "date": "2027-02-03",
+      "sport": "rest",
+      "workout_id": null,
+      "name": "Rest",
+      "duration_min": 0,
+      "segments_absolute": []
+    },
+    {
+      "date": "2027-02-04",
+      "sport": "rest",
+      "workout_id": null,
+      "name": "Rest",
+      "duration_min": 0,
+      "segments_absolute": []
+    },
+    {
+      "date": "2027-02-05",
+      "sport": "run",
+      "workout_id": "run_long_105",
+      "name": "Long run",
+      "duration_min": 105,
+      "segments_absolute": [
+        {
+          "label": "Long run",
+          "duration_s": 6300,
+          "distance_m": null,
+          "target": "7:10/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-06",
+      "sport": "run",
+      "workout_id": "run_long_105",
+      "name": "Long run",
+      "duration_min": 105,
+      "segments_absolute": [
+        {
+          "label": "Long run",
+          "duration_s": 6300,
+          "distance_m": null,
+          "target": "7:10/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-07",
+      "sport": "run",
+      "workout_id": "run_long_120",
+      "name": "Long run",
+      "duration_min": 120,
+      "segments_absolute": [
+        {
+          "label": "Long run",
+          "duration_s": 7200,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-08",
+      "sport": "rest",
+      "workout_id": null,
+      "name": "Rest",
+      "duration_min": 0,
+      "segments_absolute": []
+    },
+    {
+      "date": "2027-02-09",
+      "sport": "rest",
+      "workout_id": null,
+      "name": "Rest",
+      "duration_min": 0,
+      "segments_absolute": []
+    },
+    {
+      "date": "2027-02-10",
+      "sport": "run",
+      "workout_id": "run_easy_45",
+      "name": "Easy run",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 2700,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-11",
+      "sport": "run",
+      "workout_id": "run_easy_45",
+      "name": "Easy run",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 2700,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-12",
+      "sport": "run",
+      "workout_id": "run_endurance_75",
+      "name": "Endurance run",
+      "duration_min": 75,
+      "segments_absolute": [
+        {
+          "label": "Endurance run",
+          "duration_s": 4500,
+          "distance_m": null,
+          "target": "6:58/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-13",
+      "sport": "run",
+      "workout_id": "run_long_120",
+      "name": "Long run",
+      "duration_min": 120,
+      "segments_absolute": [
+        {
+          "label": "Long run",
+          "duration_s": 7200,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-14",
+      "sport": "run",
+      "workout_id": "run_long_120",
+      "name": "Long run",
+      "duration_min": 120,
+      "segments_absolute": [
+        {
+          "label": "Long run",
+          "duration_s": 7200,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-15",
+      "sport": "run",
+      "workout_id": "run_easy_30",
+      "name": "Easy run",
+      "duration_min": 30,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 1800,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-16",
+      "sport": "rest",
+      "workout_id": null,
+      "name": "Rest",
+      "duration_min": 0,
+      "segments_absolute": []
+    },
+    {
+      "date": "2027-02-17",
+      "sport": "rest",
+      "workout_id": null,
+      "name": "Rest",
+      "duration_min": 0,
+      "segments_absolute": []
+    },
+    {
+      "date": "2027-02-18",
+      "sport": "run",
+      "workout_id": "run_easy_30",
+      "name": "Easy run",
+      "duration_min": 30,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 1800,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-19",
+      "sport": "run",
+      "workout_id": "run_easy_45",
+      "name": "Easy run",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 2700,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-20",
+      "sport": "run",
+      "workout_id": "run_easy_60",
+      "name": "Easy run",
+      "duration_min": 60,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 3600,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-21",
+      "sport": "run",
+      "workout_id": "run_long_120",
+      "name": "Long run",
+      "duration_min": 120,
+      "segments_absolute": [
+        {
+          "label": "Long run",
+          "duration_s": 7200,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-22",
+      "sport": "rest",
+      "workout_id": null,
+      "name": "Rest",
+      "duration_min": 0,
+      "segments_absolute": []
+    },
+    {
+      "date": "2027-02-23",
+      "sport": "run",
+      "workout_id": "run_easy_30",
+      "name": "Easy run",
+      "duration_min": 30,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 1800,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-24",
+      "sport": "run",
+      "workout_id": "run_easy_30",
+      "name": "Easy run",
+      "duration_min": 30,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 1800,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-25",
+      "sport": "run",
+      "workout_id": "run_easy_45",
+      "name": "Easy run",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 2700,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-26",
+      "sport": "run",
+      "workout_id": "run_long_105",
+      "name": "Long run",
+      "duration_min": 105,
+      "segments_absolute": [
+        {
+          "label": "Long run",
+          "duration_s": 6300,
+          "distance_m": null,
+          "target": "7:10/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-27",
+      "sport": "run",
+      "workout_id": "run_easy_45",
+      "name": "Easy run",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 2700,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-28",
+      "sport": "run",
+      "workout_id": "run_easy_45",
+      "name": "Easy run",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 2700,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-03-01",
+      "sport": "run",
+      "workout_id": "run_easy_45",
+      "name": "Easy run",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 2700,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-03-02",
+      "sport": "run",
+      "workout_id": "run_easy_45",
+      "name": "Easy run",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 2700,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-03-03",
+      "sport": "run",
+      "workout_id": "run_easy_45",
+      "name": "Easy run",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 2700,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-03-04",
+      "sport": "run",
+      "workout_id": "run_easy_45",
+      "name": "Easy run",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 2700,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-03-05",
+      "sport": "run",
+      "workout_id": "run_easy_45",
+      "name": "Easy run",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 2700,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-03-06",
+      "sport": "run",
+      "workout_id": "run_easy_45",
+      "name": "Easy run",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 2700,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-03-07",
+      "sport": "run",
+      "workout_id": "run_easy_45",
+      "name": "Easy run",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 2700,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-03-08",
+      "sport": "rest",
+      "workout_id": null,
+      "name": "Rest",
+      "duration_min": 0,
+      "segments_absolute": []
+    },
+    {
+      "date": "2027-03-09",
+      "sport": "rest",
+      "workout_id": null,
+      "name": "Rest",
+      "duration_min": 0,
+      "segments_absolute": []
+    },
+    {
+      "date": "2027-03-10",
+      "sport": "run",
+      "workout_id": "run_easy_45",
+      "name": "Easy run",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 2700,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-03-11",
+      "sport": "run",
+      "workout_id": "run_long_120",
+      "name": "Long run",
+      "duration_min": 120,
+      "segments_absolute": [
+        {
+          "label": "Long run",
+          "duration_s": 7200,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-03-12",
+      "sport": "run",
+      "workout_id": "run_easy_45",
+      "name": "Easy run",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 2700,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-03-13",
+      "sport": "run",
+      "workout_id": "run_easy_45",
+      "name": "Easy run",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 2700,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-03-14",
+      "sport": "run",
+      "workout_id": "run_easy_45",
+      "name": "Easy run",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 2700,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-03-15",
+      "sport": "rest",
+      "workout_id": null,
+      "name": "Rest",
+      "duration_min": 0,
+      "segments_absolute": []
+    },
+    {
+      "date": "2027-03-16",
+      "sport": "run",
+      "workout_id": "run_easy_30",
+      "name": "Easy run",
+      "duration_min": 30,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 1800,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-03-17",
+      "sport": "run",
+      "workout_id": "run_long_90",
+      "name": "Long run",
+      "duration_min": 90,
+      "segments_absolute": [
+        {
+          "label": "Long run",
+          "duration_s": 5400,
+          "distance_m": null,
+          "target": "7:10/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-03-18",
+      "sport": "run",
+      "workout_id": "run_easy_45",
+      "name": "Easy run",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 2700,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-03-19",
+      "sport": "run",
+      "workout_id": "run_easy_45",
+      "name": "Easy run",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 2700,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-03-20",
+      "sport": "run",
+      "workout_id": "run_easy_45",
+      "name": "Easy run",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 2700,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-03-21",
+      "sport": "run",
+      "workout_id": "run_easy_45",
+      "name": "Easy run",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 2700,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-03-22",
+      "sport": "rest",
+      "workout_id": null,
+      "name": "Rest",
+      "duration_min": 0,
+      "segments_absolute": []
+    },
+    {
+      "date": "2027-03-23",
+      "sport": "rest",
+      "workout_id": null,
+      "name": "Rest",
+      "duration_min": 0,
+      "segments_absolute": []
+    },
+    {
+      "date": "2027-03-24",
+      "sport": "rest",
+      "workout_id": null,
+      "name": "Rest",
+      "duration_min": 0,
+      "segments_absolute": []
+    },
+    {
+      "date": "2027-03-25",
+      "sport": "run",
+      "workout_id": "run_endurance_75",
+      "name": "Endurance run",
+      "duration_min": 75,
+      "segments_absolute": [
+        {
+          "label": "Endurance run",
+          "duration_s": 4500,
+          "distance_m": null,
+          "target": "6:58/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-03-26",
+      "sport": "run",
+      "workout_id": "run_long_120",
+      "name": "Long run",
+      "duration_min": 120,
+      "segments_absolute": [
+        {
+          "label": "Long run",
+          "duration_s": 7200,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-03-27",
+      "sport": "run",
+      "workout_id": "run_easy_45",
+      "name": "Easy run",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 2700,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-03-28",
+      "sport": "run",
+      "workout_id": "run_easy_45",
+      "name": "Easy run",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 2700,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-03-29",
+      "sport": "rest",
+      "workout_id": null,
+      "name": "Rest",
+      "duration_min": 0,
+      "segments_absolute": []
+    },
+    {
+      "date": "2027-03-30",
+      "sport": "rest",
+      "workout_id": null,
+      "name": "Rest",
+      "duration_min": 0,
+      "segments_absolute": []
+    },
+    {
+      "date": "2027-03-31",
+      "sport": "rest",
+      "workout_id": null,
+      "name": "Rest",
+      "duration_min": 0,
+      "segments_absolute": []
+    },
+    {
+      "date": "2027-04-01",
+      "sport": "run",
+      "workout_id": "run_endurance_75",
+      "name": "Endurance run",
+      "duration_min": 75,
+      "segments_absolute": [
+        {
+          "label": "Endurance run",
+          "duration_s": 4500,
+          "distance_m": null,
+          "target": "6:58/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-04-02",
+      "sport": "run",
+      "workout_id": "run_long_120",
+      "name": "Long run",
+      "duration_min": 120,
+      "segments_absolute": [
+        {
+          "label": "Long run",
+          "duration_s": 7200,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-04-03",
+      "sport": "run",
+      "workout_id": "run_easy_45",
+      "name": "Easy run",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 2700,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-04-04",
+      "sport": "run",
+      "workout_id": "run_easy_45",
+      "name": "Easy run",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 2700,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-04-05",
+      "sport": "rest",
+      "workout_id": null,
+      "name": "Rest",
+      "duration_min": 0,
+      "segments_absolute": []
+    },
+    {
+      "date": "2027-04-06",
+      "sport": "rest",
+      "workout_id": null,
+      "name": "Rest",
+      "duration_min": 0,
+      "segments_absolute": []
+    },
+    {
+      "date": "2027-04-07",
+      "sport": "run",
+      "workout_id": "run_easy_30",
+      "name": "Easy run",
+      "duration_min": 30,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 1800,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-04-08",
+      "sport": "run",
+      "workout_id": "run_tempo_60",
+      "name": "Tempo intervals",
+      "duration_min": 60,
+      "segments_absolute": [
+        {
+          "label": "Warm-up",
+          "duration_s": 900,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        },
+        {
+          "label": "Tempo intervals",
+          "duration_s": 900,
+          "distance_m": null,
+          "target": "5:44/km",
+          "repeats": 2
+        },
+        {
+          "label": "Recovery",
+          "duration_s": 180,
+          "distance_m": null,
+          "target": "easy",
+          "repeats": 2
+        },
+        {
+          "label": "Cool-down",
+          "duration_s": 540,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-04-09",
+      "sport": "run",
+      "workout_id": "run_long_105",
+      "name": "Long run",
+      "duration_min": 105,
+      "segments_absolute": [
+        {
+          "label": "Long run",
+          "duration_s": 6300,
+          "distance_m": null,
+          "target": "7:10/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-04-10",
+      "sport": "run",
+      "workout_id": "run_easy_45",
+      "name": "Easy run",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 2700,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-04-11",
+      "sport": "run",
+      "workout_id": "run_easy_45",
+      "name": "Easy run",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 2700,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-04-12",
+      "sport": "rest",
+      "workout_id": null,
+      "name": "Rest",
+      "duration_min": 0,
+      "segments_absolute": []
+    },
+    {
+      "date": "2027-04-13",
+      "sport": "rest",
+      "workout_id": null,
+      "name": "Rest",
+      "duration_min": 0,
+      "segments_absolute": []
+    },
+    {
+      "date": "2027-04-14",
+      "sport": "rest",
+      "workout_id": null,
+      "name": "Rest",
+      "duration_min": 0,
+      "segments_absolute": []
+    },
+    {
+      "date": "2027-04-15",
+      "sport": "run",
+      "workout_id": "run_easy_30",
+      "name": "Easy run",
+      "duration_min": 30,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 1800,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-04-16",
+      "sport": "run",
+      "workout_id": "run_long_120",
+      "name": "Long run",
+      "duration_min": 120,
+      "segments_absolute": [
+        {
+          "label": "Long run",
+          "duration_s": 7200,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-04-17",
+      "sport": "run",
+      "workout_id": "run_race_pace_75",
+      "name": "Race-pace run",
+      "duration_min": 75,
+      "segments_absolute": [
+        {
+          "label": "Warm-up",
+          "duration_s": 900,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        },
+        {
+          "label": "Race-pace run",
+          "duration_s": 900,
+          "distance_m": null,
+          "target": "6:00/km",
+          "repeats": 3
+        },
+        {
+          "label": "Recovery",
+          "duration_s": 120,
+          "distance_m": null,
+          "target": "easy",
+          "repeats": 3
+        },
+        {
+          "label": "Cool-down",
+          "duration_s": 540,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-04-18",
+      "sport": "run",
+      "workout_id": "run_easy_45",
+      "name": "Easy run",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 2700,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-04-19",
+      "sport": "rest",
+      "workout_id": null,
+      "name": "Rest",
+      "duration_min": 0,
+      "segments_absolute": []
+    },
+    {
+      "date": "2027-04-20",
+      "sport": "rest",
+      "workout_id": null,
+      "name": "Rest",
+      "duration_min": 0,
+      "segments_absolute": []
+    },
+    {
+      "date": "2027-04-21",
+      "sport": "rest",
+      "workout_id": null,
+      "name": "Rest",
+      "duration_min": 0,
+      "segments_absolute": []
+    },
+    {
+      "date": "2027-04-22",
+      "sport": "rest",
+      "workout_id": null,
+      "name": "Rest",
+      "duration_min": 0,
+      "segments_absolute": []
+    },
+    {
+      "date": "2027-04-23",
+      "sport": "rest",
+      "workout_id": null,
+      "name": "Rest",
+      "duration_min": 0,
+      "segments_absolute": []
+    },
+    {
+      "date": "2027-04-24",
+      "sport": "rest",
+      "workout_id": null,
+      "name": "Rest",
+      "duration_min": 0,
+      "segments_absolute": []
+    }
+  ],
+  "weekly_summary": [
+    {
+      "week_start": "2027-02-01",
+      "minutes_used": 330,
+      "ceiling_minutes": 420
+    },
+    {
+      "week_start": "2027-02-08",
+      "minutes_used": 405,
+      "ceiling_minutes": 420
+    },
+    {
+      "week_start": "2027-02-15",
+      "minutes_used": 285,
+      "ceiling_minutes": 420
+    },
+    {
+      "week_start": "2027-02-22",
+      "minutes_used": 300,
+      "ceiling_minutes": 420
+    },
+    {
+      "week_start": "2027-03-01",
+      "minutes_used": 315,
+      "ceiling_minutes": 420
+    },
+    {
+      "week_start": "2027-03-08",
+      "minutes_used": 300,
+      "ceiling_minutes": 420
+    },
+    {
+      "week_start": "2027-03-15",
+      "minutes_used": 300,
+      "ceiling_minutes": 420
+    },
+    {
+      "week_start": "2027-03-22",
+      "minutes_used": 285,
+      "ceiling_minutes": 420
+    },
+    {
+      "week_start": "2027-03-29",
+      "minutes_used": 285,
+      "ceiling_minutes": 420
+    },
+    {
+      "week_start": "2027-04-05",
+      "minutes_used": 285,
+      "ceiling_minutes": 420
+    },
+    {
+      "week_start": "2027-04-12",
+      "minutes_used": 270,
+      "ceiling_minutes": 420
+    },
+    {
+      "week_start": "2027-04-19",
+      "minutes_used": 0,
+      "ceiling_minutes": 420
+    }
+  ],
+  "model_provenance": [
+    {
+      "parameter": "beginner_z",
+      "value": -1.5,
+      "status": "assumption",
+      "source": "placeholder: z score (against the event's finishers) where a sport starts, before race-day carry-over, when it has no benchmark, no recent hours of its own or in a sport that transfers to it, and the athlete's strongest sport suggests better; its potential then rises linearly with its own recent hours, reaching the strongest-sport rule at reference_weekly_hours (design section 3); not validated"
+    },
+    {
+      "parameter": "bike_ftp_from_20min_factor",
+      "value": 0.95,
+      "status": "assumption",
+      "source": "common field-test convention, FTP ≈ 95 % of 20-minute power; spec §5.3"
+    },
+    {
+      "parameter": "bike_race_fraction_of_ftp",
+      "value": {
+        "ironman_70_3": 0.8
+      },
+      "status": "assumption",
+      "source": "placeholder: sustainable fraction of FTP over the bike leg; not validated"
+    },
+    {
+      "parameter": "bike_speed_model",
+      "value": {
+        "cda_m2": 0.32,
+        "crr": 0.005,
+        "system_mass_kg": 85.0,
+        "air_density_kg_m3": 1.2,
+        "drivetrain_efficiency": 0.975,
+        "gravity_m_s2": 9.81
+      },
+      "status": "assumption",
+      "source": "placeholder flat-course model: power = (½·ρ·CdA·v³ + Crr·m·g·v) / efficiency; rider values are generic, not the athlete's"
+    },
+    {
+      "parameter": "catalogue_placeholder",
+      "value": {
+        "intensity_exponent": 2,
+        "recovery_intensity_pct": 50,
+        "leg_factor": {
+          "swim": 0.2,
+          "bike": 1.0,
+          "run": 1.3
+        },
+        "upper_factor": {
+          "swim": 1.0,
+          "bike": 0.1,
+          "run": 0.1
+        }
+      },
+      "status": "assumption",
+      "source": "placeholder load formula for catalogue v1: 100 · hours · (intensity/100)^exponent per sport, split to legs/upper by these factors; not validated"
+    },
+    {
+      "parameter": "diminishing_returns",
+      "value": {
+        "family": "exponential",
+        "gain_per_stimulus": {
+          "swim": 0.0012,
+          "bike": 0.0012,
+          "run": 0.0012
+        },
+        "scale_z": {
+          "swim": 0.6,
+          "bike": 0.6,
+          "run": 0.6
+        },
+        "power_exponent": 2.0,
+        "logistic_midpoint_z": {
+          "swim": 0.8,
+          "bike": 0.8,
+          "run": 0.8
+        }
+      },
+      "status": "assumption",
+      "source": "placeholder: z gained per unit of stimulus at zero fitness, shrinking as fitness rises; family (exponential | power | logistic) and values not fitted"
+    },
+    {
+      "parameter": "eps_fatigue_boxes",
+      "value": {
+        "overall": 15,
+        "legs": 15,
+        "upper": 5
+      },
+      "status": "decision",
+      "source": "spec §7.4"
+    },
+    {
+      "parameter": "eps_fitness_minutes",
+      "value": {
+        "swim": 1,
+        "bike": 2,
+        "run": 2
+      },
+      "status": "decision",
+      "source": "spec §7.4"
+    },
+    {
+      "parameter": "events_min_n",
+      "value": 200,
+      "status": "assumption",
+      "source": "spec §5.1 proposed default; not tuned"
+    },
+    {
+      "parameter": "events_min_n_pooled",
+      "value": 30,
+      "status": "assumption",
+      "source": "minimum finishers for a pooled curve to be used at all; below it the lookup fails rather than serve a near-flat curve; not tuned"
+    },
+    {
+      "parameter": "fatigue_cap",
+      "value": {
+        "overall": 900,
+        "legs": 800,
+        "upper": 400
+      },
+      "status": "assumption",
+      "source": "placeholder: a session is infeasible if it would push a fatigue component above its cap; not validated"
+    },
+    {
+      "parameter": "fatigue_cost",
+      "value": {
+        "weight": {
+          "overall": 1.0,
+          "legs": 0.5,
+          "upper": 0.25
+        },
+        "exponent": 2
+      },
+      "status": "assumption",
+      "source": "placeholder: daily cost = Σ weight · (fatigue / cap)^exponent, from the fatigue experienced after the day (spec §6.3); not validated"
+    },
+    {
+      "parameter": "fatigue_fitness_relief",
+      "value": 0.3,
+      "status": "assumption",
+      "source": "placeholder: a session's fatigue load is divided by 1 + relief · (fitness in the sports it trains); not validated"
+    },
+    {
+      "parameter": "fatigue_tau_days",
+      "value": {
+        "overall": 7,
+        "legs": 5,
+        "upper": 4
+      },
+      "status": "assumption",
+      "source": "placeholder: overall follows the common 7-day acute-load constant; local components assumed to clear faster; not validated"
+    },
+    {
+      "parameter": "fitness_box_range_pct",
+      "value": {
+        "slower": 5,
+        "faster": 12
+      },
+      "status": "assumption",
+      "source": "spec §7.4 fitness box range per sport: from `slower` % slower than the split at the athlete's start before race-day carry-over (or that start itself when it lies below the curve's slowest 1 %) to `faster` % faster than the potential split (decision RS-6); not tuned"
+    },
+    {
+      "parameter": "fitness_tau_days",
+      "value": {
+        "swim": 42,
+        "bike": 42,
+        "run": 42
+      },
+      "status": "assumption",
+      "source": "impulse-response decay; the form has published support (spec §6.3), the value is a common default and is not fitted"
+    },
+    {
+      "parameter": "ingest_segment_bounds_s",
+      "value": {
+        "ironman_70_3": {
+          "swim": [
+            600,
+            7200
+          ],
+          "t1": [
+            30,
+            3600
+          ],
+          "bike": [
+            5400,
+            28800
+          ],
+          "t2": [
+            30,
+            3600
+          ],
+          "run": [
+            3600,
+            28800
+          ],
+          "total": [
+            10800,
+            61200
+          ]
+        },
+        "marathon": {
+          "total": [
+            7200,
+            43200
+          ]
+        },
+        "half_marathon": {
+          "total": [
+            3400,
+            21600
+          ]
+        },
+        "10k": {
+          "total": [
+            1500,
+            10800
+          ]
+        }
+      },
+      "status": "assumption",
+      "source": "generous plausibility limits for dropping impossible times; these are not race cut-offs"
+    },
+    {
+      "parameter": "missing_benchmark_z_penalty",
+      "value": 0.5,
+      "status": "assumption",
+      "source": "spec §5.2 conservativeness for extrapolated sports, as a z offset below the strongest sport; not validated"
+    },
+    {
+      "parameter": "race_carryover_z",
+      "value": {
+        "ironman_70_3": {
+          "swim": {
+            "bike": 0.1,
+            "run": 0.0
+          },
+          "bike": {
+            "run": 0.6
+          }
+        }
+      },
+      "status": "assumption",
+      "source": "placeholder: z score a later sport loses on race day when an earlier sport of the same event is fully under-trained (scaled by the earlier sport's shortfall from its reference fitness); not validated"
+    },
+    {
+      "parameter": "race_fatigue_penalty_z",
+      "value": {
+        "swim": {
+          "overall": 0.3,
+          "legs": 0.0,
+          "upper": 0.3
+        },
+        "bike": {
+          "overall": 0.3,
+          "legs": 0.3,
+          "upper": 0.0
+        },
+        "run": {
+          "overall": 0.3,
+          "legs": 0.5,
+          "upper": 0.0
+        }
+      },
+      "status": "assumption",
+      "source": "placeholder: z lost on race day per unit of fatigue / cap, by sport and component; not validated"
+    },
+    {
+      "parameter": "recent_training",
+      "value": {
+        "stimulus_per_hour": 50,
+        "leg_factor": {
+          "swim": 0.2,
+          "bike": 1.0,
+          "run": 1.3
+        },
+        "upper_factor": {
+          "swim": 1.0,
+          "bike": 0.1,
+          "run": 0.1
+        }
+      },
+      "status": "assumption",
+      "source": "placeholder: recent weekly hours are converted to a daily stimulus at this rate to set the initial fitness and fatigue (steady state); not validated"
+    },
+    {
+      "parameter": "reference_weekly_hours",
+      "value": {
+        "ironman_70_3": {
+          "swim": 2,
+          "bike": 5,
+          "run": 3
+        },
+        "marathon": {
+          "run": 5
+        },
+        "half_marathon": {
+          "run": 4
+        },
+        "10k": {
+          "run": 3
+        }
+      },
+      "status": "assumption",
+      "source": "placeholder: weekly training hours per sport at which the benchmark conversion factors (bike_race_fraction_of_ftp, run_race_fraction_of_threshold_speed, swim_race_fraction_of_css) are taken to hold; an athlete whose steady-state fitness in a sport is below what these hours give (other sports' hours count through transfer) starts below what the benchmark alone gives, and a sport with no benchmark and fewer hours of its own than this starts closer to beginner_z (design sections 1 to 3); not validated"
+    },
+    {
+      "parameter": "run_race_fraction_of_threshold_speed",
+      "value": {
+        "ironman_70_3": 0.88,
+        "marathon": 0.9,
+        "half_marathon": 0.96,
+        "10k": 1.03
+      },
+      "status": "assumption",
+      "source": "placeholder: race speed as a fraction of threshold speed (70.3 value is off the bike); not validated"
+    },
+    {
+      "parameter": "run_threshold_speed_from_10k_factor",
+      "value": 0.97,
+      "status": "assumption",
+      "source": "placeholder: threshold speed as a fraction of 10 km race speed; not validated"
+    },
+    {
+      "parameter": "run_threshold_speed_from_5k_factor",
+      "value": 0.94,
+      "status": "assumption",
+      "source": "placeholder: threshold speed as a fraction of 5 km race speed; not validated"
+    },
+    {
+      "parameter": "search_eps_retries",
+      "value": 2,
+      "status": "assumption",
+      "source": "decision M3-10: when eps-mode finds no schedule, retry with eps halved, this many times; not tuned"
+    },
+    {
+      "parameter": "session_tolerance",
+      "value": {
+        "base": {
+          "swim": 60,
+          "bike": 90,
+          "run": 60
+        },
+        "per_fitness_z": {
+          "swim": 60,
+          "bike": 120,
+          "run": 70
+        }
+      },
+      "status": "assumption",
+      "source": "placeholder: largest single-session stimulus a sport supports = base + per_fitness_z · fitness; not validated"
+    },
+    {
+      "parameter": "swim_race_fraction_of_css",
+      "value": {
+        "ironman_70_3": 0.95
+      },
+      "status": "assumption",
+      "source": "placeholder: open-water race speed as a fraction of CSS; not validated"
+    },
+    {
+      "parameter": "transfer",
+      "value": {
+        "swim": {
+          "swim": 1.0,
+          "bike": 0.0,
+          "run": 0.0
+        },
+        "bike": {
+          "swim": 0.0,
+          "bike": 1.0,
+          "run": 0.25
+        },
+        "run": {
+          "swim": 0.0,
+          "bike": 0.15,
+          "run": 1.0
+        }
+      },
+      "status": "assumption",
+      "source": "transfer[from][to]; direction has published support (swim highly specific, some cycling-to-running carry-over, spec §6.3); magnitudes are placeholders"
+    },
+    {
+      "parameter": "catalogue",
+      "value": "v1",
+      "status": "assumption",
+      "source": "placeholder numbers from optimiser.catalogue.placeholder (decision M2-8); not fitted"
+    }
+  ],
+  "search_meta": {
+    "mode": "eps",
+    "eps": {
+      "swim_min": null,
+      "bike_min": null,
+      "run_min": 4.0
+    },
+    "eps_scale": 2.0,
+    "retries": 0,
+    "layers": 83,
+    "max_labels": 232,
+    "runtime_s": 0.0
+  },
+  "field": {
+    "source": "synthetic fixture — not real data",
+    "synthetic": true,
+    "pooled": true,
+    "races": 1,
+    "years": "2025"
+  }
+}

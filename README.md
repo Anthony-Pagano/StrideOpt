@@ -81,7 +81,9 @@ requests from `http://localhost:5173` by default (`STRIDEOPT_CORS_ORIGINS`). The
 under-trained athlete's 15-week one about 16–21 s; single runs on one machine) in the measurements of
 [`api/README.md`](api/README.md); see "Status and limits" for what that costs.
 
-To try the interface without Python, run the web app against its built-in mock API:
+To try the interface without Python, run the web app against its built-in mock API, which serves the optimiser's
+plans for sample athletes, computed in advance ([`web/README.md`](web/README.md) also describes the static build of
+this mode that Vercel can host):
 
 ```sh
 cd web
@@ -116,6 +118,7 @@ practical on very small blocks.
 | [`api/`](api) | FastAPI service that runs plan generation as background jobs. |
 | [`web/`](web) | React and TypeScript web app: questionnaire, progress, plan calendar, exports. |
 | [`cli/`](cli) | The `optimiser` command and example profiles. |
+| [`scripts/`](scripts) | The script that precomputes the web demo's plans. |
 | [`benchmarks/`](benchmarks) | The benchmark harness and its generated report. |
 | [`tests/`](tests) | Unit, property, integration and API tests. |
 | [`docs/`](docs) | The specification, the decision log, and the real-data design and quality reports. |
@@ -127,7 +130,7 @@ uv run pytest -q
 cd web && npm test
 ```
 
-At the time of writing these run 1,032 Python tests and 305 web tests. The web app also has Playwright end-to-end
+At the time of writing these run 1,032 Python tests and 258 web tests. The web app also has Playwright end-to-end
 tests; see [`web/README.md`](web/README.md).
 
 [`benchmarks/report.md`](benchmarks/report.md) is generated, never hand-edited. It measures run time and memory

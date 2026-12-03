@@ -1,10 +1,11 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { MemoryRouter } from "react-router";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiBaseUrl } from "../api/client";
 import type { PlanResult, Profile } from "../api/types";
-import { MOCK_EVENTS, SAMPLE_PLAN } from "../mocks/data";
+import { DEMO_PLANS, MOCK_EVENTS } from "../mocks/data";
+import { SAMPLE_PLAN } from "../test/samplePlans";
 import { createHandlers } from "../mocks/handlers";
 import { mockServer } from "../mocks/server";
 import type { WizardData } from "../onboarding/state";
@@ -19,6 +20,10 @@ let clock = 0;
 beforeEach(() => {
   clock = 1_000_000;
   mockServer.use(...createHandlers({ baseUrl: BASE, now: () => clock }));
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 function profile(goalSeconds: number, eventId = "ironman_70_3"): Profile {
@@ -123,13 +128,13 @@ describe("PlanJobRoute", () => {
   });
 
   it("renders the day child route under a finished plan", async () => {
+    const workout = DEMO_PLANS.ironman_70_3?.days.find((d) => d.sport !== "rest");
+    if (!workout) throw new Error("the precomputed 70.3 plan has no workout");
     const id = await createJob(25200);
     clock += 7000;
-    renderApp(`/plans/${id}/days/2027-01-05`);
+    renderApp(`/plans/${id}/days/${workout.date}`);
     expect(await screen.findByRole("heading", { name: "Your plan" })).toBeInTheDocument();
-    expect(
-      await screen.findByRole("dialog", { name: "Threshold intervals" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: workout.name })).toBeInTheDocument();
   });
 });
 
@@ -262,6 +267,20 @@ describe("the race and its field on the plan page", () => {
     serveDoneJob(id, { ...SAMPLE_PLAN, field: null });
     await queryClient.invalidateQueries();
     expect(await within(await planHeader()).findByText(NOT_RECORDED)).toBeVisible();
+  });
+
+  it("in mock mode names the sample athlete of the race's precomputed plan", async () => {
+    vi.stubEnv("VITE_USE_MOCK", "true");
+    const id = await finishedPlan("synthetic-marathon");
+    renderApp(`/plans/${id}`);
+    const header = await planHeader();
+    expect(
+      within(header).getByText(/^Demo: the optimiser's plan for a sample athlete/),
+    ).toBeVisible();
+    expect(
+      await within(header).findByText("Sample athlete: goal 4:00:00; 10 km run in 50:00."),
+    ).toBeVisible();
+    expect(within(header).getByText("Race: Synthetic Marathon (not a real race)")).toBeVisible();
   });
 
   it("names the race by its id, and still states the field, when the events list fails", async () => {

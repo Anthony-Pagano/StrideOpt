@@ -19,7 +19,8 @@ it("shows the demo notice on every page in mock mode", () => {
   render(<App />);
   const notice = screen.getByRole("complementary", { name: "Demo notice" });
   expect(notice).toHaveTextContent(
-    "Demo: plans here are fixed samples from a mock API, not the optimiser's output.",
+    "Demo: plans here are real optimiser output for sample athletes, precomputed; the " +
+      "optimiser does not run on your answers. To run it yourself, see",
   );
   const link = within(notice).getByRole("link", { name: "“Run it” in the README on GitHub" });
   expect(link).toHaveAttribute("href", "https://github.com/Anthony-Pagano/StrideOpt#run-it");
