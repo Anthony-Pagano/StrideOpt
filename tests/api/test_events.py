@@ -14,6 +14,7 @@ from optimiser.events.types import AGE_GROUPS
 
 GENERIC = [("10k", "10 km"), ("half_marathon", "Half marathon"),           # by total race distance
            ("marathon", "Marathon"), ("ironman_70_3", "70.3 triathlon")]
+REAL_SOURCE = "Example results archive (CC BY 4.0)"
 SPECIFIC = ["synthetic-10k", "synthetic-half-marathon", "synthetic-703", "synthetic-marathon"]
 
 
@@ -44,9 +45,10 @@ def test_events_all_includes_specific_races(client):
     assert client.get("/api/events?all=false").json() == client.get("/api/events").json()
 
 
-def _copy_db_without(tmp_path, api_settings, *, generic: bool, pooled: bool = True):
+def _copy_db_without(tmp_path, api_settings, *, generic: bool, pooled: bool = True,
+                     real_marathon: bool = False):
     from dataclasses import replace
-    from sqlalchemy import delete
+    from sqlalchemy import delete, update
     from sqlalchemy.orm import Session
     from optimiser.events.db import Event, EventDistribution, open_db
 
@@ -59,6 +61,9 @@ def _copy_db_without(tmp_path, api_settings, *, generic: bool, pooled: bool = Tr
         if not pooled:
             session.execute(delete(EventDistribution).where(
                 EventDistribution.event_id.is_(None), EventDistribution.event_type == "marathon"))
+        if real_marathon:  # as the M7 ingest leaves a type: real curves only
+            session.execute(update(EventDistribution).where(
+                EventDistribution.event_type == "marathon").values(source=REAL_SOURCE))
         session.commit()
     engine.dispose()
     return replace(api_settings, events_db=path)
@@ -82,6 +87,40 @@ def test_startup_warns_once_when_the_database_has_no_generic_race(api_settings, 
     assert warnings[0].getMessage() == (
         f"events database {settings.events_db} has no generic race (it was built before generic "
         f"races existed); rebuild it with: uv run optimiser events build-fixture --db {settings.events_db}")
+
+
+def _startup_warnings(settings, caplog) -> list[logging.LogRecord]:
+    with caplog.at_level(logging.WARNING, logger="api.main"):
+        with TestClient(create_app(settings)) as c:
+            assert c.get("/api/events").status_code == 200
+    return [rec for rec in caplog.records if rec.name == "api.main"]
+
+
+def test_startup_on_a_real_database_without_generic_races_points_to_the_ingest(api_settings, tmp_path,
+                                                                               caplog):
+    settings = _copy_db_without(tmp_path, api_settings, generic=False, real_marathon=True)
+    warnings = _startup_warnings(settings, caplog)
+    assert [rec.levelno for rec in warnings] == [logging.WARNING]
+    message = warnings[0].getMessage()
+    assert message.startswith(f"events database {settings.events_db} has no generic race (it was built "
+                              "before generic races existed); re-run the ingest that built it")
+    assert "python -m optimiser.events.ingest" in message
+    assert "would replace its real results with synthetic ones" in message
+    assert "uv run optimiser events build-fixture" not in message
+    assert "rebuild it with" not in message
+
+
+def test_startup_on_a_database_without_curves_suggests_the_fixture(api_settings, tmp_path, caplog):
+    from dataclasses import replace
+    from optimiser.events.db import open_db
+
+    path = tmp_path / "empty.sqlite3"
+    open_db(path).dispose()                                             # the tables, no events, no curves
+    settings = replace(api_settings, events_db=path)
+    warnings = _startup_warnings(settings, caplog)
+    assert [rec.getMessage() for rec in warnings] == [
+        f"events database {path} has no generic race (it was built before generic races existed); "
+        f"rebuild it with: uv run optimiser events build-fixture --db {path}"]
 
 
 def test_startup_does_not_warn_on_a_database_with_generic_races(api_settings, caplog):
@@ -122,8 +161,10 @@ def test_one_event_whose_field_fails_is_listed_without_one(client, monkeypatch, 
         e = events[eid]
         assert (e.field_source, e.field_synthetic, e.field_races, e.field_years) == ("", False, 0, "")
     assert events["10k"].field_synthetic and events["synthetic-marathon"].field_synthetic
-    assert [rec.getMessage() for rec in caplog.records if rec.name == "api.main"] == [
-        "event marathon: could not describe its field"]
+    logged = [rec for rec in caplog.records if rec.name == "api.main"]
+    assert [(rec.getMessage(), rec.levelno) for rec in logged] == [
+        ("event marathon: could not describe its field", logging.ERROR)]
+    assert logged[0].exc_info is not None and logged[0].exc_info[0] is ValueError
 
 
 def test_the_all_parameter_keeps_its_public_name(client):

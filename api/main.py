@@ -22,6 +22,7 @@ from fastapi.responses import JSONResponse
 from starlette.datastructures import State
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from api.exports import to_csv, to_ics
@@ -43,7 +44,9 @@ from api.worker import ignore_sigint, run_job
 from optimiser.catalogue.schema import load_catalogue
 from optimiser.config.loader import load_config
 from optimiser.events.db import (
+    SYNTHETIC_SOURCE,
     DistributionNotFound,
+    EventDistribution,
     EventNotFound,
     NotAnEventsDatabase,
     field_info,
@@ -136,6 +139,27 @@ class JsonServerErrors:
             await response(scope, receive, send)
 
 
+def warn_no_generic_race(events_db: Path, sources: set[str]) -> None:
+    """Log how to give a database built before generic races existed its generic races.
+    Only a fixture database (every curve synthetic, or none) is told to rebuild the
+    fixture: build-fixture would replace a real database's results with synthetic ones."""
+    parts = {part for source in sources for part in source.split("; ")}
+    if parts <= {SYNTHETIC_SOURCE}:
+        logger.warning(
+            "events database %s has no generic race (it was built before generic races "
+            "existed); rebuild it with: uv run optimiser events build-fixture --db %s",
+            events_db, events_db,
+        )
+    else:
+        logger.warning(
+            "events database %s has no generic race (it was built before generic races "
+            "existed); re-run the ingest that built it (python -m optimiser.events.ingest ... "
+            "--db %s), which adds them. Do not use events build-fixture on it: that would "
+            "replace its real results with synthetic ones.",
+            events_db, events_db,
+        )
+
+
 def stop_workers(pool: ProcessPoolExecutor) -> None:
     """Terminate the pool's worker processes now, even mid-job."""
     terminate = getattr(pool, "terminate_workers", None)
@@ -182,16 +206,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             # Startup check only: routes open their own engine per request (events_session).
             with events_session(settings.events_db) as session:
                 has_generic = bool(list_events(session, generic_only=True))
+                sources = set(session.scalars(select(EventDistribution.source).distinct()))
         except NotAnEventsDatabase as exc:
             raise RuntimeError(
                 f"{exc}. Build one with: uv run optimiser events build-fixture --db {settings.events_db}"
             ) from exc
         if not has_generic:
-            logger.warning(
-                "events database %s has no generic race (it was built before generic races "
-                "existed); rebuild it with: uv run optimiser events build-fixture --db %s",
-                settings.events_db, settings.events_db,
-            )
+            warn_no_generic_race(settings.events_db, sources)
         store = JobStore(settings.jobs_db)
         store.fail_unfinished(RESTARTED, time.time())
         app.state.config = config
@@ -246,7 +267,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 except (DistributionNotFound, EventNotFound):
                     pass
                 except Exception:  # one event's field never fails the whole list
-                    logger.warning("event %s: could not describe its field", e.id, exc_info=True)
+                    logger.exception("event %s: could not describe its field", e.id)
                 out.append(EventOut(
                     id=e.id,
                     name=e.name,
