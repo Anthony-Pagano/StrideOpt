@@ -4,6 +4,9 @@
 
 An endurance training schedule optimiser: from a goal race, a goal time and a few benchmarks, one search over every day of the block returns a dated plan of workouts with absolute targets.
 
+**Live demo: [stride-opt.vercel.app](https://stride-opt.vercel.app)** — the web app with the optimiser's own plans for
+sample athletes, computed in advance; the optimiser does not run on your answers there ("Run it" below runs it for real).
+
 ![The web app's plan view in demo mode: a 70.3 triathlon plan headed "On track: predicted 5:30 vs goal 5:30", with the demo note, the sample athlete, the race, the synthetic field, the predicted swim, bike and run splits, and the calendar's weeks 5 to 9 (weeks 1 to 4 not shown) of run, bike, brick and swim workouts, each with its duration, ending with a lighter week 9](docs/images/plan-calendar.png)
 
 *The plan view of the web app's demo: the optimiser's own 70.3 plan for a sample athlete, computed in advance, with
