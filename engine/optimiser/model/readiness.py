@@ -24,10 +24,20 @@ class Readiness:
     now: tuple[float, ...]                     # steady-state fitness at the athlete's recent weekly hours
     reference: tuple[float, ...]               # steady-state fitness at the event's reference weekly hours
     carryover: tuple[tuple[float, ...], ...]   # carryover[earlier][later], z; 0.0 where nothing is configured
+    recent_hours: tuple[float, ...]            # the athlete's recent weekly hours per sport
+    reference_hours: tuple[float, ...]         # the event's reference weekly hours per sport
 
     def deficit(self) -> tuple[float, ...]:
         """max(0, reference - now) per sport."""
         return tuple(max(0.0, r - n) for r, n in zip(self.reference, self.now))
+
+    def training_shortfall(self) -> tuple[float, ...]:
+        """Per sport: max(0, 1 - recent hours / reference hours), 0.0 where the reference hours are 0.
+
+        Linear in the sport's own hours; training in other sports gives no credit (design section 3).
+        """
+        return tuple(max(0.0, 1.0 - h / ref) if ref > 0.0 else 0.0
+                     for h, ref in zip(self.recent_hours, self.reference_hours))
 
     def carryover_penalty(self, fitness: Sequence[float]) -> tuple[float, ...]:
         """Per sport s: sum over earlier sports t of carryover[t][s] * max(0, 1 - fitness[t] / reference[t])."""
@@ -119,11 +129,13 @@ def compute_readiness(event: EventType, recent_weekly_hours: RecentWeeklyHours, 
     sports = tuple(event.sports)
     reference_hours = _reference_hours(event, config)
     carryover = _carryover(event, config)
-    now = steady_state_levels(sports, {s: float(getattr(recent_weekly_hours, s)) for s in sports}, config)
+    recent_hours = {s: float(getattr(recent_weekly_hours, s)) for s in sports}
+    now = steady_state_levels(sports, recent_hours, config)
     reference = steady_state_levels(sports, reference_hours, config)
     for t, sport in enumerate(sports):
         if reference[t] <= 0.0 and any(carryover[t]):
             raise ConfigError(
                 f"race_carryover_z for {event.name!r} starts from {sport!r}, whose reference fitness is 0 "
                 f"(reference_weekly_hours gives it no training)")
-    return Readiness(sports, now, reference, carryover)
+    return Readiness(sports, now, reference, carryover, tuple(recent_hours[s] for s in sports),
+                     tuple(reference_hours[s] for s in sports))

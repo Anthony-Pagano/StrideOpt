@@ -105,7 +105,7 @@ def compute_baseline(anchors: Anchors, distributions: EventDistributions, config
     deficit = dict(zip(readiness.sports, readiness.deficit()))
     carryover = {s: float(c) for s, c in zip(readiness.sports, readiness.carryover_penalty(readiness.now))}
     reference = dict(zip(readiness.sports, readiness.reference))
-    now = dict(zip(readiness.sports, readiness.now))
+    training_shortfall = dict(zip(readiness.sports, readiness.training_shortfall()))
 
     benchmarks: dict[Sport, tuple[float, float, bool]] = {}     # sport -> (benchmark split, potential z, clamped)
     for sport in event.sports:
@@ -129,10 +129,9 @@ def compute_baseline(anchors: Anchors, distributions: EventDistributions, config
             potential_split = dist.z_to_time(potential_z)
         else:
             # from today's rule (strongest less the penalty) toward a beginner's potential, in proportion to how far
-            # recent training in the sport falls short of the reference; never above today's rule (design section 3)
-            ref = reference[sport]
-            shortfall = max(0.0, 1.0 - now[sport] / ref) if ref > 0.0 else 0.0
-            z_target = strongest - shortfall * max(0.0, strongest - (beginner_z + ref))
+            # recent hours in this sport fall short of the event's reference hours for it (linear in hours, no
+            # credit from other sports); never above today's rule (design section 3)
+            z_target = strongest - training_shortfall[sport] * max(0.0, strongest - (beginner_z + reference[sport]))
             potential_split = dist.z_to_time(z_target)
             potential_z = dist.time_to_z(potential_split)
             benchmark, clamped = None, abs(z_target) > Z_MAX

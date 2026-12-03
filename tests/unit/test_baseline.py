@@ -177,7 +177,7 @@ def test_no_jump_at_the_reference_volume_or_at_zero_hours():            # accept
     no_bike = REPORTED["anchors"]
     zero = {"swim": 1, "bike": 0, "run": 0}
     assert finish(no_bike, zero | {"bike": 1e-6}) <= finish(no_bike, zero) < finish(no_bike, zero | {"bike": 1e-6}) + 1.0
-    # continuous but steep near 0 hours (design, Known limits): 0.05 h a week moves the finish by 127.7 s today; the
+    # continuous but steep near 0 hours (design, Known limits): 0.05 h a week moves the finish by 82.9 s today; the
     # bound guards against a jump, not against the steepness
     assert finish(no_bike, zero | {"bike": 0.05}) <= finish(no_bike, zero) < finish(no_bike, zero | {"bike": 0.05}) + 150
     # a missing bike benchmark at the bike reference: the potential moves from the beginner side to today's rule
@@ -220,6 +220,21 @@ def test_a_trained_athlete_without_a_bike_benchmark_keeps_todays_baseline(anchor
     got = {s: (v.z, v.split_s, v.anchor, v.extrapolated, v.clamped, v.benchmark_split_s) for s, v in b.sports.items()}
     assert got == MISSING_BIKE_TODAY[anchors]
     assert b.sports["bike"].potential_z == b.sports["bike"].z                     # no deficit, no carry-over
+
+def test_a_missing_sport_moves_from_the_beginner_side_linearly_in_its_own_hours():
+    # z_target = S − shortfall × max(0, S − B), shortfall = 1 − bike hours / 5 (design section 3)
+    dists = fixture_distributions("synthetic-703", "M", "18-24")
+    bike = dists.segments["bike"]
+    zero = reported().sports
+    strongest = zero["swim"].potential_z - physio_config().value("missing_benchmark_z_penalty")
+    beginner_side = physio_config().value("beginner_z") + reported().readiness.reference[1]
+    for hours, shortfall in ((1.0, 0.8), (2.5, 0.5), (4.0, 0.2)):
+        for other in ({"swim": 1, "run": 0}, {"swim": 9, "run": 9}):    # other sports give no credit
+            b = compute_baseline(REPORTED["anchors"], dists, physio_config(),
+                                 RecentWeeklyHours(bike=hours, **other)).sports["bike"]
+            target = strongest - shortfall * (strongest - beginner_side)
+            assert b.potential_z == bike.time_to_z(bike.z_to_time(target))
+
 
 def test_a_missing_sport_with_a_weak_best_sport_keeps_todays_rule_at_any_volume():
     dists = fixture_distributions("synthetic-703", "M", "18-24")

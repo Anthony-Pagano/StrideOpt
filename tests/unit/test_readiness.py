@@ -34,6 +34,21 @@ def test_reference_for_the_70_3():
     assert r.deficit() == pytest.approx((0.141, 0.660, 0.584), abs=1e-3)
 
 
+def test_training_shortfall_is_linear_in_the_sports_own_hours():
+    # 1 − recent hours / reference hours per sport (2 / 5 / 3 for the 70.3), never below 0; no credit from other sports
+    r = compute_readiness(event_type("ironman_70_3"), RecentWeeklyHours(swim=1, bike=2.5, run=6), physio_config())
+    assert r.recent_hours == (1.0, 2.5, 6.0) and r.reference_hours == (2.0, 5.0, 3.0)
+    assert r.training_shortfall() == (0.5, 0.5, 0.0)
+    zero = compute_readiness(event_type("ironman_70_3"), RecentWeeklyHours(swim=0, bike=0, run=20), physio_config())
+    assert zero.training_shortfall() == (1.0, 1.0, 0.0)          # 20 h of running gives the bike no credit
+
+
+def test_training_shortfall_is_0_for_a_sport_with_no_reference_hours():
+    config = physio_config(reference_weekly_hours={"ironman_70_3": {"swim": 2, "bike": 5, "run": 0}})
+    r = compute_readiness(event_type("ironman_70_3"), RecentWeeklyHours(swim=0, bike=0, run=0), config)
+    assert r.training_shortfall() == (1.0, 1.0, 0.0)
+
+
 def test_carryover_penalty_for_the_reported_case():
     r = compute_readiness(event_type("ironman_70_3"), RecentWeeklyHours(swim=1, bike=0, run=0), physio_config())
     swim, bike, run = r.carryover_penalty(r.now)
