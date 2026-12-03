@@ -47,7 +47,7 @@ A non-numeric value or one that is 0 or less stops startup with a message naming
 | `GET /api/events` | The generic races (one per distance), or every event if the database has none. `?all=true` lists every event, generic ones first; `?all=` takes only `true` or `false` (else 422). Fields: `id`, `name`, `event_type`, `location`, `sports`, `generic`, `field_source`, `field_synthetic`, `field_races`, `field_years`. |
 | `GET /api/events/{id}/strata` | `{"genders": [...], "age_groups": [...]}`, only values the events DB can plan for. Unknown id: 404. |
 | `POST /api/plans` | Validates the profile, creates a job, returns `202 {"job_id"}`. |
-| `GET /api/plans/{id}` | Status, `progress` (0 to 1), `error`, and `result` when done. Unknown id: 404. |
+| `GET /api/plans/{id}` | Status, `progress` (0 to 1), `error`, `result` when done, and `goal_event_id` (the race the plan was requested for, at every status). Unknown id: 404. |
 | `GET /api/plans/{id}/export.csv` | `date,sport,workout_name,duration_min,targets`, one row per day, rest included. |
 | `GET /api/plans/{id}/export.ics` | One all-day `VEVENT` per non-rest day. |
 

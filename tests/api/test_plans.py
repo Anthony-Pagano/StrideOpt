@@ -54,6 +54,21 @@ def test_strata_and_a_plan_for_a_generic_race(client):
     assert len(PlanResultOut.model_validate(body["result"]).days) == 7
 
 
+def test_status_names_the_race_for_a_queued_and_a_finished_job(client):
+    # Created straight in the store after startup and never submitted: it stays queued.
+    queued = client.app.state.store.create(
+        engine_profile_json(goal_event_id="marathon"), time.time()
+    )
+    body = client.get(f"/api/plans/{queued}").json()
+    assert body["status"] == "queued"
+    assert body["goal_event_id"] == "marathon"
+
+    done = post_plan(client, profile_body(goal_event_id="ironman_70_3"))
+    body = wait_for(client, done)
+    assert body["status"] == "done", body
+    assert body["goal_event_id"] == "ironman_70_3"
+
+
 def test_status_progression(client):
     job_id = post_plan(client, profile_body())
     seen: list[dict] = []
@@ -128,6 +143,7 @@ def test_restart_marks_unfinished_failed(api_settings):
             assert body["status"] == "failed"
             assert body["error"] == "server restarted"
             assert body["result"] is None
+            assert body["goal_event_id"] == "synthetic-703"
 
 
 def test_jobs_survive_restart(api_settings):

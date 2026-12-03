@@ -117,6 +117,7 @@ class PlanResultOut(_Model):
 
 class JobStatusOut(_Model):
     job_id: str
+    goal_event_id: str
     status: Literal["queued", "running", "done", "failed"]
     progress: float
     error: str | None
