@@ -11,7 +11,7 @@ const wizard = (eventId: string) => ({
 
 describe("benchmarks step", () => {
   it("benchmarks step shows only the sports in the event", async () => {
-    renderApp("/setup/benchmarks", { wizard: wizard("synthetic-marathon") });
+    renderApp("/setup/benchmarks", { wizard: wizard("marathon") });
     expect(
       await screen.findByRole("group", { name: "Run" }),
     ).toBeInTheDocument();
@@ -25,7 +25,7 @@ describe("benchmarks step", () => {
 
   it("rejects t400 < 2×t200 with the exact message", async () => {
     const { user } = renderApp("/setup/benchmarks", {
-      wizard: wizard("synthetic-703"),
+      wizard: wizard("ironman_70_3"),
     });
     await user.type(await screen.findByLabelText("400 m time"), "3:00");
     await user.type(screen.getByLabelText("200 m time"), "2:00");
@@ -41,7 +41,7 @@ describe("benchmarks step", () => {
 
   it("requires at least one benchmark", async () => {
     const { user } = renderApp("/setup/benchmarks", {
-      wizard: wizard("synthetic-703"),
+      wizard: wizard("ironman_70_3"),
     });
     await user.click(
       await screen.findByLabelText("I don't have a bike benchmark"),
@@ -56,7 +56,7 @@ describe("benchmarks step", () => {
 
   it("saves valid benchmarks and moves to recent training", async () => {
     const { user } = renderApp("/setup/benchmarks", {
-      wizard: wizard("synthetic-marathon"),
+      wizard: wizard("marathon"),
     });
     await user.type(await screen.findByLabelText("Run time"), "21:00");
     await user.click(screen.getByLabelText("5 km"));
@@ -68,7 +68,7 @@ describe("benchmarks step", () => {
 
   it("shows a field error for a bad run time", async () => {
     const { user } = renderApp("/setup/benchmarks", {
-      wizard: wizard("synthetic-marathon"),
+      wizard: wizard("marathon"),
     });
     await user.type(await screen.findByLabelText("Run time"), "abc");
     await user.click(screen.getByRole("button", { name: "Next" }));

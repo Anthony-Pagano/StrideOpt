@@ -1,8 +1,10 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it } from "vitest";
 import { apiBaseUrl } from "../api/client";
 import type { Profile } from "../api/types";
+import { MOCK_EVENTS } from "../mocks/data";
 import { createHandlers } from "../mocks/handlers";
 import { mockServer } from "../mocks/server";
 import type { WizardData } from "../onboarding/state";
@@ -20,7 +22,7 @@ beforeEach(() => {
 
 function profile(goalSeconds: number): Profile {
   return {
-    goal_event_id: "synthetic-703",
+    goal_event_id: "ironman_70_3",
     goal_time_seconds: goalSeconds,
     block_start_date: "2027-01-04",
     race_date: "2027-04-25",
@@ -48,7 +50,7 @@ async function createJob(goalSeconds: number): Promise<string> {
 
 function completeWizard(goalSeconds: number): WizardData {
   return {
-    goal: { eventId: "synthetic-703", goalSeconds },
+    goal: { eventId: "ironman_70_3", goalSeconds },
     dates: { start: "2027-01-04", race: "2027-04-25" },
     hours: { ceiling: 10 },
     athlete: { gender: "female", ageGroup: "35-39" },
@@ -127,6 +129,46 @@ describe("PlanJobRoute", () => {
     expect(
       await screen.findByRole("dialog", { name: "Threshold intervals" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("the race's field in the plan's assumptions", () => {
+  const SYNTHETIC =
+    "Compared against a synthetic field of finishers, not real race results.";
+
+  async function generateFromReview(): Promise<HTMLElement> {
+    const { user } = renderApp("/setup/review", { wizard: completeWizard(25200) });
+    await user.click(await screen.findByRole("button", { name: "Generate plan" }));
+    await screen.findByRole("heading", { name: "Building your plan" });
+    clock += 7000;
+    await screen.findByRole("heading", { name: "Your plan" }, { timeout: 3000 });
+    const summary = screen.getByText("Model assumptions", { exact: true });
+    const details = summary.closest("details");
+    if (!details) throw new Error("no assumptions section");
+    return details;
+  }
+
+  it("states the field of the race the plan was made for", async () => {
+    const details = await generateFromReview();
+    expect(within(details).getByText(SYNTHETIC)).toBeInTheDocument();
+  });
+
+  it("states no field when the race is not in the events list", async () => {
+    mockServer.use(
+      http.get("*/api/events", () =>
+        HttpResponse.json(MOCK_EVENTS.filter((e) => e.id !== "ironman_70_3")),
+      ),
+    );
+    const details = await generateFromReview();
+    expect(within(details).queryByText(/^Compared against/)).not.toBeInTheDocument();
+  });
+
+  it("states no field for a plan this tab did not create (the API does not say its race)", async () => {
+    const id = await createJob(25200);
+    clock += 7000;
+    renderApp(`/plans/${id}`);
+    await screen.findByRole("heading", { name: "Your plan" });
+    expect(screen.queryByText(/^Compared against/)).not.toBeInTheDocument();
   });
 });
 

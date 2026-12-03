@@ -10,7 +10,16 @@ import { Splits } from "./Splits";
 import { ViewToggle, type PlanViewMode } from "./ViewToggle";
 import { buildWeeks } from "./weeks";
 
-export function PlanView({ jobId, result }: { jobId: string; result: PlanResult }) {
+export function PlanView({
+  jobId,
+  result,
+  field = null,
+}: {
+  jobId: string;
+  result: PlanResult;
+  /** The sentence on the field the plan's race is compared against, if known. */
+  field?: string | null;
+}) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     headingRef.current?.focus();
@@ -37,7 +46,7 @@ export function PlanView({ jobId, result }: { jobId: string; result: PlanResult 
       <ExportButtons jobId={jobId} />
       <ViewToggle mode={mode} onChange={setChosen} />
       {mode === "grid" ? <PlanCalendar weeks={weeks} /> : <PlanList weeks={weeks} />}
-      <ModelAssumptions rows={result.model_provenance} />
+      <ModelAssumptions rows={result.model_provenance} field={field} />
     </section>
   );
 }

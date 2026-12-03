@@ -22,7 +22,7 @@ function makeWrapper(): (props: { children: ReactNode }) => ReactNode {
 
 function profile(goalSeconds: number): Profile {
   return {
-    goal_event_id: "synthetic-703",
+    goal_event_id: "ironman_70_3",
     goal_time_seconds: goalSeconds,
     block_start_date: "2027-01-04",
     race_date: "2027-04-25",
@@ -84,7 +84,7 @@ describe("queries", () => {
   });
 
   it("useStrata loads once an id is given", async () => {
-    const { result } = renderHook(() => useStrata("synthetic-703"), { wrapper: makeWrapper() });
+    const { result } = renderHook(() => useStrata("ironman_70_3"), { wrapper: makeWrapper() });
     await waitFor(() => {
       expect(result.current.isSuccess).toBe(true);
     });

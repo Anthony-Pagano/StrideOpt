@@ -18,8 +18,16 @@ test("full flow: onboarding → plan → detail → exports", async ({ page }) =
   // Goal. Keyboard: pick the race, Tab to the goal time, type, Enter.
   await expect(page.getByRole("heading", { level: 1, name: "Your goal" })).toBeVisible();
   const race = page.getByLabel("Goal race");
-  await expect(race.locator("option[value='synthetic-703']")).toBeAttached();
-  await race.selectOption("synthetic-703");
+  await expect(race.locator("option[value='ironman_70_3']")).toBeAttached();
+  await race.selectOption("ironman_70_3");
+  // The field behind the race is stated, and the fixture's field is synthetic.
+  const field = page.getByText(
+    "Compared against a synthetic field of finishers, not real race results.",
+  );
+  await expect(field).toBeVisible();
+  const fieldId = await field.getAttribute("id");
+  expect(fieldId).toBeTruthy();
+  expect(await race.getAttribute("aria-describedby")).toContain(fieldId);
   await expectNoSeriousViolations(page, "goal step");
   await race.focus();
   await page.keyboard.press("Tab");
@@ -89,6 +97,11 @@ test("full flow: onboarding → plan → detail → exports", async ({ page }) =
   await expectNoSeriousViolations(page, "plan view");
   await page.getByText("Model assumptions", { exact: true }).click();
   await expect(page.getByRole("region", { name: "Model assumptions table" })).toBeVisible();
+  await expect(
+    page.locator("details").getByText(
+      "Compared against a synthetic field of finishers, not real race results.",
+    ),
+  ).toBeVisible();
   await expectNoSeriousViolations(page, "plan view with model assumptions open");
 
   // Workout detail

@@ -18,7 +18,7 @@ async function doneJob(): Promise<string> {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      goal_event_id: "synthetic-703",
+      goal_event_id: "ironman_70_3",
       goal_time_seconds: 25200,
       block_start_date: "2027-01-04",
       race_date: "2027-04-25",

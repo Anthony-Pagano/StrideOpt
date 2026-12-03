@@ -10,7 +10,7 @@ const BASE = apiBaseUrl();
 
 function profile(goalSeconds: number): Profile {
   return {
-    goal_event_id: "synthetic-703",
+    goal_event_id: "ironman_70_3",
     goal_time_seconds: goalSeconds,
     block_start_date: "2027-01-04",
     race_date: "2027-04-25",
@@ -115,25 +115,59 @@ describe("handlers", () => {
   it("serves health, events and strata", async () => {
     expect(await (await fetch(`${BASE}/api/health`)).json()).toEqual({ status: "ok" });
     expect(await (await fetch(`${BASE}/api/events`)).json()).toEqual(MOCK_EVENTS);
-    const strata = await fetch(`${BASE}/api/events/synthetic-marathon/strata`);
+    const strata = await fetch(`${BASE}/api/events/marathon/strata`);
     expect(await strata.json()).toEqual(MOCK_STRATA);
   });
 
-  it("has the two synthetic events", () => {
+  it("has the fixture's four generic races, all with a synthetic field", () => {
     expect(MOCK_EVENTS).toEqual([
       {
-        id: "synthetic-703",
-        name: "Synthetic 70.3 (not a real race)",
-        event_type: "ironman_70_3",
-        location: "Nowhere",
-        sports: ["swim", "bike", "run"],
+        id: "10k",
+        name: "10 km",
+        event_type: "10k",
+        location: "",
+        sports: ["run"],
+        generic: true,
+        field_source: "synthetic fixture — not real data",
+        field_synthetic: true,
+        field_races: 1,
+        field_years: "2025",
       },
       {
-        id: "synthetic-marathon",
-        name: "Synthetic Marathon (not a real race)",
-        event_type: "marathon",
-        location: "Nowhere",
+        id: "half_marathon",
+        name: "Half marathon",
+        event_type: "half_marathon",
+        location: "",
         sports: ["run"],
+        generic: true,
+        field_source: "synthetic fixture — not real data",
+        field_synthetic: true,
+        field_races: 1,
+        field_years: "2025",
+      },
+      {
+        id: "ironman_70_3",
+        name: "70.3 triathlon",
+        event_type: "ironman_70_3",
+        location: "",
+        sports: ["swim", "bike", "run"],
+        generic: true,
+        field_source: "synthetic fixture — not real data",
+        field_synthetic: true,
+        field_races: 1,
+        field_years: "2025",
+      },
+      {
+        id: "marathon",
+        name: "Marathon",
+        event_type: "marathon",
+        location: "",
+        sports: ["run"],
+        generic: true,
+        field_source: "synthetic fixture — not real data",
+        field_synthetic: true,
+        field_races: 1,
+        field_years: "2025",
       },
     ]);
   });

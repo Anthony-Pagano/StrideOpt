@@ -52,9 +52,13 @@ The mock decides the outcome of a plan request from the seconds part of the goal
 | `:03` | The request is rejected with 422 "goal_time_seconds: mock validation error". |
 | anything else | Done, goal reached (2 min under). |
 
-The mock always returns the same fixed block (2027-01-04 to 2027-04-25), re-anchored to the goal time you enter. Its events are `synthetic-703` and `synthetic-marathon`.
+The mock always returns the same fixed block (2027-01-04 to 2027-04-25), re-anchored to the goal time you enter. Its events are the four generic races a freshly built events fixture lists, in the same order and with the same fields: `10k` ("10 km"), `half_marathon` ("Half marathon"), `ironman_70_3` ("70.3 triathlon") and `marathon` ("Marathon"), each with a synthetic field.
 
 The mock always returns the 70.3 sample plan with a 10 h ceiling, whatever was entered (even for a marathon goal); the plan view labels it as a sample. Mock jobs live in the page, so reloading `/plans/:id` in mock mode shows "Plan not found"; reload-resume can only be shown against the real API.
+
+## The race's field
+
+Under the goal race, and in the plan's "Model assumptions", one sentence says what the race is compared against: a synthetic field (`field_synthetic`), or the number of real races, their years and the source. A race whose type has no field (`field_races` 0) gets no sentence. The API's plan status does not say which race a plan was made for, so the plan view knows it only for plans created in the same tab; after a reload, or for a plan made elsewhere, the sentence is left out.
 
 ## Running against the real API
 

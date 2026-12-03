@@ -27,17 +27,43 @@
       "get": {
         "summary": "Events",
         "operationId": "events_api_events_get",
+        "parameters": [
+          {
+            "name": "all",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string",
+              "default": "false",
+              "title": "All"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/EventOut"
                   },
-                  "type": "array",
                   "title": "Response Events Api Events Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -277,7 +303,7 @@
             "anyOf": [
               {
                 "type": "number",
-                "exclusiveMinimum": 0.0
+                "exclusiveMinimum": 0
               },
               {
                 "type": "null"
@@ -289,7 +315,7 @@
             "anyOf": [
               {
                 "type": "number",
-                "exclusiveMinimum": 0.0
+                "exclusiveMinimum": 0
               },
               {
                 "type": "null"
@@ -428,6 +454,26 @@
             },
             "type": "array",
             "title": "Sports"
+          },
+          "generic": {
+            "type": "boolean",
+            "title": "Generic"
+          },
+          "field_source": {
+            "type": "string",
+            "title": "Field Source"
+          },
+          "field_synthetic": {
+            "type": "boolean",
+            "title": "Field Synthetic"
+          },
+          "field_races": {
+            "type": "integer",
+            "title": "Field Races"
+          },
+          "field_years": {
+            "type": "string",
+            "title": "Field Years"
           }
         },
         "additionalProperties": false,
@@ -437,7 +483,12 @@
           "name",
           "event_type",
           "location",
-          "sports"
+          "sports",
+          "generic",
+          "field_source",
+          "field_synthetic",
+          "field_races",
+          "field_years"
         ],
         "title": "EventOut"
       },
@@ -626,7 +677,7 @@
           },
           "goal_time_seconds": {
             "type": "number",
-            "exclusiveMinimum": 0.0,
+            "exclusiveMinimum": 0,
             "title": "Goal Time Seconds"
           },
           "block_start_date": {
@@ -641,8 +692,8 @@
           },
           "weekly_hours_ceiling": {
             "type": "number",
-            "maximum": 40.0,
-            "exclusiveMinimum": 0.0,
+            "maximum": 40,
+            "exclusiveMinimum": 0,
             "title": "Weekly Hours Ceiling"
           },
           "gender": {
@@ -711,17 +762,17 @@
         "properties": {
           "swim": {
             "type": "number",
-            "minimum": 0.0,
+            "minimum": 0,
             "title": "Swim"
           },
           "bike": {
             "type": "number",
-            "minimum": 0.0,
+            "minimum": 0,
             "title": "Bike"
           },
           "run": {
             "type": "number",
-            "minimum": 0.0,
+            "minimum": 0,
             "title": "Run"
           }
         },
@@ -740,7 +791,7 @@
             "anyOf": [
               {
                 "type": "number",
-                "exclusiveMinimum": 0.0
+                "exclusiveMinimum": 0
               },
               {
                 "type": "null"
@@ -752,7 +803,7 @@
             "anyOf": [
               {
                 "type": "number",
-                "exclusiveMinimum": 0.0
+                "exclusiveMinimum": 0
               },
               {
                 "type": "null"
@@ -899,12 +950,12 @@
         "properties": {
           "css_400_seconds": {
             "type": "number",
-            "exclusiveMinimum": 0.0,
+            "exclusiveMinimum": 0,
             "title": "Css 400 Seconds"
           },
           "css_200_seconds": {
             "type": "number",
-            "exclusiveMinimum": 0.0,
+            "exclusiveMinimum": 0,
             "title": "Css 200 Seconds"
           }
         },

@@ -2,6 +2,7 @@ import {
   QueryClient,
   useMutation,
   useQuery,
+  useQueryClient,
   type UseMutationResult,
   type UseQueryResult,
 } from "@tanstack/react-query";
@@ -11,9 +12,10 @@ import type { EventSummary, JobCreated, JobStatus, Profile, Strata } from "./typ
 const POLL_MS = 1000;
 const MAX_RETRIES = 2;
 export const PLAN_NOT_FOUND = "This plan doesn't exist or has expired.";
+const PLAN_EVENT = "plan-event";
 
 export function createQueryClient(): QueryClient {
-  return new QueryClient({
+  const client = new QueryClient({
     defaultOptions: {
       queries: {
         retry: (failureCount, error) => {
@@ -26,6 +28,9 @@ export function createQueryClient(): QueryClient {
       },
     },
   });
+  // Kept for the whole session, however long the plan takes to build (see usePlanEventId).
+  client.setQueryDefaults([PLAN_EVENT], { gcTime: Infinity, staleTime: Infinity });
+  return client;
 }
 
 export function useEvents(): UseQueryResult<EventSummary[]> {
@@ -44,10 +49,27 @@ export function useStrata(eventId: string | undefined): UseQueryResult<Strata> {
 }
 
 export function useCreatePlan(): UseMutationResult<JobCreated, Error, Profile> {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (profile: Profile) =>
       apiFetch<JobCreated>("/api/plans", { method: "POST", body: JSON.stringify(profile) }),
+    onSuccess: (job, profile) => {
+      queryClient.setQueryData([PLAN_EVENT, job.job_id], profile.goal_event_id);
+    },
   });
+}
+
+/**
+ * The race a plan was requested for, or null when unknown. The API's plan status does
+ * not say which race a plan is for, so the app remembers it for the plans it creates;
+ * after a reload, or for a plan made elsewhere, it is unknown.
+ */
+export function usePlanEventId(jobId: string): string | null {
+  const { data } = useQuery<string | null>({
+    queryKey: [PLAN_EVENT, jobId],
+    queryFn: () => null,
+  });
+  return data ?? null;
 }
 
 export function usePlanJob(jobId: string): UseQueryResult<JobStatus> {

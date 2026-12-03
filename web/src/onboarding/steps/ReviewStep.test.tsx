@@ -6,7 +6,7 @@ import { renderApp } from "../../test/render";
 import type { WizardData } from "../state";
 
 const full: Required<WizardData> = {
-  goal: { eventId: "synthetic-703", goalSeconds: 25200 },
+  goal: { eventId: "ironman_70_3", goalSeconds: 25200 },
   dates: { start: "2027-01-04", race: "2027-04-25" },
   hours: { ceiling: 10 },
   athlete: { gender: "male", ageGroup: "30-34" },
@@ -35,7 +35,7 @@ describe("review step", () => {
       await screen.findByRole("heading", { name: "Plan not found" }),
     ).toBeInTheDocument();
     expect(body).toMatchObject({
-      goal_event_id: "synthetic-703",
+      goal_event_id: "ironman_70_3",
       recent_weekly_hours: { swim: 1.5, bike: 4, run: 3 },
     });
   });

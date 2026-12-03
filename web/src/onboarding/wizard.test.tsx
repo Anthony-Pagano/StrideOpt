@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { mockServer } from "../mocks/server";
 import { renderApp } from "../test/render";
 
-const goal = { eventId: "synthetic-703", goalSeconds: 25200 };
+const goal = { eventId: "ironman_70_3", goalSeconds: 25200 };
 const dates = { start: "2027-01-04", race: "2027-04-25" };
 
 describe("goal step", () => {
@@ -19,7 +19,7 @@ describe("goal step", () => {
     ).not.toBeInTheDocument();
     await user.selectOptions(
       await screen.findByLabelText("Goal race"),
-      "synthetic-703",
+      "ironman_70_3",
     );
     await user.type(screen.getByLabelText("Goal time"), "7:00:00");
     expect(screen.getByText("h:mm:ss, e.g. 7:00:00")).toBeInTheDocument();
@@ -29,14 +29,14 @@ describe("goal step", () => {
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(await screen.findByLabelText("Goal time")).toHaveValue("7:00:00");
-    expect(screen.getByLabelText("Goal race")).toHaveValue("synthetic-703");
+    expect(screen.getByLabelText("Goal race")).toHaveValue("ironman_70_3");
   });
 
   it("shows the time-format error and focuses the field on bad input", async () => {
     const { user } = renderApp("/setup/goal");
     await user.selectOptions(
       await screen.findByLabelText("Goal race"),
-      "synthetic-703",
+      "ironman_70_3",
     );
     await user.type(screen.getByLabelText("Goal time"), "abc");
     await user.click(screen.getByRole("button", { name: "Next" }));
