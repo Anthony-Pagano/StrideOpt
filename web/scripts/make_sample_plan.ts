@@ -311,6 +311,15 @@ const model_provenance = [
   },
 ];
 
+// The field the real API's fixture gives a plan for the generic 70.3: made-up results, said so.
+const field = {
+  source: "synthetic fixture — not real data",
+  synthetic: true,
+  pooled: true,
+  races: 1,
+  years: "2025",
+};
+
 const search_meta = {
   mode: "mock",
   eps: null,
@@ -335,6 +344,7 @@ function plan(qualified: boolean) {
     weekly_summary,
     model_provenance,
     search_meta,
+    field,
   };
 }
 

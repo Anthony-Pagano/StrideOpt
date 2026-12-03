@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { useCreatePlan, useEvents } from "../../api/queries";
+import { fieldSentence } from "../../lib/field";
 import { formatClock, formatSegmentDuration } from "../../lib/format";
 import { ErrorAlert } from "../../ui/ErrorAlert";
 import { buildProfile } from "../profile";
@@ -72,8 +73,9 @@ export function ReviewStep() {
 
   if (!isComplete(data)) return null;
   const { goal, dates, hours, athlete, benchmarks, recent } = data;
-  const eventName =
-    events.data?.find((e) => e.id === goal.eventId)?.name ?? goal.eventId;
+  const event = events.data?.find((e) => e.id === goal.eventId);
+  const eventName = event?.name ?? goal.eventId;
+  const field = event ? fieldSentence(event) : null;
 
   const onSubmit = () => {
     create.mutate(buildProfile(data), {
@@ -105,6 +107,9 @@ export function ReviewStep() {
       >
         <Section step="goal">
           <Row label="Race" value={eventName} />
+          {field !== null ? (
+            <dd className="col-start-2 text-slate-600">{field}</dd>
+          ) : null}
           <Row label="Goal time" value={formatClock(goal.goalSeconds)} />
         </Section>
         <Section step="dates">

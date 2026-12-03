@@ -1,23 +1,44 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm } from "react-hook-form";
+import type { ReactNode } from "react";
+import { useForm, useWatch } from "react-hook-form";
 import { useNavigate } from "react-router";
 import { useEvents } from "../../api/queries";
 import type { EventSummary } from "../../api/types";
+import { fieldSentence } from "../../lib/field";
 import { formatClock, parseClock } from "../../lib/format";
 import { ErrorAlert } from "../../ui/ErrorAlert";
 import { RetryAlert } from "../../ui/RetryAlert";
 import { Field, inputClass } from "../Field";
 import { goalFormSchema, type GoalForm } from "../schemas";
-import { useWizard } from "../state";
+import { STEP_TITLES, useWizard } from "../state";
 import { WizardLayout } from "../WizardLayout";
 
 const FORM_ID = "goal-form";
+const TITLE = STEP_TITLES.goal;
+const NO_RACES = "The StrideOpt API lists no races, so there is nothing to plan for yet.";
+
+/** The races in the picker: generic ones (by distance) first, then specific ones. */
+function raceGroups(events: EventSummary[]) {
+  return [
+    { label: "By distance", events: events.filter((e) => e.generic) },
+    { label: "Specific races", events: events.filter((e) => !e.generic) },
+  ].filter((g) => g.events.length > 0);
+}
+
+/** The step with no race to choose yet (loading, failed or empty): Next stays disabled. */
+function NoForm({ children }: { children: ReactNode }) {
+  return (
+    <WizardLayout step="goal" title={TITLE} formId={FORM_ID} nextDisabled>
+      {children}
+    </WizardLayout>
+  );
+}
 
 export function GoalStep() {
   const events = useEvents();
   if (events.data === undefined) {
     return (
-      <WizardLayout step="goal" title="Your goal" formId={FORM_ID} nextDisabled>
+      <NoForm>
         {events.isError ? (
           <RetryAlert
             error={events.error}
@@ -26,7 +47,15 @@ export function GoalStep() {
         ) : (
           <p>Loading races…</p>
         )}
-      </WizardLayout>
+      </NoForm>
+    );
+  }
+  if (events.data.length === 0) {
+    return (
+      <NoForm>
+        {events.isError ? <ErrorAlert error={events.error} /> : null}
+        <p>{NO_RACES}</p>
+      </NoForm>
     );
   }
   return (
@@ -46,17 +75,24 @@ function GoalForm_({
 }) {
   const { data, save } = useWizard();
   const navigate = useNavigate();
+  // A saved race the server no longer lists (an old id) starts the picker empty.
+  const savedId = data.goal?.eventId;
   const {
     register,
     handleSubmit,
+    control,
     formState: { errors },
   } = useForm<GoalForm>({
     resolver: zodResolver(goalFormSchema),
     defaultValues: {
-      eventId: data.goal?.eventId ?? "",
+      eventId: events.some((e) => e.id === savedId) ? savedId : "",
       goalTime: data.goal ? formatClock(data.goal.goalSeconds) : "",
     },
   });
+
+  const chosenId = useWatch({ control, name: "eventId" });
+  const chosen = events.find((e) => e.id === chosenId);
+  const field = chosen ? fieldSentence(chosen) : null;
 
   const onSubmit = (values: GoalForm) => {
     const goalSeconds = parseClock(values.goalTime);
@@ -66,7 +102,7 @@ function GoalForm_({
   };
 
   return (
-    <WizardLayout step="goal" title="Your goal" formId={FORM_ID}>
+    <WizardLayout step="goal" title={TITLE} formId={FORM_ID}>
       {error ? <ErrorAlert error={error} /> : null}
       <form
         id={FORM_ID}
@@ -77,15 +113,20 @@ function GoalForm_({
         <Field
           id="goal-event"
           label="Goal race"
+          hint={field ?? undefined}
           error={errors.eventId?.message}
         >
           {(props) => (
             <select {...props} {...register("eventId")} className={inputClass}>
               <option value="">Select a race</option>
-              {events.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.name}
-                </option>
+              {raceGroups(events).map((g) => (
+                <optgroup key={g.label} label={g.label}>
+                  {g.events.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.name}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           )}

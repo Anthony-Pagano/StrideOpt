@@ -5,13 +5,21 @@ function renderValue(value: unknown): string {
   return String(value);
 }
 
-export function ModelAssumptions({ rows }: { rows: Provenance[] }) {
+/** `field`: the sentence on the field the plan's race is compared against, if known. */
+export function ModelAssumptions({
+  rows,
+  field = null,
+}: {
+  rows: Provenance[];
+  field?: string | null;
+}) {
   return (
     <details className="rounded border border-gray-300 p-3">
       <summary className="cursor-pointer font-medium">Model assumptions</summary>
       <p className="mt-2 text-sm text-gray-700">
         For transparency about the model; not needed to follow your plan.
       </p>
+      {field !== null ? <p className="mt-2 text-sm text-gray-700">{field}</p> : null}
       {/* Scrolls sideways on narrow screens, so it must be reachable by keyboard (axe: scrollable-region-focusable). */}
       <div
         className="mt-2 overflow-x-auto"

@@ -26,6 +26,10 @@ memory, which DrvFs does not support reliably.
 
 If the events DB is missing the app refuses to start and names the `build-fixture` command.
 
+A database built before generic races existed should be rebuilt with
+`uv run optimiser events build-fixture --db data/events.sqlite3`; this keeps existing plans working. Until it is,
+the app logs a warning at startup naming that command.
+
 ## Settings (environment variables)
 
 | Variable | Default | Meaning |
@@ -44,10 +48,10 @@ A non-numeric value or one that is 0 or less stops startup with a message naming
 | Method and path | Result |
 |---|---|
 | `GET /api/health` | `{"status": "ok"}` |
-| `GET /api/events` | Events: `id`, `name`, `event_type`, `location`, `sports`. |
+| `GET /api/events` | The generic races (one per distance), or every event if the database has none. `?all=true` lists every event, generic ones first (by total race distance); `?all=` takes only `true` or `false` (else 422). Fields: `id`, `name`, `event_type`, `location`, `sports`, `generic`, `field_source`, `field_synthetic`, `field_races`, `field_years`. |
 | `GET /api/events/{id}/strata` | `{"genders": [...], "age_groups": [...]}`, only values the events DB can plan for. Unknown id: 404. |
 | `POST /api/plans` | Validates the profile, creates a job, returns `202 {"job_id"}`. |
-| `GET /api/plans/{id}` | Status, `progress` (0 to 1), `error`, and `result` when done. Unknown id: 404. |
+| `GET /api/plans/{id}` | Status, `progress` (0 to 1), `error`, `result` when done, and `goal_event_id` (the race the plan was requested for, at every status). The result's `field` is the field the plan was computed against (see "Generic races"). Unknown id: 404. |
 | `GET /api/plans/{id}/export.csv` | `date,sport,workout_name,duration_min,targets`, one row per day, rest included. |
 | `GET /api/plans/{id}/export.ics` | One all-day `VEVENT` per non-rest day. |
 
@@ -58,6 +62,23 @@ in the server log).
 
 `gender` is `male` or `female` (mapped to the engine's `M`/`F`). `POST` runs the engine's `prepare_inputs` once
 before creating the job, so an unplannable stratum or benchmark gives a 422 now, not a failed job later.
+
+## Generic races
+
+A generic race is one per distance whose id is the event type's name (`10k`, `half_marathon`, `ironman_70_3`,
+`marathon`); it is compared against the pooled curve of every result of that distance in the events DB. Its id
+works as `goal_event_id` like any other. By default `GET /api/events` lists only generic races; if the database
+has none (one built before they existed) it lists every event, each with `generic: false`. Every event carries a
+description of the field behind its type's pooled curve: `field_source` is the source text of the curves (several
+are joined with `; `), `field_synthetic` is true when that source is the synthetic fixture, `field_races` counts
+the specific races of the type that have results, and `field_years` lists the years the curves cover (for example
+`"2025"` or `"2015,2016,2017"`). When the type has no pooled curve the event is still listed, with `field_source`
+empty, `field_synthetic` false, `field_races` 0 and `field_years` empty: those values mean "no field", not
+"real data". These `field_*` values describe the field as the database holds it now, which a later ingest can
+change; a plan's result records the field the plan used in `field`: `source`, `synthetic`, `pooled` (true for the
+type's pooled curve, false for the race's own), `races` (for a pooled curve, the type's specific races with
+results; for a race's own curve, 1) and `years`. It is `null` for a plan stored before plans recorded it. A job
+whose race has been removed from the database since it was queued fails with "unknown event 'ID'".
 
 ## Jobs
 
@@ -148,8 +169,9 @@ than exact mode would.
 - The contract's example profile (goal 7:00) is easy for its benchmarks (`qualified: true`, predicted about
   5:46), so its plan is deliberately minimal: 15 workouts in 111 days, no swims. Use a goal of 18000 s to see a
   full calendar (107 workouts at `eps_scale` 8).
-- The contract's example event `im703-port-macquarie` does not exist yet; the fixture events are
-  `synthetic-703` and `synthetic-marathon`.
+- The contract's example event `im703-port-macquarie` does not exist yet; the fixture events are the four
+  generic races `10k`, `half_marathon`, `marathon` and `ironman_70_3`, and the four specific ones
+  `synthetic-10k`, `synthetic-half-marathon`, `synthetic-marathon` and `synthetic-703`.
 
 ## Tests
 

@@ -35,6 +35,14 @@ export function useEvents(): UseQueryResult<EventSummary[]> {
   });
 }
 
+/** Every event, generic races first (`?all=true`): for finding the race of any plan. */
+export function useAllEvents(): UseQueryResult<EventSummary[]> {
+  return useQuery({
+    queryKey: ["events", "all"],
+    queryFn: () => apiFetch<EventSummary[]>("/api/events?all=true"),
+  });
+}
+
 export function useStrata(eventId: string | undefined): UseQueryResult<Strata> {
   return useQuery({
     queryKey: ["strata", eventId],

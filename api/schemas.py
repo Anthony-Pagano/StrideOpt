@@ -27,6 +27,11 @@ class EventOut(_Model):
     event_type: str
     location: str
     sports: list[str]
+    generic: bool
+    field_source: str
+    field_synthetic: bool
+    field_races: int
+    field_years: str
 
 
 class StrataOut(_Model):
@@ -96,6 +101,16 @@ class SearchMetaOut(_Model):
     runtime_s: float
 
 
+class FieldUsedOut(_Model):
+    """The race results a plan was computed against, recorded with the plan."""
+
+    source: str
+    synthetic: bool
+    pooled: bool
+    races: int
+    years: str
+
+
 class PlanResultOut(_Model):
     qualified: bool
     goal_seconds: float
@@ -108,10 +123,12 @@ class PlanResultOut(_Model):
     weekly_summary: list[WeekOut]
     model_provenance: list[ProvenanceOut]
     search_meta: SearchMetaOut
+    field: FieldUsedOut | None = None  # None for a plan stored before the field was recorded
 
 
 class JobStatusOut(_Model):
     job_id: str
+    goal_event_id: str
     status: Literal["queued", "running", "done", "failed"]
     progress: float
     error: str | None

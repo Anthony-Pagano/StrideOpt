@@ -11,13 +11,28 @@ import pytest
 from api_fixtures import engine_profile_json, profile_body, sigint_ignored, wait_for
 from fastapi.testclient import TestClient
 from optimiser.config.loader import ConfigError
-from optimiser.events.db import DistributionNotFound
+from optimiser.events.db import SYNTHETIC_SOURCE, DistributionNotFound
 
 import api.main as main
 import api.validation as validation
 from api.jobs import JobStore
 from api.main import create_app, job_done_callback
 from api.schemas import JobCreated, PlanResultOut
+
+
+# A finished plan as the jobs database stored it before plans recorded their field: no "field".
+OLD_RESULT_JSON = (
+    '{"qualified":false,"predicted_finish_seconds":19934.6,"goal_seconds":18000.0,'
+    '"miss_seconds":1934.6,"baseline_finish_seconds":19413.6,'
+    '"predicted_splits":{"swim":2000.0,"t1":200.0,"bike":10000.0,"t2":150.0,"run":7584.6},'
+    '"total_fatigue_cost":0.6,"days":[{"date":"2027-01-04","workout_id":"bike_threshold_60",'
+    '"name":"Threshold ride","sport":"bike","duration_min":60,"segments_absolute":[{"sport":"bike",'
+    '"duration_s":3600,"distance_m":null,"repeats":1,"recovery_s":0,"target":"230 W"}]}],'
+    '"weekly_summary":[{"week_start":"2027-01-04","minutes_used":60,"ceiling_minutes":600}],'
+    '"model_provenance":[{"parameter":"catalogue","value":"v1","status":"decision","source":"x"}],'
+    '"search_meta":{"mode":"exact","eps":null,"eps_scale":null,"retries":0,"layers":1,'
+    '"max_labels":3,"runtime_s":0.01}}'
+)
 
 
 def post_plan(client, body) -> str:
@@ -43,6 +58,50 @@ def test_contract_example_profile_runs_to_done(client):
     result = PlanResultOut.model_validate(body["result"])
     assert len(result.days) == 111
     assert result.search_meta.eps_scale == 8
+    assert body["result"]["field"] == {             # synthetic-703 has a curve of its own
+        "source": SYNTHETIC_SOURCE, "synthetic": True, "pooled": False, "races": 1, "years": "2025",
+    }
+
+
+def test_strata_and_a_plan_for_a_generic_race(client):
+    strata = client.get("/api/events/ironman_70_3/strata").json()
+    assert strata["genders"] and strata["age_groups"]
+    job_id = post_plan(client, profile_body(goal_event_id="ironman_70_3"))
+    body = wait_for(client, job_id)
+    assert body["status"] == "done", body
+    result = PlanResultOut.model_validate(body["result"])
+    assert len(result.days) == 7
+    assert body["result"]["field"] == {             # the type's pooled curve
+        "source": SYNTHETIC_SOURCE, "synthetic": True, "pooled": True, "races": 1, "years": "2025",
+    }
+
+
+def test_a_plan_stored_before_the_field_was_recorded_reads_with_no_field(client):
+    store = client.app.state.store
+    job_id = store.create(engine_profile_json(), time.time())
+    assert store.start(job_id, time.time())
+    assert store.finish_done(job_id, OLD_RESULT_JSON, time.time())
+    r = client.get(f"/api/plans/{job_id}")
+    assert r.status_code == 200
+    result = r.json()["result"]
+    assert result["field"] is None
+    assert len(PlanResultOut.model_validate(result).days) == 1
+    assert client.get(f"/api/plans/{job_id}/export.csv").status_code == 200
+
+
+def test_status_names_the_race_for_a_queued_and_a_finished_job(client):
+    # Created straight in the store after startup and never submitted: it stays queued.
+    queued = client.app.state.store.create(
+        engine_profile_json(goal_event_id="marathon"), time.time()
+    )
+    body = client.get(f"/api/plans/{queued}").json()
+    assert body["status"] == "queued"
+    assert body["goal_event_id"] == "marathon"
+
+    done = post_plan(client, profile_body(goal_event_id="ironman_70_3"))
+    body = wait_for(client, done)
+    assert body["status"] == "done", body
+    assert body["goal_event_id"] == "ironman_70_3"
 
 
 def test_status_progression(client):
@@ -119,6 +178,7 @@ def test_restart_marks_unfinished_failed(api_settings):
             assert body["status"] == "failed"
             assert body["error"] == "server restarted"
             assert body["result"] is None
+            assert body["goal_event_id"] == "synthetic-703"
 
 
 def test_jobs_survive_restart(api_settings):

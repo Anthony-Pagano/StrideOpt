@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from api.schemas import (
     DayOut,
     EpsOut,
+    FieldUsedOut,
     PlanResultOut,
     ProvenanceOut,
     SearchMetaOut,
@@ -109,4 +110,5 @@ def to_http_result(result: PlanResult, eps_minutes: Mapping[str, float]) -> Plan
             retries=m.retries, layers=m.layers, max_labels=m.max_labels,
             runtime_s=m.runtime_s,
         ),
+        field=None if result.field is None else FieldUsedOut(**result.field.model_dump()),
     )

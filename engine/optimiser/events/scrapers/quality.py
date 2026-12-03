@@ -13,7 +13,7 @@ from typing import Mapping, Sequence
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from optimiser.events.db import Event, EventDistribution
+from optimiser.events.db import Event, EventDistribution, is_generic
 from optimiser.events.ingest import INGEST_REASONS, IngestDetail
 from optimiser.events.types import AGE_GROUPS, GENDERS, event_type
 
@@ -132,8 +132,9 @@ def render_quality_report(
                    "Exclusions"], rows)
     for name in event_types:
         segments = event_type(name).segments
-        events = session.scalars(
-            select(Event).where(Event.event_type == name).order_by(Event.id)).all()
+        events = [e for e in session.scalars(
+            select(Event).where(Event.event_type == name).order_by(Event.id))
+            if not is_generic(e)]  # a generic race has only the pooled curve
         out += ["", f"## {name}", "", "### Pooled", ""]
         out += _stratum_table(segments, _curves(session, None, name),
                               event_ids=[e.id for e in events], pooled=True, detail=detail,

@@ -36,7 +36,7 @@ describe("ExportButtons", () => {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        goal_event_id: "synthetic-703",
+        goal_event_id: "ironman_70_3",
         goal_time_seconds: 25200,
         block_start_date: "2027-01-04",
         race_date: "2027-04-25",
@@ -65,7 +65,10 @@ describe("ExportButtons", () => {
       expect(saved).toEqual([`strideopt-plan-${id}.csv`]);
     });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Download CSV" })).toBeEnabled();
+    // The file is saved before the button's busy state is cleared: wait for that too.
+    await vi.waitFor(() => {
+      expect(screen.getByRole("button", { name: "Download CSV" })).toBeEnabled();
+    });
   });
 
   it("an export error shows a readable alert and clears on the next attempt", async () => {
@@ -153,6 +156,18 @@ describe("ModelAssumptions", () => {
       within(table).getByText('{"ironman_70_3":0.88,"marathon":0.9}'),
     ).toBeInTheDocument();
     expect(within(table).getByText("0.95")).toBeInTheDocument();
+  });
+
+  it("states the race's field when given one, and nothing otherwise", () => {
+    const sentence = "Compared against a synthetic field of finishers, not real race results.";
+    const { container, rerender } = render(
+      <ModelAssumptions rows={SAMPLE_PLAN.model_provenance} field={sentence} />,
+    );
+    const details = container.querySelector("details");
+    expect(details).not.toBeNull();
+    expect(details).toHaveTextContent(sentence);
+    rerender(<ModelAssumptions rows={SAMPLE_PLAN.model_provenance} field={null} />);
+    expect(screen.queryByText(/^Compared against/)).not.toBeInTheDocument();
   });
 
   it("the scrollable table is a focusable, named region", () => {

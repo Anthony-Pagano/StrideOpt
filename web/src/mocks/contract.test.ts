@@ -46,7 +46,7 @@ function expectErrorBody(data: unknown): void {
 
 function profile(goalSeconds: number): Profile {
   return {
-    goal_event_id: "synthetic-703",
+    goal_event_id: "ironman_70_3",
     goal_time_seconds: goalSeconds,
     block_start_date: "2027-01-04",
     race_date: "2027-04-25",
@@ -105,14 +105,14 @@ describe("handlers", () => {
     expectValid(ref("HealthOut"), await res.json());
   });
 
-  it("GET /api/events validates as EventOut[]", async () => {
-    const res = await fetch(`${BASE}/api/events`);
+  it.each(["", "?all=true"])("GET /api/events%s validates as EventOut[]", async (query) => {
+    const res = await fetch(`${BASE}/api/events${query}`);
     expect(res.status).toBe(200);
     expectValid({ type: "array", items: ref("EventOut") }, await res.json());
   });
 
   it("GET /api/events/{id}/strata validates as StrataOut", async () => {
-    const res = await fetch(`${BASE}/api/events/synthetic-703/strata`);
+    const res = await fetch(`${BASE}/api/events/ironman_70_3/strata`);
     expect(res.status).toBe(200);
     expectValid(ref("StrataOut"), await res.json());
   });

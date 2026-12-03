@@ -1,0 +1,170 @@
+# StrideOpt
+
+StrideOpt plans an entire endurance training block in one go. You give it a goal race and time, the dates of the
+block, a weekly hours ceiling and a few fitness benchmarks; it returns one dated plan in which every day is either
+rest or a single workout with its structure, duration and absolute targets (power, pace or swim speed). The model
+covers swimming, cycling and running; the races offered today are a 70.3 triathlon, the first use case, and three
+running distances (10 km, half marathon, marathon). Behind it are a
+physiological model of fitness and fatigue and a dynamic-programming search over every day of the block, with an
+exact mode checked against brute force and benchmarks that report what was measured and nothing more.
+
+## How it works
+
+**Inputs.** The goal race and goal time, the block's start date and race date, a weekly hours ceiling, gender and
+age group, benchmarks per sport (bike FTP or 20-minute power, a 5 km or 10 km run time, 400 m and 200 m swim
+times) and recent weekly training hours. The race is compared with a field of finishers of the same distance,
+gender and age group, so a goal time has a meaning: the web app offers one race per distance (10 km, half
+marathon, marathon, 70.3) and says whether its field is synthetic or real.
+
+**The model.** Each sport has a fitness that decays exponentially from day to day and grows with training, with
+diminishing returns and partial transfer between sports (cycling and running help each other a little; the model
+gives swimming no carry-over to the other sports). Three fatigue components (overall, legs, upper body) build up
+with load and decay overnight; a workout the current state cannot complete is infeasible that day. On race day
+each sport's fitness, less a fatigue penalty, is turned into a split through the quantiles of the field, and the
+predicted finish is the sum of splits and transitions. Every parameter lives in
+[`engine/optimiser/config/physio_v1.yaml`](engine/optimiser/config/physio_v1.yaml) with a status and a source, and
+each plan lists them.
+
+**The search.** A layered dynamic programme over the days of the block: each partial schedule is a label (model
+state, fatigue cost so far, hours used this week), extended each day by one of the 41 catalogue entries (rest is
+one of them), within the weekly ceiling and with at least one session in every full week. If any schedule reaches
+the goal time, the plan is the one with the least accumulated fatigue; otherwise it is the fastest.
+
+Exact mode drops a label only when another label is at least as cheap and dominates it, meaning it is at least as
+fit and no more fatigued in every component. By the spec's argument this loses nothing if the model is monotone (a
+dominating state never does worse: property P3), which property tests check on sampled states. Plans use ε-mode,
+which divides the state space into boxes and keeps only the cheapest label per box. At ε scale 1, the spec's
+sizes, a bike or run box is about 2 minutes of predicted split; a larger scale multiplies every box width. This
+caps the number of labels per day, so by design the work grows linearly with the number of days (spec §8).
+
+**The output.** A dated plan with the predicted finish and splits, weekly hours against the ceiling, and the model's
+assumptions. The web app shows it as a calendar with workout detail and CSV and ICS exports.
+
+Measured, from [`benchmarks/report.md`](benchmarks/report.md) (single runs on one laptop):
+
+- Exact mode against brute force on the search's simple test model (7 days, 9 workouts): 0.0103 s against
+  17.6 s, with the same qualification, cost and predicted time; the schedules themselves differed, tied on those.
+- The NumPy batch ε-search against the plain reference implementation on a 14-day block with all 41 catalogue
+  entries: 19.8 times faster, with identical schedules.
+- ε-mode search time at scale 1 grew close to linearly over the measured range: 63.3 s for 56 days to 403 s for
+  168 days, about 6.4 times the time for 3 times the days (linear fit R² = 0.998, intercept −109 s).
+
+## Run it
+
+Prerequisites: Python 3.12 with [uv](https://docs.astral.sh/uv/), and Node 22. `uv sync` and `npm ci` download
+dependencies, so they need network access; `uv sync` creates a `.venv` in the repository.
+
+From the repository root, build the events database (the synthetic field; `data/` is git-ignored) and start the
+API on port 8000:
+
+```sh
+uv sync
+mkdir -p data
+uv run optimiser events build-fixture --db data/events.sqlite3
+uv run uvicorn api.main:app --port 8000
+```
+
+A database built before generic races existed should be rebuilt with
+`uv run optimiser events build-fixture --db data/events.sqlite3`; this keeps existing plans working.
+
+In a second terminal, start the web app on <http://localhost:5173> against that API:
+
+```sh
+cd web
+npm ci
+npm run dev:real
+```
+
+The web app reads the API address from `VITE_API_BASE_URL` (default `http://localhost:8000`), and the API accepts
+requests from `http://localhost:5173` by default (`STRIDEOPT_CORS_ORIGINS`). The API plans at ε scale 4
+(`STRIDEOPT_EPS_SCALE`), four times the spec's box widths, at which a 16-week 70.3 plan took about 1 s in the
+measurements of [`api/README.md`](api/README.md); see "Status and limits" for what that costs.
+
+To try the interface without Python, run the web app against its built-in mock API:
+
+```sh
+cd web
+npm ci
+npm run dev
+```
+
+## Use the command line
+
+Check a profile: the field it is compared with, the anchors derived from its benchmarks, and the starting
+estimate per sport:
+
+```sh
+uv run optimiser profile check --profile cli/examples/profile_703.json --db data/events.sqlite3
+```
+
+Plan a 3-week 70.3 block at the spec's box sizes and write it as CSV (`--out plan.json` gives the full result,
+including every model parameter and its status):
+
+```sh
+uv run optimiser plan --profile cli/examples/profile_703_3weeks.json --db data/events.sqlite3 --out plan.csv
+```
+
+`--eps-scale F` makes the boxes coarser (faster, less accurate) and `--mode exact` runs exact mode, which is only
+practical on very small blocks.
+
+## Project layout
+
+| Folder | What it holds |
+|---|---|
+| [`engine/`](engine/optimiser) | The planning library: athlete models, the search, the events database, the workout catalogue, configuration. |
+| [`api/`](api) | FastAPI service that runs plan generation as background jobs. |
+| [`web/`](web) | React and TypeScript web app: questionnaire, progress, plan calendar, exports. |
+| [`cli/`](cli) | The `optimiser` command and example profiles. |
+| [`benchmarks/`](benchmarks) | The benchmark harness and its generated report. |
+| [`tests/`](tests) | Unit, property, integration and API tests. |
+| [`docs/`](docs) | The specification, the decision log, and the real-data design and quality reports. |
+
+## Tests and benchmarks
+
+```sh
+uv run pytest -q
+cd web && npm test
+```
+
+At the time of writing these run 1,031 Python tests (plus one strict expected failure that records the ε-mode
+limit below) and 217 web tests. The web app also has Playwright end-to-end tests; see
+[`web/README.md`](web/README.md).
+
+[`benchmarks/report.md`](benchmarks/report.md) is generated, never hand-edited. It measures run time and memory
+against block length and catalogue size, the speed-up comparisons, ε-mode's gap to the true optimum on blocks small
+enough for brute force, and a diagnostic of one 16-week plan, and ends with what its numbers do not show. To check
+the generator quickly at small sizes without overwriting the report:
+
+```sh
+uv run python -m benchmarks.report --quick --out report-quick.md
+```
+
+Without `--quick` and `--out`, the same command measures at full size and rewrites `benchmarks/report.md`.
+
+## Status and limits
+
+- **Every model parameter is an unfitted placeholder.** They are marked `status: assumption` in the config (only
+  the ε box settings are decisions), so a plan shows how the machinery behaves, not good training.
+- **The default field of finishers is synthetic**, and the interface says so. Real results for the 70.3 and the
+  marathon, from openly licensed research datasets (CC BY 4.0), can be ingested;
+  [`docs/data/`](docs/data) has the design and the data quality report.
+- **ε-mode under-trains.** Keeping only the cheapest label per box can merge a schedule that trained with one that
+  rested, and the rested one wins. Against brute force on 8-day blocks it lost 33 s to 67.5 s of predicted time on
+  out-of-reach goals at the spec's box sizes and up to 201.8 s at scale 2. The API's default of 4 is coarser still,
+  and its plans under-train (decisions M3-16 and RS-8 in [`docs/decisions.md`](docs/decisions.md)).
+- **A 16-week plan at the spec's box sizes took 210 s** in one run, against the spec's target of about one minute
+  ([`benchmarks/report.md`](benchmarks/report.md), section 5). At the API's default scale of 4 a 16-week 70.3
+  block took about 1 s ([`api/README.md`](api/README.md)), at the cost above.
+- **Exact mode is only practical on very small blocks.** With continuous states, dominance prunes little: on a
+  6-day block with 5 workouts and the physiological model, exact mode was slower than brute force.
+- Version 1 does not cover wearables, activity tracking, re-planning after missed sessions or per-workout
+  explanations.
+
+## Further reading
+
+- [`docs/spec.md`](docs/spec.md): the specification, including the model (section 6), the search (section 7) and
+  the complexity claims (section 8).
+- [`docs/decisions.md`](docs/decisions.md): every design decision and known limitation, with its reason.
+- [`benchmarks/report.md`](benchmarks/report.md): the measured run times, speed-ups and ε-mode gap.
+- [`api/README.md`](api/README.md): the API's endpoints, settings and job handling.
+- [`web/README.md`](web/README.md): the web app's scripts, mock API and tests.

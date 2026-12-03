@@ -32,6 +32,7 @@ class EventType:
     sports: tuple[Sport, ...]
     segments: tuple[str, ...]
     distance_m: Mapping[Sport, float]
+    display_name: str
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "distance_m", MappingProxyType(dict(self.distance_m)))
@@ -46,8 +47,8 @@ class EventType:
         return ("t1", "t2") if len(self.sports) > 1 else ()
 
 
-def _single(name: str, distance: float) -> EventType:
-    return EventType(name, ("run",), ("total",), {"run": distance})
+def _single(name: str, distance: float, display_name: str) -> EventType:
+    return EventType(name, ("run",), ("total",), {"run": distance}, display_name)
 
 
 EVENT_TYPES: Mapping[str, EventType] = MappingProxyType({
@@ -58,10 +59,11 @@ EVENT_TYPES: Mapping[str, EventType] = MappingProxyType({
             ("swim", "bike", "run"),
             ("swim", "t1", "bike", "t2", "run", "total"),
             {"swim": 1900.0, "bike": 90000.0, "run": 21097.5},
+            "70.3 triathlon",
         ),
-        _single("marathon", 42195.0),
-        _single("half_marathon", 21097.5),
-        _single("10k", 10000.0),
+        _single("marathon", 42195.0, "Marathon"),
+        _single("half_marathon", 21097.5, "Half marathon"),
+        _single("10k", 10000.0, "10 km"),
     )
 })
 

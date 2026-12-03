@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PlanResult } from "../api/types";
+import { planFieldSentence } from "../lib/field";
 import { useMediaQuery } from "../lib/useMediaQuery";
 import { ExportButtons } from "./ExportButtons";
 import { ModelAssumptions } from "./ModelAssumptions";
@@ -10,7 +11,18 @@ import { Splits } from "./Splits";
 import { ViewToggle, type PlanViewMode } from "./ViewToggle";
 import { buildWeeks } from "./weeks";
 
-export function PlanView({ jobId, result }: { jobId: string; result: PlanResult }) {
+export function PlanView({
+  jobId,
+  result,
+  raceName = null,
+}: {
+  jobId: string;
+  result: PlanResult;
+  /** The display name of the race the plan was made for, once known. */
+  raceName?: string | null;
+}) {
+  // The field recorded with the plan, not today's field of its race.
+  const field = planFieldSentence(result.field);
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     headingRef.current?.focus();
@@ -32,12 +44,12 @@ export function PlanView({ jobId, result }: { jobId: string; result: PlanResult 
       <h1 ref={headingRef} tabIndex={-1} className="text-xl font-semibold">
         Your plan
       </h1>
-      <PlanHeader result={result} />
+      <PlanHeader result={result} raceName={raceName} field={field} />
       <Splits splits={result.predicted_splits} />
       <ExportButtons jobId={jobId} />
       <ViewToggle mode={mode} onChange={setChosen} />
       {mode === "grid" ? <PlanCalendar weeks={weeks} /> : <PlanList weeks={weeks} />}
-      <ModelAssumptions rows={result.model_provenance} />
+      <ModelAssumptions rows={result.model_provenance} field={field} />
     </section>
   );
 }

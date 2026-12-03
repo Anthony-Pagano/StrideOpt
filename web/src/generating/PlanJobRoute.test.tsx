@@ -1,11 +1,14 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it } from "vitest";
 import { apiBaseUrl } from "../api/client";
-import type { Profile } from "../api/types";
+import type { PlanResult, Profile } from "../api/types";
+import { MOCK_EVENTS, SAMPLE_PLAN } from "../mocks/data";
 import { createHandlers } from "../mocks/handlers";
 import { mockServer } from "../mocks/server";
 import type { WizardData } from "../onboarding/state";
+import { NEXT_POLL_TIMEOUT_MS, POLLING_TEST_TIMEOUT_MS } from "../test/polling";
 import { renderApp } from "../test/render";
 import { GeneratingScreen } from "./GeneratingScreen";
 
@@ -18,9 +21,9 @@ beforeEach(() => {
   mockServer.use(...createHandlers({ baseUrl: BASE, now: () => clock }));
 });
 
-function profile(goalSeconds: number): Profile {
+function profile(goalSeconds: number, eventId = "ironman_70_3"): Profile {
   return {
-    goal_event_id: "synthetic-703",
+    goal_event_id: eventId,
     goal_time_seconds: goalSeconds,
     block_start_date: "2027-01-04",
     race_date: "2027-04-25",
@@ -36,11 +39,11 @@ function profile(goalSeconds: number): Profile {
   };
 }
 
-async function createJob(goalSeconds: number): Promise<string> {
+async function createJob(goalSeconds: number, eventId?: string): Promise<string> {
   const res = await fetch(`${BASE}/api/plans`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(profile(goalSeconds)),
+    body: JSON.stringify(profile(goalSeconds, eventId)),
   });
   const body = (await res.json()) as { job_id: string };
   return body.job_id;
@@ -48,7 +51,7 @@ async function createJob(goalSeconds: number): Promise<string> {
 
 function completeWizard(goalSeconds: number): WizardData {
   return {
-    goal: { eventId: "synthetic-703", goalSeconds },
+    goal: { eventId: "ironman_70_3", goalSeconds },
     dates: { start: "2027-01-04", race: "2027-04-25" },
     hours: { ceiling: 10 },
     athlete: { gender: "female", ageGroup: "35-39" },
@@ -73,14 +76,14 @@ describe("PlanJobRoute", () => {
 
     clock += 1500;
     expect(
-      await screen.findByText("Generating your plan…", {}, { timeout: 3000 }),
+      await screen.findByText("Generating your plan…", {}, { timeout: NEXT_POLL_TIMEOUT_MS }),
     ).toBeInTheDocument();
 
     clock += 5000;
     expect(
-      await screen.findByRole("heading", { name: "Your plan" }, { timeout: 3000 }),
+      await screen.findByRole("heading", { name: "Your plan" }, { timeout: NEXT_POLL_TIMEOUT_MS }),
     ).toHaveFocus();
-  });
+  }, POLLING_TEST_TIMEOUT_MS);
 
   it("failed job shows the error and Try again re-posts and navigates", async () => {
     const id = await createJob(25202);
@@ -127,6 +130,161 @@ describe("PlanJobRoute", () => {
     expect(
       await screen.findByRole("dialog", { name: "Threshold intervals" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("the race and its field on the plan page", () => {
+  const SYNTHETIC =
+    "Compared against a synthetic field of finishers, not real race results.";
+  const NOT_RECORDED = "The field this plan was compared against was not recorded.";
+
+  async function finishedPlan(eventId?: string): Promise<string> {
+    const id = await createJob(25200, eventId);
+    clock += 7000;
+    return id;
+  }
+
+  async function planHeader(): Promise<HTMLElement> {
+    await screen.findByRole("heading", { name: "Your plan" });
+    const header = screen.getByRole("heading", { level: 2 }).closest("header");
+    if (!header) throw new Error("no plan header");
+    return header;
+  }
+
+  function assumptions(): HTMLElement {
+    const details = screen.getByText("Model assumptions", { exact: true }).closest("details");
+    if (!details) throw new Error("no assumptions section");
+    return details;
+  }
+
+  /** The plan's job status, served as stored, with the given result. */
+  function serveDoneJob(id: string, result: PlanResult): void {
+    mockServer.use(
+      http.get(`*/api/plans/${id}`, () =>
+        HttpResponse.json({
+          job_id: id,
+          goal_event_id: "ironman_70_3",
+          status: "done",
+          progress: 1,
+          error: null,
+          result,
+        }),
+      ),
+    );
+  }
+
+  it("states the race and its field under the headline after generating from the review step", async () => {
+    const { user } = renderApp("/setup/review", { wizard: completeWizard(25200) });
+    await user.click(await screen.findByRole("button", { name: "Generate plan" }));
+    await screen.findByRole("heading", { name: "Building your plan" });
+    clock += 7000;
+    await screen.findByRole("heading", { name: "Your plan" }, { timeout: NEXT_POLL_TIMEOUT_MS });
+    const header = await planHeader();
+    expect(await within(header).findByText("Race: 70.3 triathlon")).toBeVisible();
+    expect(within(header).getByText(SYNTHETIC)).toBeVisible();
+    expect(within(assumptions()).getByText(SYNTHETIC)).toBeInTheDocument();
+  }, POLLING_TEST_TIMEOUT_MS);
+
+  it("a plan opened directly shows its race and field without opening anything", async () => {
+    const id = await finishedPlan();
+    renderApp(`/plans/${id}`);
+    const header = await planHeader();
+    const race = await within(header).findByText("Race: 70.3 triathlon");
+    const field = within(header).getByText(SYNTHETIC);
+    for (const el of [race, field]) {
+      expect(el).toBeVisible();
+      expect(el.closest("details")).toBeNull();
+    }
+    expect(assumptions()).not.toHaveAttribute("open");
+  });
+
+  it("names a specific race, which only ?all=true lists", async () => {
+    const id = await finishedPlan("synthetic-703");
+    renderApp(`/plans/${id}`);
+    const header = await planHeader();
+    expect(
+      await within(header).findByText("Race: Synthetic 70.3 (not a real race)"),
+    ).toBeInTheDocument();
+    expect(within(header).getByText(SYNTHETIC)).toBeInTheDocument();
+  });
+
+  it("states the field recorded with the plan, not the events list's current one", async () => {
+    // A real ingest after the plan was made: the list now describes a real field.
+    const id = await finishedPlan();
+    mockServer.use(
+      http.get("*/api/events", () =>
+        HttpResponse.json(
+          MOCK_EVENTS.map((e) => ({
+            ...e,
+            field_source: "Example results archive",
+            field_synthetic: false,
+            field_races: 13,
+            field_years: "2015,2016",
+          })),
+        ),
+      ),
+    );
+    const { queryClient } = renderApp(`/plans/${id}`);
+    const header = await planHeader();
+    await waitFor(() => {
+      expect(queryClient.getQueryState(["events", "all"])?.status).toBe("success");
+    });
+    expect(within(header).getByText(SYNTHETIC)).toBeVisible();
+    expect(screen.queryByText(/13 races/)).not.toBeInTheDocument();
+  });
+
+  it("states a recorded real field while the events list says synthetic", async () => {
+    const id = await finishedPlan();
+    serveDoneJob(id, {
+      ...SAMPLE_PLAN,
+      field: { source: "Archive", synthetic: false, pooled: false, races: 1, years: "2019" },
+    });
+    renderApp(`/plans/${id}`);
+    const header = await planHeader();
+    expect(
+      within(header).getByText("Compared against results from 1 race (2019). Source: Archive."),
+    ).toBeVisible();
+    expect(screen.queryByText(SYNTHETIC)).not.toBeInTheDocument();
+  });
+
+  it("says the field was not recorded for a plan stored before plans recorded it", async () => {
+    const id = await finishedPlan();
+    const old: PlanResult = { ...SAMPLE_PLAN };
+    delete old.field; // as the API serves a result stored before this change (field null or absent)
+    serveDoneJob(id, old);
+    const { queryClient } = renderApp(`/plans/${id}`);
+    const header = await planHeader();
+    await waitFor(() => {
+      expect(queryClient.getQueryState(["events", "all"])?.status).toBe("success");
+    });
+    expect(within(header).getByText(NOT_RECORDED)).toBeVisible();
+    expect(screen.queryByText(SYNTHETIC)).not.toBeInTheDocument();
+    serveDoneJob(id, { ...SAMPLE_PLAN, field: null });
+    await queryClient.invalidateQueries();
+    expect(await within(await planHeader()).findByText(NOT_RECORDED)).toBeVisible();
+  });
+
+  it("names the race by its id, and still states the field, when the events list fails", async () => {
+    const id = await finishedPlan();
+    mockServer.use(http.get("*/api/events", () => HttpResponse.error()));
+    renderApp(`/plans/${id}`);
+    const header = await planHeader();
+    expect(await within(header).findByText("Race: ironman_70_3")).toBeInTheDocument();
+    expect(within(header).getByText(SYNTHETIC)).toBeVisible();
+  });
+
+  it("names the race by its id, with no error, when the events list no longer has it", async () => {
+    const id = await finishedPlan();
+    mockServer.use(
+      http.get("*/api/events", () =>
+        HttpResponse.json(MOCK_EVENTS.filter((e) => e.id !== "ironman_70_3")),
+      ),
+    );
+    renderApp(`/plans/${id}`);
+    const header = await planHeader();
+    expect(await within(header).findByText("Race: ironman_70_3")).toBeInTheDocument();
+    expect(within(header).getByText(SYNTHETIC)).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
 

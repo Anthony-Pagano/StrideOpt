@@ -226,3 +226,5 @@ Longest run of rest days: 6; longest run of days without rest: 20.
 - The spec's latency target (a 16-week block in about a minute) is compared in section 5 against one measured make_plan run; nothing here is extrapolated.
 - Section 4's first part measures 3 athletes that differ only in recent training volume, on one 8-day block with 5 workouts. It supports no rate, no claim about 16-week blocks, and no claim that a finer scale is always better.
 - Peak memory is the whole measuring process, not the search alone.
+
+Every predicted time here is computed against the synthetic fixture's field of finishers, not real race results.

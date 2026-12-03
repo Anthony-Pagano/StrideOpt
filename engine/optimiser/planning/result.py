@@ -61,6 +61,17 @@ class SearchSummary(BaseModel):
     runtime_s: float
 
 
+class FieldUsed(BaseModel):
+    """The race results the plan's predictions were computed against."""
+    model_config = _STRICT
+
+    source: str          # the curve's source text
+    synthetic: bool      # the synthetic fixture's source is among the curve's sources
+    pooled: bool         # the event type's pooled curve, not the race's own
+    races: int           # pooled: the type's specific races with results; own curve: 1
+    years: str           # as stored, e.g. "2025" or "2015,2016,2017"
+
+
 class PlanResult(BaseModel):
     model_config = _STRICT
 
@@ -75,3 +86,4 @@ class PlanResult(BaseModel):
     weekly_summary: tuple[WeekSummary, ...]
     model_provenance: tuple[ProvenanceEntry, ...]
     search_meta: SearchSummary
+    field: FieldUsed | None = None             # None in a result stored before the field was recorded

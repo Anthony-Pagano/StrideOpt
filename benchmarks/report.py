@@ -453,6 +453,10 @@ def _at(scales: list[str]) -> str:
     return ("at ε scale " if len(scales) == 1 else "at ε scales ") + ", ".join(scales)
 
 
+SYNTHETIC_FIELD_LINE = ("Every predicted time here is computed against the synthetic fixture's field of finishers, "
+                        "not real race results.")
+
+
 def _closing(r: dict) -> list[str]:
     inst = r["eps_gap"]["instance"]
     out = ["## What these numbers do not show", "",
@@ -474,6 +478,8 @@ def _closing(r: dict) -> list[str]:
                    f"optimum for the untrained athlete ({_at(more)}) and fewer for the trained one ({_at(fewer)}); "
                    "\"under-trains\" is not a general description.")
     out.append("- Peak memory is the whole measuring process, not the search alone.")
+    out.append("")
+    out.append(SYNTHETIC_FIELD_LINE)
     return out + [""]
 
 

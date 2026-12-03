@@ -12,19 +12,21 @@ import math
 import re
 import tempfile
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Iterator, Mapping, Sequence
 
 import numpy as np
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from optimiser.events.db import (
-    Event, delete_event_type_distributions, upsert_event, write_distribution,
+    SYNTHETIC_SOURCE, Event, EventDistribution, check_generic_ids,
+    delete_event_type_distributions, is_generic, list_events, sync_generic_events, upsert_event,
+    write_distribution,
 )
 from optimiser.events.quantiles import LEVELS
-from optimiser.events.types import AGE_GROUPS, GENDERS, Stratum, event_type
+from optimiser.events.types import AGE_GROUPS, EVENT_TYPES, GENDERS, Stratum, event_type
 
 if TYPE_CHECKING:
     from optimiser.events.scrapers.settings import RealDataSettings
@@ -50,6 +52,8 @@ class IngestReport:
     strata_skipped_small: int
     distributions_written: int
     rows_sum_mismatch: int = 0
+    synthetic_races_removed: tuple[str, ...] = ()  # synthetic fixture races this ingest replaced
+    generic_races_removed: tuple[str, ...] = ()    # generic races left with no pooled curve
 
 
 class IngestDetail:
@@ -252,6 +256,13 @@ def ingest_results(
                         sum_mismatch)
 
 
+def _is_synthetic_race(session: Session, event_id: str) -> bool:
+    """True for a race with stored curves that all come from the synthetic fixture."""
+    sources = set(session.scalars(select(EventDistribution.source).where(
+        EventDistribution.event_id == event_id).distinct()))
+    return sources == {SYNTHETIC_SOURCE}
+
+
 def ingest_scraped(
     session: Session, *, scraped_dir: Path, sources: Sequence[str],
     event_types: Sequence[str], settings: "RealDataSettings",
@@ -260,7 +271,10 @@ def ingest_scraped(
 ) -> dict[str, IngestReport]:
     """Turn the selected cached races into events and curves; the caller commits.
 
-    Everything is checked before anything is written. Returns one report per event type.
+    Everything is checked before anything is written. The synthetic fixture races of a type
+    are removed with its curves; any other race the ingest would leave without curves is
+    refused, and so is a race id reserved for a generic race. A type left with no pooled
+    curve loses its generic race. Returns one report per event type.
     """
     from optimiser.events.scrapers import SOURCES
     from optimiser.events.scrapers.cache import RowCache
@@ -270,6 +284,11 @@ def ingest_scraped(
         raise ValueError(
             f"no race in the settings has source in {list(sources)} and event type in "
             f"{list(event_types)}")
+    for r in selected:
+        if r.id in EVENT_TYPES:
+            raise ValueError(
+                f"race {r.id!r}: the id is reserved for the generic race of that distance")
+    check_generic_ids(session)
 
     caches: dict[str, RowCache] = {}
     attributions: dict[str, str] = {}
@@ -308,13 +327,23 @@ def ingest_scraped(
                     f"not {sel.event_type}")
 
     selected_ids = {r.id for r in selected}
+    synthetic: dict[str, list[str]] = {}
     for etype_name in sorted({r.event_type for r in selected}):
+        # A generic race has no curve of its own; a synthetic fixture race is replaced.
         others = sorted(e.id for e in session.scalars(select(Event))
-                        if e.event_type == etype_name and e.id not in selected_ids)
-        if others:
+                        if e.event_type == etype_name and e.id not in selected_ids
+                        and not is_generic(e))
+        synthetic[etype_name] = [e for e in others if _is_synthetic_race(session, e)]
+        blocking = [e for e in others if e not in synthetic[etype_name]]
+        if blocking:
             raise ValueError(
-                f"the database holds other {etype_name} events ({', '.join(others)}) that "
+                f"the database holds other {etype_name} events ({', '.join(blocking)}) that "
                 f"this ingest would leave without curves; use a separate --db")
+
+    for event_id in sorted(e for ids in synthetic.values() for e in ids):
+        session.execute(delete(EventDistribution).where(EventDistribution.event_id == event_id))
+        session.delete(session.get(Event, event_id))
+    session.flush()
 
     for r in selected:
         upsert_event(session, id=r.id, name=r.name, event_type=r.event_type,
@@ -340,7 +369,13 @@ def ingest_scraped(
             reports[etype_name] = ingest_results(
                 session, [path], source=source_text, bounds=bounds,
                 sum_tolerance_s=settings.sum_tolerance_s, detail=detail)
-    return reports
+    generic_before = {e.id for e in list_events(session, generic_only=True)}
+    generic_removed = generic_before - set(sync_generic_events(session))
+    return {
+        name: replace(report, synthetic_races_removed=tuple(synthetic[name]),
+                      generic_races_removed=(name,) if name in generic_removed else ())
+        for name, report in reports.items()
+    }
 
 
 def _check_arguments(sources: Sequence[str], event_types: Sequence[str],

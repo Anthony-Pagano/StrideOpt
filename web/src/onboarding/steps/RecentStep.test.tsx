@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { renderApp } from "../../test/render";
 
 const marathon = {
-  goal: { eventId: "synthetic-marathon", goalSeconds: 12000 },
+  goal: { eventId: "marathon", goalSeconds: 12000 },
   dates: { start: "2027-01-04", race: "2027-04-25" },
   hours: { ceiling: 10 },
   athlete: { gender: "male" as const, ageGroup: "30-34" },

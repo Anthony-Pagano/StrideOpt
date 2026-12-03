@@ -14,16 +14,17 @@ from sqlalchemy.orm import Session
 
 from optimiser.config.loader import load_config
 from optimiser.events.db import (
-    Event, EventDistribution, get_event_distributions, list_events, open_db, upsert_event,
+    Event, EventDistribution, FieldInfo, field_info, get_event_distributions, list_events,
+    open_db, upsert_event, write_distribution,
 )
-from optimiser.events.fixture import build_fixture_db
+from optimiser.events.fixture import SYNTHETIC_SOURCE, build_fixture_db
 from optimiser.events.ingest import IngestDetail, ingest_scraped, main
 from optimiser.events.scrapers import SOURCES, get_source
 from optimiser.events.scrapers import __main__ as scrapers_main
 from optimiser.events.scrapers.base import RaceRef, ResultRow
 from optimiser.events.scrapers.cache import RowCacheWriter
 from optimiser.events.scrapers.settings import RaceSelection, RealDataSettings
-from optimiser.events.types import Stratum
+from optimiser.events.types import AGE_GROUPS, Stratum
 from personal_cells import CONTACT, IDENTIFIERS
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -98,7 +99,7 @@ def two_tri_setup(tmp_path):
 
 def test_selected_races_become_events_with_distributions(session, tmp_path):
     reports = run(session, tmp_path, two_tri_setup(tmp_path))
-    assert [e.id for e in list_events(session)] == ["tri-a", "tri-b"]
+    assert [e.id for e in list_events(session)] == ["ironman_70_3", "tri-a", "tri-b"]
     d = get_event_distributions(session, "tri-a", M3034, min_n=1, min_n_pooled=2)
     assert (d.n, d.pooled, d.years) == (5, False, "2018,2019")
     assert set(d.segments) == SIX
@@ -120,7 +121,7 @@ def test_pooled_curve_combines_the_ingested_races(session, tmp_path):
 def test_two_race_keys_merge_into_one_event(session, tmp_path):
     build_cache(tmp_path, "zenodo_ironman", tri_races())
     run(session, tmp_path, settings(sel("tri-ab", ["alpha", "beta"])))
-    assert [e.id for e in list_events(session)] == ["tri-ab"]
+    assert [e.id for e in list_events(session)] == ["ironman_70_3", "tri-ab"]
     d = get_event_distributions(session, "tri-ab", M3034, min_n=1, min_n_pooled=2)
     assert d.n == 10
 
@@ -228,15 +229,165 @@ def test_other_events_of_the_type_block_the_ingest(session, tmp_path):
     build_fixture_db(db, load_config())
     engine = open_db(db)
     with Session(engine) as s:
+        upsert_event(s, id="tri-old", name="Old Tri", event_type="ironman_70_3")    # a real race
+        write_distribution(s, event_id="tri-old", event_type="ironman_70_3", segment="total",
+                           stratum=M3034, quantiles=[18000.0 + 10 * i for i in range(99)],
+                           n=50, n_non_finishers=0, source="Old Source", years="2017")
         build_cache(tmp_path, "zenodo_ironman", tri_races())
-        with pytest.raises(ValueError, match="synthetic-703") as exc:
+        with pytest.raises(ValueError, match="tri-old") as exc:
             run(s, tmp_path, settings(sel("tri-a", ["alpha"])))
         assert "--db" in str(exc.value)
+        assert "synthetic-703" not in str(exc.value)          # a synthetic race never blocks
         assert [e.id for e in list_events(s) if e.id == "tri-a"] == []
+        assert s.get(Event, "synthetic-703") is not None      # the refused ingest removed nothing
         d = get_event_distributions(s, "synthetic-703", Stratum("M", "30-34"),
                                     min_n=1, min_n_pooled=2)
-        assert d.n > 0
+        assert d.n > 0 and d.source == SYNTHETIC_SOURCE
     engine.dispose()
+
+
+@pytest.mark.parametrize("sources", [[], [SYNTHETIC_SOURCE, "Old Source"]],
+                         ids=["no curves", "mixed sources"])
+def test_a_race_is_replaced_only_when_all_its_curves_are_synthetic(session, tmp_path, sources):
+    upsert_event(session, id="tri-old", name="Old Tri", event_type="ironman_70_3")
+    for i, source in enumerate(sources):
+        write_distribution(session, event_id="tri-old", event_type="ironman_70_3",
+                           segment="total", stratum=Stratum("M", AGE_GROUPS[i]),
+                           quantiles=[18000.0 + 10 * q for q in range(99)], n=50,
+                           n_non_finishers=0, source=source, years="2017")
+    with pytest.raises(ValueError, match="tri-old"):
+        run(session, tmp_path, two_tri_setup(tmp_path))
+    assert session.get(Event, "tri-old") is not None
+
+
+def test_the_ingest_adds_a_generic_race_over_the_pooled_curve(session, tmp_path):
+    run(session, tmp_path, two_tri_setup(tmp_path))
+    generic = get_event_distributions(session, "ironman_70_3", M3034, min_n=1, min_n_pooled=2)
+    pooled = get_event_distributions(session, "tri-a", M3034, min_n=1000, min_n_pooled=2)
+    assert (generic.pooled, generic.n, generic.source) == (True, 10, ATTRIBUTION)
+    assert dict(generic.segments) == dict(pooled.segments)
+
+
+def test_a_generic_race_does_not_block_ingesting_its_type_again(session, tmp_path):
+    cfg = two_tri_setup(tmp_path)
+    run(session, tmp_path, cfg)
+    assert session.get(Event, "ironman_70_3") is not None
+    run(session, tmp_path, cfg)
+    assert [e.id for e in list_events(session)] == ["ironman_70_3", "tri-a", "tri-b"]
+
+
+def test_a_real_ingest_replaces_the_synthetic_field_for_its_type_only(tmp_path):
+    db = tmp_path / "events.db"
+    build_fixture_db(db, load_config())
+    engine = open_db(db)
+
+    def tri_state(s):
+        rows = s.scalars(select(EventDistribution).where(
+            EventDistribution.event_type == "ironman_70_3").order_by(EventDistribution.id)).all()
+        return [(r.event_id, r.segment, r.gender, r.age_group, r.quantiles, r.n, r.source)
+                for r in rows], field_info(s, "ironman_70_3")
+
+    with Session(engine) as s:
+        assert field_info(s, "marathon").synthetic is True
+        tri_before = tri_state(s)
+        build_cache(tmp_path, "zenodo_marathons",
+                    {("city", 2019): [marathon_row("city", 2019, 10000 + 100 * i)
+                                      for i in range(4)]})
+        reports = run(s, tmp_path, settings(sel("mar-c", ["city"], "marathon", "zenodo_marathons")),
+                      sources=("zenodo_marathons",), types=("marathon",))
+        s.commit()
+    assert reports["marathon"].synthetic_races_removed == ("synthetic-marathon",)
+    with Session(engine) as s:
+        assert s.get(Event, "synthetic-marathon") is None
+        assert s.scalars(select(EventDistribution).where(
+            EventDistribution.source == SYNTHETIC_SOURCE,
+            EventDistribution.event_type == "marathon")).all() == []
+        assert field_info(s, "marathon") == FieldInfo(
+            source=ATTRIBUTION, synthetic=False, races=1, years="2019")
+        assert tri_state(s) == tri_before
+        assert field_info(s, "ironman_70_3") == FieldInfo(
+            source=SYNTHETIC_SOURCE, synthetic=True, races=1, years="2025")
+        d = get_event_distributions(s, "marathon", M3034, min_n=200, min_n_pooled=2)
+        assert (d.pooled, d.n, d.source) == (True, 4, ATTRIBUTION)
+        assert [e.id for e in list_events(s)] == [
+            "10k", "half_marathon", "marathon", "ironman_70_3", "mar-c",
+            "synthetic-10k", "synthetic-703", "synthetic-half-marathon"]
+    engine.dispose()
+
+
+def test_main_prints_the_synthetic_races_it_removed(tmp_path, capsys):
+    db = tmp_path / "events.db"
+    build_fixture_db(db, load_config())
+    build_cache(tmp_path, "zenodo_ironman", tri_races())
+    code = main(["--sources", "zenodo_ironman", "--event-types", "ironman_70_3",
+                 "--db", str(db), "--scraped-dir", str(tmp_path),
+                 "--settings", str(settings_yaml(tmp_path, TRI_ONLY))])
+    assert code == 0
+    printed = json.loads(capsys.readouterr().out)
+    assert printed["ironman_70_3"]["synthetic_races_removed"] == ["synthetic-703"]
+    assert printed["ironman_70_3"]["generic_races_removed"] == []
+    engine = open_db(db, create=False)
+    with Session(engine) as s:
+        assert s.get(Event, "synthetic-703") is None and s.get(Event, "synthetic-marathon")
+    engine.dispose()
+
+
+def test_main_reports_a_generic_race_left_without_a_pooled_curve(tmp_path, capsys):
+    db = tmp_path / "events.db"
+    build_fixture_db(db, load_config())
+    build_cache(tmp_path, "zenodo_marathons",       # one finisher: too few for any curve
+                {("city", 2019): [marathon_row("city", 2019, 10000)]})
+    cfg = settings_yaml(tmp_path, '{id: mar-c, name: "Mar C", event_type: marathon, '
+                                  'source: zenodo_marathons, race_keys: [city]}')
+    code = main(["--sources", "zenodo_marathons", "--event-types", "marathon", "--db", str(db),
+                 "--scraped-dir", str(tmp_path), "--settings", str(cfg)])
+    assert code == 0
+    printed = json.loads(capsys.readouterr().out)["marathon"]
+    assert (printed["synthetic_races_removed"], printed["generic_races_removed"]) == (
+        ["synthetic-marathon"], ["marathon"])
+    engine = open_db(db, create=False)
+    with Session(engine) as s:
+        assert [e.id for e in list_events(s, generic_only=True)] == [
+            "10k", "half_marathon", "ironman_70_3"]
+    engine.dispose()
+
+
+def db_state(s):
+    events = [(e.id, e.name, e.event_type, e.location, e.course_notes)
+              for e in s.scalars(select(Event).order_by(Event.id))]
+    rows = [(r.id, r.event_id, r.event_type, r.segment, r.gender, r.age_group, r.quantiles,
+             r.n, r.source, r.years)
+            for r in s.scalars(select(EventDistribution).order_by(EventDistribution.id))]
+    return events, rows
+
+
+@pytest.mark.parametrize("race_id", ["marathon", "10k"])
+def test_a_race_id_reserved_for_a_generic_race_is_refused_before_any_write(tmp_path, race_id):
+    db = tmp_path / "events.db"
+    build_fixture_db(db, load_config())
+    engine = open_db(db)
+    with Session(engine) as s:
+        build_cache(tmp_path, "zenodo_marathons",
+                    {("city", 2019): [marathon_row("city", 2019, 10000 + 100 * i)
+                                      for i in range(4)]})
+        before = db_state(s)
+        with pytest.raises(ValueError) as exc:
+            run(s, tmp_path, settings(sel(race_id, ["city"], "marathon", "zenodo_marathons")),
+                sources=("zenodo_marathons",), types=("marathon",))
+        assert str(exc.value) == (
+            f"race {race_id!r}: the id is reserved for the generic race of that distance")
+        assert db_state(s) == before                   # read in the same session: no rollback
+    engine.dispose()
+
+
+def test_a_database_with_a_reserved_id_holding_another_race_is_refused(session, tmp_path):
+    session.add(Event(id="10k", name="Old Race", event_type="ironman_70_3"))
+    session.flush()
+    before = db_state(session)
+    with pytest.raises(ValueError,
+                       match="event '10k' is of type ironman_70_3, but the id '10k' is reserved"):
+        run(session, tmp_path, two_tri_setup(tmp_path))
+    assert db_state(session) == before
 
 
 def test_two_calls_sharing_a_detail_log_only_their_own_races(session, tmp_path, caplog):
@@ -277,7 +428,7 @@ def test_main_prints_reports_and_exits_0(tmp_path, capsys):
     assert printed["ironman_70_3"]["rows_read"] == 5
     engine = open_db(db, create=False)
     with Session(engine) as s:
-        assert [e.id for e in list_events(s)] == ["tri-a"]
+        assert [e.id for e in list_events(s)] == ["ironman_70_3", "tri-a"]
     engine.dispose()
 
 

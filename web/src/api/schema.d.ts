@@ -182,6 +182,32 @@ export interface components {
             location: string;
             /** Sports */
             sports: string[];
+            /** Generic */
+            generic: boolean;
+            /** Field Source */
+            field_source: string;
+            /** Field Synthetic */
+            field_synthetic: boolean;
+            /** Field Races */
+            field_races: number;
+            /** Field Years */
+            field_years: string;
+        };
+        /**
+         * FieldUsedOut
+         * @description The race results a plan was computed against, recorded with the plan.
+         */
+        FieldUsedOut: {
+            /** Source */
+            source: string;
+            /** Synthetic */
+            synthetic: boolean;
+            /** Pooled */
+            pooled: boolean;
+            /** Races */
+            races: number;
+            /** Years */
+            years: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -205,6 +231,8 @@ export interface components {
         JobStatusOut: {
             /** Job Id */
             job_id: string;
+            /** Goal Event Id */
+            goal_event_id: string;
             /**
              * Status
              * @enum {string}
@@ -241,6 +269,7 @@ export interface components {
             /** Model Provenance */
             model_provenance: components["schemas"]["ProvenanceOut"][];
             search_meta: components["schemas"]["SearchMetaOut"];
+            field?: components["schemas"]["FieldUsedOut"] | null;
         };
         /** ProfileRequest */
         ProfileRequest: {
@@ -396,7 +425,9 @@ export interface operations {
     };
     events_api_events_get: {
         parameters: {
-            query?: never;
+            query?: {
+                all?: "true" | "false";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -410,6 +441,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

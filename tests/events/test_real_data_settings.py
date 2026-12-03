@@ -51,6 +51,9 @@ def test_races_parse_into_selections(tmp_path):
     ([race(source="nowhere")], "nowhere"),
     ([race(keys="[]")], "race_keys"),
     ([race(), race(id="tri-b")], "a-key"),
+    ([race(id="marathon", event_type="marathon", source="zenodo_marathons")],
+     "race 'marathon': the id is reserved for the generic race of that distance"),
+    ([race(id="10k")], "race '10k': the id is reserved for the generic race"),
 ])
 def test_invalid_settings_are_refused_naming_the_problem(tmp_path, races, needle):
     with pytest.raises(ConfigError, match=needle):

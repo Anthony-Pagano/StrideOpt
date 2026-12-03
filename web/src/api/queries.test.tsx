@@ -6,8 +6,16 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createHandlers } from "../mocks/handlers";
 import { MOCK_EVENTS } from "../mocks/data";
 import { mockServer } from "../mocks/server";
+import { NEXT_POLL_TIMEOUT_MS, POLLING_TEST_TIMEOUT_MS } from "../test/polling";
 import { ApiError, apiBaseUrl } from "./client";
-import { createQueryClient, useCreatePlan, useEvents, usePlanJob, useStrata } from "./queries";
+import {
+  createQueryClient,
+  useAllEvents,
+  useCreatePlan,
+  useEvents,
+  usePlanJob,
+  useStrata,
+} from "./queries";
 import type { Profile } from "./types";
 
 const BASE = apiBaseUrl();
@@ -22,7 +30,7 @@ function makeWrapper(): (props: { children: ReactNode }) => ReactNode {
 
 function profile(goalSeconds: number): Profile {
   return {
-    goal_event_id: "synthetic-703",
+    goal_event_id: "ironman_70_3",
     goal_time_seconds: goalSeconds,
     block_start_date: "2027-01-04",
     race_date: "2027-04-25",
@@ -69,8 +77,16 @@ describe("createQueryClient", () => {
 });
 
 describe("queries", () => {
-  it("useEvents returns the mock events", async () => {
+  it("useEvents returns the mock's default list, the generic races", async () => {
     const { result } = renderHook(() => useEvents(), { wrapper: makeWrapper() });
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+    expect(result.current.data).toEqual(MOCK_EVENTS.filter((e) => e.generic));
+  });
+
+  it("useAllEvents returns every mock event, generic first", async () => {
+    const { result } = renderHook(() => useAllEvents(), { wrapper: makeWrapper() });
     await waitFor(() => {
       expect(result.current.isSuccess).toBe(true);
     });
@@ -84,7 +100,7 @@ describe("queries", () => {
   });
 
   it("useStrata loads once an id is given", async () => {
-    const { result } = renderHook(() => useStrata("synthetic-703"), { wrapper: makeWrapper() });
+    const { result } = renderHook(() => useStrata("ironman_70_3"), { wrapper: makeWrapper() });
     await waitFor(() => {
       expect(result.current.isSuccess).toBe(true);
     });
@@ -101,17 +117,17 @@ describe("queries", () => {
       () => {
         expect(result.current.data?.status).toBe("running");
       },
-      { timeout: 3000 },
+      { timeout: NEXT_POLL_TIMEOUT_MS },
     );
     clock += 6000;
     await waitFor(
       () => {
         expect(result.current.data?.status).toBe("done");
       },
-      { timeout: 3000 },
+      { timeout: NEXT_POLL_TIMEOUT_MS },
     );
     expect(result.current.data?.result).not.toBeNull();
-  });
+  }, POLLING_TEST_TIMEOUT_MS);
 
   it("usePlanJob stops polling on 404 and exposes the plan-not-found message", async () => {
     let calls = 0;
@@ -144,9 +160,9 @@ describe("queries", () => {
       () => {
         expect(result.current.data?.status).toBe("queued");
       },
-      { timeout: 3000 },
+      { timeout: NEXT_POLL_TIMEOUT_MS },
     );
-  });
+  }, POLLING_TEST_TIMEOUT_MS);
 
   it.each([
     ["done", 10_800],

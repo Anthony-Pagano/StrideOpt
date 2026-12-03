@@ -2979,5 +2979,12 @@
     "layers": 111,
     "max_labels": 0,
     "runtime_s": 0
+  },
+  "field": {
+    "source": "synthetic fixture — not real data",
+    "synthetic": true,
+    "pooled": true,
+    "races": 1,
+    "years": "2025"
   }
 }

@@ -28,7 +28,10 @@ def test_plan_prints_a_plan(capsys, tmp_path):
     assert code == 0 and io.err == ""
     assert [d["date"] for d in out["days"]] == ["2027-04-19", "2027-04-20", "2027-04-21", "2027-04-22", "2027-04-23"]
     assert set(out) == {"qualified", "predicted_finish_seconds", "goal_seconds", "miss_seconds", "baseline_finish_seconds",
-                        "predicted_splits", "total_fatigue_cost", "days", "weekly_summary", "model_provenance", "search_meta"}
+                        "predicted_splits", "total_fatigue_cost", "days", "weekly_summary", "model_provenance", "search_meta",
+                        "field"}
+    assert out["field"] == {"source": "synthetic fixture — not real data", "synthetic": True, "pooled": False,
+                            "races": 1, "years": "2025"}
     assert out["search_meta"]["mode"] == "eps" and out["search_meta"]["eps_scale"] == 2.0
     assert out["model_provenance"][-1]["parameter"] == "catalogue"
     assert sum(out["predicted_splits"].values()) == pytest.approx(out["predicted_finish_seconds"])

@@ -6,7 +6,7 @@ import { renderApp } from "../../test/render";
 import type { WizardData } from "../state";
 
 const marathon: Partial<WizardData> = {
-  goal: { eventId: "synthetic-marathon", goalSeconds: 12000 },
+  goal: { eventId: "marathon", goalSeconds: 12000 },
   dates: { start: "2027-01-04", race: "2027-04-25" },
   hours: { ceiling: 10 },
   athlete: { gender: "male", ageGroup: "30-34" },
@@ -61,7 +61,7 @@ describe("clock inputs", () => {
     renderApp("/setup/benchmarks", {
       wizard: {
         ...marathon,
-        goal: { eventId: "synthetic-703", goalSeconds: 25200 },
+        goal: { eventId: "ironman_70_3", goalSeconds: 25200 },
       },
     });
     for (const label of ["Run time", "400 m time", "200 m time"]) {

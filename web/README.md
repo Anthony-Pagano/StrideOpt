@@ -52,9 +52,15 @@ The mock decides the outcome of a plan request from the seconds part of the goal
 | `:03` | The request is rejected with 422 "goal_time_seconds: mock validation error". |
 | anything else | Done, goal reached (2 min under). |
 
-The mock always returns the same fixed block (2027-01-04 to 2027-04-25), re-anchored to the goal time you enter. Its events are `synthetic-703` and `synthetic-marathon`.
+The mock always returns the same fixed block (2027-01-04 to 2027-04-25), re-anchored to the goal time you enter. Its events mirror a freshly built events fixture, in the same order and with the same fields, each with a synthetic field. By default it lists the four generic races, in order of race distance: `10k` ("10 km"), `half_marathon` ("Half marathon"), `marathon` ("Marathon") and `ironman_70_3` ("70.3 triathlon"). With `?all=true` it also lists the fixture's specific races (`synthetic-10k`, `synthetic-703`, `synthetic-half-marathon`, `synthetic-marathon`), as the API does.
 
 The mock always returns the 70.3 sample plan with a 10 h ceiling, whatever was entered (even for a marathon goal); the plan view labels it as a sample. Mock jobs live in the page, so reloading `/plans/:id` in mock mode shows "Plan not found"; reload-resume can only be shown against the real API.
+
+## The race's field
+
+Under the goal race and on the review step, one sentence says what the race is compared against today: a synthetic field (`field_synthetic`), or the number of real races, their years (contiguous years as a range, such as "2015–2017, 2019") and the source. A race whose type has no field (`field_races` 0) gets no sentence. These describe what a new plan will use.
+
+The plan view states the field the plan was computed against, as recorded in the result's `field`, directly under the headline (and again in "Model assumptions"); it never describes the current field instead, which a later ingest may have changed. A plan made before plans recorded their field says "The field this plan was compared against was not recorded." The header also names the race, found from the job status's `goal_event_id` in the list of every event (`GET /api/events?all=true`, so a plan for a specific race is covered too); if the race is no longer listed or the list cannot be loaded, it shows the race's id.
 
 ## Running against the real API
 

@@ -1,5 +1,5 @@
 import { http, HttpResponse, type RequestHandler } from "msw";
-import type { Day, JobCreated, JobStatus, PlanResult } from "../api/types";
+import type { Day, EventSummary, JobCreated, JobStatus, PlanResult } from "../api/types";
 import { addDays } from "../lib/dates";
 import { MOCK_EVENTS, MOCK_STRATA, SAMPLE_PLAN, SAMPLE_PLAN_NOT_QUALIFIED } from "./data";
 import { anchorResult, mockOutcome, mockTimeline } from "./timeline";
@@ -10,6 +10,7 @@ const FAILED_ERROR = "mock: no feasible schedule";
 
 interface MockJob {
   createdAt: number;
+  eventId: string;
   goalSeconds: number;
   outcome: "qualified" | "not_qualified" | "failed";
 }
@@ -75,6 +76,16 @@ function toIcs(jobId: string, days: Day[], stampMs: number): string {
 }
 
 /**
+ * The events `GET /api/events` lists, as the real API does: with `all`, every event,
+ * generic first; otherwise the generic ones, or every event when none is generic.
+ */
+export function listEvents(events: EventSummary[], all: boolean): EventSummary[] {
+  const generic = events.filter((e) => e.generic);
+  if (all) return [...generic, ...events.filter((e) => !e.generic)];
+  return generic.length > 0 ? generic : events;
+}
+
+/**
  * The mock API: the real paths under `baseUrl`, with the same status codes and
  * `{"detail": string}` errors. Jobs live in memory inside this closure, and their
  * status follows `mockTimeline` from `now()` at creation.
@@ -95,6 +106,7 @@ export function createHandlers(opts: { baseUrl: string; now?: () => number }): R
     if (job.outcome === "failed" && elapsed >= FAILED_AT_MS) {
       return {
         job_id: jobId,
+        goal_event_id: job.eventId,
         status: "failed",
         progress: FAILED_PROGRESS,
         error: FAILED_ERROR,
@@ -104,6 +116,7 @@ export function createHandlers(opts: { baseUrl: string; now?: () => number }): R
     const { status, progress } = mockTimeline(elapsed);
     return {
       job_id: jobId,
+      goal_event_id: job.eventId,
       status,
       progress,
       error: null,
@@ -130,7 +143,13 @@ export function createHandlers(opts: { baseUrl: string; now?: () => number }): R
   return [
     http.get(`${base}/api/health`, () => HttpResponse.json({ status: "ok" })),
 
-    http.get(`${base}/api/events`, () => HttpResponse.json(MOCK_EVENTS)),
+    http.get(`${base}/api/events`, ({ request }) => {
+      const all = new URL(request.url).searchParams.get("all") ?? "false";
+      if (all !== "true" && all !== "false") {
+        return detail(422, "all: must be true or false");
+      }
+      return HttpResponse.json(listEvents(MOCK_EVENTS, all === "true"));
+    }),
 
     http.get<{ eventId: string }>(`${base}/api/events/:eventId/strata`, ({ params }) => {
       if (!MOCK_EVENTS.some((e) => e.id === params.eventId)) {
@@ -150,7 +169,8 @@ export function createHandlers(opts: { baseUrl: string; now?: () => number }): R
       if (!fields || typeof fields.goalSeconds !== "number") {
         return detail(422, "body: mock could not read goal_time_seconds");
       }
-      if (!MOCK_EVENTS.some((e) => e.id === fields.eventId)) {
+      const eventId = fields.eventId;
+      if (typeof eventId !== "string" || !MOCK_EVENTS.some((e) => e.id === eventId)) {
         return detail(422, "goal_event_id: unknown event");
       }
       const outcome = mockOutcome(fields.goalSeconds);
@@ -158,7 +178,7 @@ export function createHandlers(opts: { baseUrl: string; now?: () => number }): R
         return detail(422, "goal_time_seconds: mock validation error");
       }
       const jobId = crypto.randomUUID();
-      jobs.set(jobId, { createdAt: now(), goalSeconds: fields.goalSeconds, outcome });
+      jobs.set(jobId, { createdAt: now(), eventId, goalSeconds: fields.goalSeconds, outcome });
       const created: JobCreated = { job_id: jobId };
       return HttpResponse.json(created, { status: 202 });
     }),

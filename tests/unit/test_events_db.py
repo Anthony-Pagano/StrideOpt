@@ -2,8 +2,9 @@ import pytest
 from sqlalchemy.orm import Session
 from data_fixtures import linear_quantiles
 from optimiser.config.loader import load_config
-from optimiser.events.db import (DistributionNotFound, EventNotFound, NotAnEventsDatabase, get_event_distributions,
-                                 list_events, open_db, upsert_event, write_distribution)
+from optimiser.events.db import (DistributionNotFound, Event, EventNotFound, FieldInfo, NotAnEventsDatabase,
+                                 delete_event_type_distributions, field_info, get_event_distributions, is_generic,
+                                 list_events, open_db, sync_generic_events, upsert_event, write_distribution)
 from optimiser.events.fixture import build_fixture_db
 from optimiser.events.types import Stratum
 
@@ -112,7 +113,9 @@ def test_read_path_opens_a_fixture_built_database(tmp_path):
     build_fixture_db(path, load_config())
     engine = open_db(path, create=False)
     with Session(engine) as s:
-        assert [e.id for e in list_events(s)] == ["synthetic-703", "synthetic-marathon"]
+        assert [e.id for e in list_events(s)] == ["10k", "half_marathon", "marathon", "ironman_70_3",   # generic first, by distance
+                                                  "synthetic-10k", "synthetic-703", "synthetic-half-marathon",
+                                                  "synthetic-marathon"]
     engine.dispose()
 
 def test_read_path_accepts_a_path_starting_with_two_slashes(tmp_path):
@@ -137,3 +140,95 @@ def test_read_path_opens_the_file_it_names_through_a_symlinked_parent(tmp_path, 
     monkeypatch.chdir(real)
     with Session(open_db("events.sqlite", create=False)) as s:   # a relative path still works
         assert [e.id for e in list_events(s)] == ["in-real"]
+
+
+GENERIC_NOTES = "Generic race: compared against every result of this distance in the database."
+
+def event_rows(session):
+    return [(e.id, e.name, e.event_type, e.location, e.course_notes) for e in list_events(session)]
+
+@pytest.mark.parametrize("event_type", ["marathon", "10k"])
+def test_upsert_event_refuses_a_reserved_id(session, event_type):
+    with pytest.raises(ValueError, match="'marathon' is reserved for the generic race"):
+        upsert_event(session, id="marathon", name="City Marathon", event_type=event_type)
+    assert session.get(Event, "marathon") is None
+
+def test_only_a_generic_upsert_may_use_a_reserved_id(session):
+    with pytest.raises(ValueError, match="'m9'"):
+        upsert_event(session, id="m9", name="Marathon", event_type="marathon", generic=True)
+    upsert_event(session, id="marathon", name="Marathon", event_type="marathon", generic=True)
+    assert is_generic(session.get(Event, "marathon")) and not is_generic(session.get(Event, "m1"))
+
+def test_sync_creates_a_generic_race_only_for_a_type_with_a_pooled_total_curve(session):
+    seed(session, None, n=5000)                                                          # pooled marathon
+    seed(session, "t1", n=300, event_type="ironman_70_3", segments=TRI)                  # a race's own curve only
+    assert sync_generic_events(session) == ["marathon"]
+    assert event_rows(session) == [("marathon", "Marathon", "marathon", "", GENERIC_NOTES),
+                                   ("m1", "City Marathon", "marathon", "", ""),
+                                   ("t1", "Lake 70.3", "ironman_70_3", "", "")]
+
+def test_sync_is_idempotent_and_removes_a_generic_race_with_no_curve(session):
+    seed(session, None, n=5000)
+    seed(session, None, n=5000, event_type="ironman_70_3", segments=TRI)
+    assert sync_generic_events(session) == ["ironman_70_3", "marathon"]
+    first = event_rows(session)
+    assert sync_generic_events(session) == ["ironman_70_3", "marathon"]
+    assert event_rows(session) == first and len(first) == 4
+    delete_event_type_distributions(session, "marathon")
+    assert sync_generic_events(session) == ["ironman_70_3"]
+    assert session.get(Event, "marathon") is None
+    assert [e.id for e in list_events(session)] == ["ironman_70_3", "m1", "t1"]
+
+@pytest.mark.parametrize("event_type, own_results, needle", [
+    ("marathon", False, "event '10k' is of type marathon, but the id '10k' is reserved"),
+    ("10k", True, "event '10k' has results of its own, but the id '10k' is reserved"),
+])
+def test_sync_refuses_a_reserved_id_holding_another_race(session, event_type, own_results, needle):
+    session.add(Event(id="10k", name="Old Race", event_type=event_type))    # as an older database may hold
+    session.flush()
+    if own_results:
+        seed(session, "10k", n=300, event_type="10k")
+    seed(session, None, n=5000, event_type="10k")
+    seed(session, None, n=5000)
+    before = event_rows(session)
+    with pytest.raises(ValueError, match=needle):
+        sync_generic_events(session)
+    assert event_rows(session) == before
+
+def test_generic_race_with_too_few_results_reports_not_enough(session):
+    seed(session, None, n=29)                                                            # M 30-34: below the floor
+    seed(session, None, n=5000, stratum=Stratum("F", "30-34"))
+    sync_generic_events(session)
+    with pytest.raises(DistributionNotFound) as small:
+        get_event_distributions(session, "marathon", M3034, min_n=200, min_n_pooled=30)
+    assert str(small.value) == ("too few finishers in the pooled curve for event 'marathon', stratum M 30-34: "
+                                "n=29 < 30")
+    with pytest.raises(DistributionNotFound) as none:
+        get_event_distributions(session, "marathon", Stratum("M", "40-44"), min_n=200, min_n_pooled=30)
+    assert str(none.value) == "no 'total' distribution for event 'marathon', stratum M 40-44"
+    assert get_event_distributions(session, "marathon", Stratum("F", "30-34"), min_n=200, min_n_pooled=30).n == 5000
+
+def test_field_info_counts_the_races_and_years_of_the_type(session):
+    upsert_event(session, id="m2", name="Town Marathon", event_type="marathon")
+    for event_id, years in (("m1", "2022,2024"), ("m2", "2023"), (None, "2022,2023,2024")):
+        write_distribution(session, event_id=event_id, event_type="marathon", segment="total", stratum=M3034,
+                           quantiles=linear_quantiles(9000, 19000), n=300, n_non_finishers=0, source="Real Source",
+                           years=years)
+    seed(session, "t1", n=300, event_type="ironman_70_3", segments=TRI)                  # another type is not counted
+    sync_generic_events(session)
+    expected = FieldInfo(source="Real Source", synthetic=False, races=2, years="2022,2023,2024")
+    assert field_info(session, "marathon") == expected
+    assert field_info(session, "m2") == expected                                       # a race reports its type's field
+
+def test_field_info_errors_match_the_distribution_lookup(session):
+    with pytest.raises(EventNotFound, match="nope"):
+        field_info(session, "nope")
+    with pytest.raises(DistributionNotFound, match="m1"):
+        field_info(session, "m1")                                                       # no pooled curve for marathon
+
+def test_field_info_shows_a_non_numeric_years_value_as_stored(session):
+    for stratum, years in ((M3034, "2023,2021"), (Stratum("F", "30-34"), "2020s"), (Stratum("M", "40-44"), "2022")):
+        write_distribution(session, event_id=None, event_type="marathon", segment="total", stratum=stratum,
+                           quantiles=linear_quantiles(9000, 19000), n=300, n_non_finishers=0, source="Real Source",
+                           years=years)
+    assert field_info(session, "m1").years == "2021,2022,2023,2020s"

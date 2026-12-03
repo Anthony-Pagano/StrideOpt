@@ -3,7 +3,7 @@ import { buildProfile } from "./profile";
 import type { WizardData } from "./state";
 
 const base: Required<WizardData> = {
-  goal: { eventId: "synthetic-703", goalSeconds: 25200 },
+  goal: { eventId: "ironman_70_3", goalSeconds: 25200 },
   dates: { start: "2027-01-04", race: "2027-04-25" },
   hours: { ceiling: 10 },
   athlete: { gender: "male", ageGroup: "30-34" },
@@ -18,7 +18,7 @@ const base: Required<WizardData> = {
 describe("buildProfile", () => {
   it("70.3 full profile maps to the §6 example body", () => {
     expect(buildProfile(base)).toEqual({
-      goal_event_id: "synthetic-703",
+      goal_event_id: "ironman_70_3",
       goal_time_seconds: 25200,
       block_start_date: "2027-01-04",
       race_date: "2027-04-25",
@@ -37,7 +37,7 @@ describe("buildProfile", () => {
   it("run-only event sends bike: null, swim: null and 0 recent hours for both", () => {
     const p = buildProfile({
       ...base,
-      goal: { eventId: "synthetic-marathon", goalSeconds: 12000 },
+      goal: { eventId: "marathon", goalSeconds: 12000 },
       benchmarks: { run: { kind: "10k", seconds: 2700 } },
       recent: { run: 5 },
     });

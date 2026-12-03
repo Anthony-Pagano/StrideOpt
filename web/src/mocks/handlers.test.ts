@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { apiBaseUrl } from "../api/client";
 import type { JobStatus, PlanResult, Profile } from "../api/types";
+import type { EventSummary } from "../api/types";
 import { MOCK_EVENTS, MOCK_STRATA, SAMPLE_PLAN, SAMPLE_PLAN_NOT_QUALIFIED } from "./data";
-import { createHandlers } from "./handlers";
+import { createHandlers, listEvents } from "./handlers";
 import { mockServer } from "./server";
 import { anchorResult, mockOutcome, mockTimeline } from "./timeline";
 
@@ -10,7 +11,7 @@ const BASE = apiBaseUrl();
 
 function profile(goalSeconds: number): Profile {
   return {
-    goal_event_id: "synthetic-703",
+    goal_event_id: "ironman_70_3",
     goal_time_seconds: goalSeconds,
     block_start_date: "2027-01-04",
     race_date: "2027-04-25",
@@ -114,28 +115,94 @@ describe("handlers", () => {
 
   it("serves health, events and strata", async () => {
     expect(await (await fetch(`${BASE}/api/health`)).json()).toEqual({ status: "ok" });
-    expect(await (await fetch(`${BASE}/api/events`)).json()).toEqual(MOCK_EVENTS);
-    const strata = await fetch(`${BASE}/api/events/synthetic-marathon/strata`);
+    expect(await (await fetch(`${BASE}/api/events`)).json()).toEqual(
+      MOCK_EVENTS.filter((e) => e.generic),
+    );
+    const strata = await fetch(`${BASE}/api/events/marathon/strata`);
     expect(await strata.json()).toEqual(MOCK_STRATA);
   });
 
-  it("has the two synthetic events", () => {
+  it("has the fixture's events: four generic races, then four specific ones, all with a synthetic field", () => {
+    const field = {
+      field_source: "synthetic fixture — not real data",
+      field_synthetic: true,
+      field_races: 1,
+      field_years: "2025",
+    };
+    const generic = (id: string, name: string, sports: string[]) => ({
+      id,
+      name,
+      event_type: id,
+      location: "",
+      sports,
+      generic: true,
+      ...field,
+    });
+    const specific = (id: string, name: string, type: string, sports: string[]) => ({
+      id,
+      name,
+      event_type: type,
+      location: "Nowhere",
+      sports,
+      generic: false,
+      ...field,
+    });
     expect(MOCK_EVENTS).toEqual([
-      {
-        id: "synthetic-703",
-        name: "Synthetic 70.3 (not a real race)",
-        event_type: "ironman_70_3",
-        location: "Nowhere",
-        sports: ["swim", "bike", "run"],
-      },
-      {
-        id: "synthetic-marathon",
-        name: "Synthetic Marathon (not a real race)",
-        event_type: "marathon",
-        location: "Nowhere",
-        sports: ["run"],
-      },
+      generic("10k", "10 km", ["run"]),
+      generic("half_marathon", "Half marathon", ["run"]),
+      generic("marathon", "Marathon", ["run"]),
+      generic("ironman_70_3", "70.3 triathlon", ["swim", "bike", "run"]),
+      specific("synthetic-10k", "Synthetic 10K (not a real race)", "10k", ["run"]),
+      specific("synthetic-703", "Synthetic 70.3 (not a real race)", "ironman_70_3", [
+        "swim",
+        "bike",
+        "run",
+      ]),
+      specific(
+        "synthetic-half-marathon",
+        "Synthetic Half Marathon (not a real race)",
+        "half_marathon",
+        ["run"],
+      ),
+      specific("synthetic-marathon", "Synthetic Marathon (not a real race)", "marathon", [
+        "run",
+      ]),
     ]);
+  });
+
+  it("lists generic races by default and every event, generic first, with ?all=true", async () => {
+    const ids = async (query: string) =>
+      ((await (await fetch(`${BASE}/api/events${query}`)).json()) as EventSummary[]).map(
+        (e) => e.id,
+      );
+    const generic = ["10k", "half_marathon", "marathon", "ironman_70_3"];
+    expect(await ids("")).toEqual(generic);
+    expect(await ids("?all=false")).toEqual(generic);
+    expect(await ids("?all=true")).toEqual([
+      ...generic,
+      "synthetic-10k",
+      "synthetic-703",
+      "synthetic-half-marathon",
+      "synthetic-marathon",
+    ]);
+    const bad = await fetch(`${BASE}/api/events?all=yes`);
+    expect(bad.status).toBe(422);
+    expect(await bad.json()).toEqual({ detail: "all: must be true or false" });
+  });
+
+  it("lists every event by default when none is generic, as the API does", () => {
+    const specific = MOCK_EVENTS.filter((e) => !e.generic);
+    expect(listEvents(specific, false)).toEqual(specific);
+    expect(listEvents([...specific].reverse(), true)).toEqual([...specific].reverse());
+    expect(listEvents([...specific, ...MOCK_EVENTS.filter((e) => e.generic)], true)).toEqual(
+      MOCK_EVENTS,
+    );
+  });
+
+  it("accepts a specific race for strata and plans", async () => {
+    expect((await fetch(`${BASE}/api/events/synthetic-703/strata`)).status).toBe(200);
+    const res = await post({ ...profile(25200), goal_event_id: "synthetic-703" });
+    expect(res.status).toBe(202);
   });
 
   it("strata for an unknown event → 404", async () => {
@@ -167,6 +234,7 @@ describe("handlers", () => {
     const start = clock;
     expect(await getJob(id)).toEqual({
       job_id: id,
+      goal_event_id: "ironman_70_3",
       status: "queued",
       progress: 0,
       error: null,
@@ -177,6 +245,7 @@ describe("handlers", () => {
     clock = start + 6000;
     const done = await getJob(id);
     expect(done.status).toBe("done");
+    expect(done.goal_event_id).toBe("ironman_70_3");
     expect(done.error).toBeNull();
     expect(done.result).toEqual(anchorResult(SAMPLE_PLAN_NOT_QUALIFIED, 27_001, "not_qualified"));
   });
@@ -189,6 +258,7 @@ describe("handlers", () => {
     clock = start + 2500;
     expect(await getJob(id)).toEqual({
       job_id: id,
+      goal_event_id: "ironman_70_3",
       status: "failed",
       progress: 0.6,
       error: "mock: no feasible schedule",

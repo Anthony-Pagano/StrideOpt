@@ -1,17 +1,21 @@
 import json, pytest
+from types import SimpleNamespace
 from datetime import date, timedelta
 from pathlib import Path
 from sqlalchemy.orm import Session
 import optimiser.planning.plan as plan_module
 from optimiser.catalogue.schema import Catalogue, load_catalogue
 from optimiser.config.loader import ConfigError
-from optimiser.events.db import open_db
+from optimiser.events.db import SYNTHETIC_SOURCE, open_db, upsert_event, write_distribution
+from optimiser.events.types import Stratum
 from optimiser.model.physio_v1 import PhysioModelV1
-from optimiser.planning.plan import build_problem, make_plan, replay
+from optimiser.planning.plan import build_problem, field_used, make_plan, replay
+from optimiser.planning.result import FieldUsed, PlanResult
 from optimiser.profile.prepare import prepare_inputs
 from optimiser.profile.schema import Profile
 from optimiser.search.batch import EpsTooFine
 from optimiser.search.problem import NoFeasibleSchedule
+from data_fixtures import linear_quantiles
 from physio_fixtures import fixture_db_path, physio_config
 
 EXAMPLE = json.loads((Path(__file__).parents[2] / "cli" / "examples" / "profile_703.json").read_text())
@@ -150,6 +154,38 @@ def test_result_dumps_to_json():
     r = plan(2, SMALL, mode="exact")
     data = json.loads(json.dumps(r.model_dump(mode="json")))
     assert data["days"][0]["date"] == "2027-01-04" and data["search_meta"]["mode"] == "exact"
+
+@pytest.mark.parametrize("event_id, pooled", [("synthetic-703", False), ("ironman_70_3", True)])
+def test_plan_records_the_field_it_was_computed_against(event_id, pooled):
+    r = plan(1, SMALL, mode="exact", profile={"goal_event_id": event_id})
+    # The fixture's race has its own curve; the generic race uses the type's pooled curve, which
+    # holds the type's one synthetic race.
+    assert r.field == FieldUsed(source=SYNTHETIC_SOURCE, synthetic=True, pooled=pooled, races=1, years="2025")
+
+def test_field_counts_the_races_of_a_real_pooled_curve():
+    dists = SimpleNamespace(source="Archive A; Archive B", pooled=True, years="2019,2020",
+                            event_type=SimpleNamespace(name="marathon"))
+    with Session(open_db(":memory:")) as s:
+        upsert_event(s, id="m1", name="City Marathon", event_type="marathon")
+        upsert_event(s, id="m2", name="Town Marathon", event_type="marathon")
+        for event_id in ("m1", "m2", None):
+            write_distribution(s, event_id=event_id, event_type="marathon", segment="total",
+                               stratum=Stratum("M", "30-34"), quantiles=linear_quantiles(9000, 19000), n=300,
+                               n_non_finishers=0, source="Archive A", years="2019")
+        assert field_used(s, dists) == FieldUsed(source="Archive A; Archive B", synthetic=False, pooled=True,
+                                                 races=2, years="2019,2020")
+        own = SimpleNamespace(source=f"Archive A; {SYNTHETIC_SOURCE}", pooled=False, years="2025",
+                              event_type=SimpleNamespace(name="marathon"))
+        assert field_used(s, own) == FieldUsed(source=own.source, synthetic=True, pooled=False, races=1,
+                                               years="2025")
+
+def test_a_result_stored_before_the_field_was_recorded_still_loads():
+    r = plan(2, SMALL, mode="exact")
+    old = r.model_dump(mode="json")
+    del old["field"]                                                             # the shape stored before this change
+    loaded = PlanResult.model_validate_json(json.dumps(old))
+    assert loaded.field is None
+    assert loaded.model_dump(exclude={"field"}) == r.model_dump(exclude={"field"})
 
 def test_a_goal_already_met_gives_the_cheapest_plan_and_no_miss():
     r = plan(3, SMALL, mode="exact", profile={"goal_time_seconds": 25000})

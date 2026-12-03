@@ -12,5 +12,6 @@ export type EventSummary = Schemas["EventOut"];
 export type Strata = Schemas["StrataOut"];
 export type WeekSummary = Schemas["WeekOut"];
 export type Provenance = Schemas["ProvenanceOut"];
+export type FieldUsed = Schemas["FieldUsedOut"];
 
 export type Sport = Day["sport"];

@@ -53,13 +53,13 @@ function setWide(matches: boolean) {
   }));
 }
 
-function renderView(result: PlanResult) {
+function renderView(result: PlanResult, raceName: string | null = null) {
   return render(
     <MemoryRouter initialEntries={["/plans/job1"]}>
       <Routes>
         <Route
           path="/plans/:jobId"
-          element={<PlanView jobId="job1" result={result} />}
+          element={<PlanView jobId="job1" result={result} raceName={raceName} />}
         >
           <Route path="days/:date" element={<p>child</p>} />
         </Route>
@@ -83,6 +83,45 @@ describe("PlanView", () => {
       search_meta: { ...SAMPLE_PLAN.search_meta, mode: "exact" },
     });
     expect(screen.queryByText(note)).not.toBeInTheDocument();
+  });
+
+  it("states the race and the plan's recorded field under the headline, visible on first render", () => {
+    renderView(
+      {
+        ...SAMPLE_PLAN,
+        field: {
+          source: "Example archive",
+          synthetic: false,
+          pooled: true,
+          races: 4,
+          years: "2015,2016,2017,2019",
+        },
+      },
+      "Marathon",
+    );
+    const header = screen.getByRole("heading", { level: 2 }).closest("header");
+    if (!header) throw new Error("no plan header");
+    const race = within(header).getByText("Race: Marathon");
+    const field = within(header).getByText(
+      "Compared against results from 4 races (2015–2017, 2019). Source: Example archive.",
+    );
+    for (const el of [race, field]) {
+      expect(el).toBeVisible();
+      expect(el.closest("details")).toBeNull();
+    }
+  });
+
+  it("says the field was not recorded for a plan made before plans recorded it", () => {
+    const old: PlanResult = { ...SAMPLE_PLAN };
+    delete old.field; // the shape of a result stored before the field was recorded
+    renderView(old);
+    const header = screen.getByRole("heading", { level: 2 }).closest("header");
+    if (!header) throw new Error("no plan header");
+    expect(
+      within(header).getByText("The field this plan was compared against was not recorded."),
+    ).toBeVisible();
+    expect(screen.queryByText(/^Compared against/)).not.toBeInTheDocument();
+    expect(within(header).queryByText(/^Race:/)).not.toBeInTheDocument();
   });
 
   it("shows the header, the approximate note and the splits in race order", () => {

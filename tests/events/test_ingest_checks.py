@@ -127,7 +127,8 @@ def test_report_fields_are_backward_compatible():
     assert [f.name for f in dataclasses.fields(IngestReport)][:6] == [
         "rows_read", "rows_non_finisher", "rows_invalid", "rows_out_of_bounds",
         "strata_skipped_small", "distributions_written"]
-    assert dataclasses.fields(IngestReport)[-1].name == "rows_sum_mismatch"
+    assert [f.name for f in dataclasses.fields(IngestReport)][6:] == [
+        "rows_sum_mismatch", "synthetic_races_removed", "generic_races_removed"]
 
 
 def test_quantiles_are_non_decreasing_for_every_written_row(session, tmp_path):

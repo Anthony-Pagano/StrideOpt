@@ -45,6 +45,15 @@ def test_run_job_done(store, settings):
     to_http_result(result, load_config().value("eps_fitness_minutes"))
 
 
+def test_job_for_a_removed_event_fails_with_its_name(store, settings, caplog):
+    job_id = store.create(engine_profile_json(goal_event_id="gone"), time.time())
+    with caplog.at_level(logging.ERROR, logger="api.worker"):
+        worker.run_job(job_id, settings)
+    row = store.get(job_id)
+    assert row.status == "failed" and row.error == "unknown event 'gone'"
+    assert not caplog.records
+
+
 def test_progress_is_reported_per_day(store, settings, monkeypatch):
     seen = []
     orig = JobStore.set_progress

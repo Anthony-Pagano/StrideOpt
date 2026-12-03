@@ -36,6 +36,8 @@ def _build_fixture(args) -> int:
     except (DatabaseError, OSError) as e:
         detail = getattr(e, "strerror", None) or getattr(e, "orig", None) or e
         raise CliError(f"cannot write database {args.db}: {detail}")
+    except ValueError as e:  # e.g. a reserved generic-race id holding another race
+        raise CliError(f"cannot build the fixture in {args.db}: {e}")
     sys.stdout.write(json.dumps(dataclasses.asdict(report)) + "\n")
     return 0
 

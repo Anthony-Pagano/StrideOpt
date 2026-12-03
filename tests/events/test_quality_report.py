@@ -12,7 +12,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from optimiser.events.db import open_db, upsert_event, write_distribution
+from optimiser.events.db import open_db, sync_generic_events, upsert_event, write_distribution
 from optimiser.events.ingest import IngestDetail, main
 from optimiser.events.scrapers import get_source
 from optimiser.events.scrapers import __main__ as scrapers_main
@@ -88,6 +88,14 @@ def test_report_has_a_section_per_event_type_and_race(session):
              ("## Sources", "## ironman_70_3", "### Pooled", "### Tri A (tri-a)",
               "### Tri B (tri-b)")]
     assert order == sorted(order)
+
+
+def test_a_generic_race_has_no_race_section(session):
+    put(session, None, 5)
+    assert sync_generic_events(session) == ["ironman_70_3"]
+    text = render(session)
+    assert "### Pooled" in text and "### Tri A (tri-a)" in text
+    assert "(ironman_70_3)" not in text
 
 
 def test_header_names_the_quantile_threshold(session):
@@ -288,5 +296,5 @@ def test_main_unwritable_report_exits_2_but_keeps_the_database(tmp_path, capsys)
     engine = open_db(tmp_path / "e.db", create=False)
     with Session(engine) as s:
         assert s.execute(text(
-            "select count(*) from event")).scalar() == 2
+            "select count(*) from event")).scalar() == 4   # two races and two generic races
     engine.dispose()
