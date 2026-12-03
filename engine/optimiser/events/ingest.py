@@ -12,17 +12,17 @@ import math
 import re
 import tempfile
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Iterator, Mapping, Sequence
 
 import numpy as np
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from optimiser.events.db import (
-    Event, delete_event_type_distributions, is_generic, sync_generic_events, upsert_event,
-    write_distribution,
+    SYNTHETIC_SOURCE, Event, EventDistribution, delete_event_type_distributions, is_generic,
+    sync_generic_events, upsert_event, write_distribution,
 )
 from optimiser.events.quantiles import LEVELS
 from optimiser.events.types import AGE_GROUPS, GENDERS, Stratum, event_type
@@ -51,6 +51,7 @@ class IngestReport:
     strata_skipped_small: int
     distributions_written: int
     rows_sum_mismatch: int = 0
+    synthetic_races_removed: tuple[str, ...] = ()  # synthetic fixture races this ingest replaced
 
 
 class IngestDetail:
@@ -253,6 +254,13 @@ def ingest_results(
                         sum_mismatch)
 
 
+def _is_synthetic_race(session: Session, event_id: str) -> bool:
+    """True for a race with stored curves that all come from the synthetic fixture."""
+    sources = set(session.scalars(select(EventDistribution.source).where(
+        EventDistribution.event_id == event_id).distinct()))
+    return sources == {SYNTHETIC_SOURCE}
+
+
 def ingest_scraped(
     session: Session, *, scraped_dir: Path, sources: Sequence[str],
     event_types: Sequence[str], settings: "RealDataSettings",
@@ -261,7 +269,9 @@ def ingest_scraped(
 ) -> dict[str, IngestReport]:
     """Turn the selected cached races into events and curves; the caller commits.
 
-    Everything is checked before anything is written. Returns one report per event type.
+    Everything is checked before anything is written. The synthetic fixture races of a type
+    are removed with its curves; any other race the ingest would leave without curves is
+    refused. Returns one report per event type.
     """
     from optimiser.events.scrapers import SOURCES
     from optimiser.events.scrapers.cache import RowCache
@@ -309,14 +319,23 @@ def ingest_scraped(
                     f"not {sel.event_type}")
 
     selected_ids = {r.id for r in selected}
+    synthetic: dict[str, list[str]] = {}
     for etype_name in sorted({r.event_type for r in selected}):
+        # A generic race has no curve of its own; a synthetic fixture race is replaced.
         others = sorted(e.id for e in session.scalars(select(Event))
                         if e.event_type == etype_name and e.id not in selected_ids
-                        and not is_generic(e))  # a generic race has no curve of its own
-        if others:
+                        and not is_generic(e))
+        synthetic[etype_name] = [e for e in others if _is_synthetic_race(session, e)]
+        blocking = [e for e in others if e not in synthetic[etype_name]]
+        if blocking:
             raise ValueError(
-                f"the database holds other {etype_name} events ({', '.join(others)}) that "
+                f"the database holds other {etype_name} events ({', '.join(blocking)}) that "
                 f"this ingest would leave without curves; use a separate --db")
+
+    for event_id in sorted(e for ids in synthetic.values() for e in ids):
+        session.execute(delete(EventDistribution).where(EventDistribution.event_id == event_id))
+        session.delete(session.get(Event, event_id))
+    session.flush()
 
     for r in selected:
         upsert_event(session, id=r.id, name=r.name, event_type=r.event_type,
@@ -339,9 +358,11 @@ def ingest_scraped(
                                 cells[0] = r.id
                                 writer.writerow(cells)
             source_text = "; ".join(sorted({attributions[r.source] for r in races}))
-            reports[etype_name] = ingest_results(
+            report = ingest_results(
                 session, [path], source=source_text, bounds=bounds,
                 sum_tolerance_s=settings.sum_tolerance_s, detail=detail)
+            reports[etype_name] = replace(
+                report, synthetic_races_removed=tuple(synthetic[etype_name]))
     sync_generic_events(session)
     return reports
 
