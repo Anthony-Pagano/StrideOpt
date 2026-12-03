@@ -137,11 +137,11 @@ reference_weekly_hours:
     half_marathon: {run: 4}
     10k: {run: 3}
   status: assumption
-  source: "placeholder: weekly training hours per sport that a typical finisher of the event has behind them, so an athlete training less than this starts the plan under-prepared; not validated"
+  source: "placeholder: weekly training hours per sport at which the benchmark conversion factors (bike_race_fraction_of_ftp, run_race_fraction_of_threshold_speed, swim_race_fraction_of_css) are taken to hold; an athlete training less than this in a sport starts below what the benchmark alone gives, and a sport with no benchmark starts closer to beginner_z (design sections 1 to 3); not validated"
 beginner_z:
   value: -1.5
   status: assumption
-  source: "placeholder: z score (against the event's finishers) assumed for a sport with no benchmark when the athlete has trained nothing recently; not validated"
+  source: "placeholder: z score (against the event's finishers) where a sport starts, before race-day carry-over, when it has no benchmark, no recent hours of its own or in a sport that transfers to it, and the athlete's strongest sport suggests better; its potential then rises linearly with its own recent hours, reaching the strongest-sport rule at reference_weekly_hours (design section 3); not validated"
 race_carryover_z:
   value:
     ironman_70_3: {swim: {bike: 0.1, run: 0.0}, bike: {run: 0.6}}

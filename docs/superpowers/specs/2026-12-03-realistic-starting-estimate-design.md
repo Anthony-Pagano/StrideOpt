@@ -1,6 +1,6 @@
 # Realistic starting estimate — design
 
-Date: 2026-12-03. Status: awaiting the owner's approval.
+Date: 2026-12-03. Status: approved by the owner on 2026-12-03; amended during the build.
 
 ## Why
 
@@ -99,19 +99,21 @@ A sport with no benchmark gets a potential, and rule 2 then applies to it like a
 ```
 S          = strongest measured sport's z_pot − missing_benchmark_z_penalty      (today's rule)
 B          = beginner_z + F_ref for that sport                                   (a beginner, once trained to the reference)
-shortfall  = max(0, 1 − F_now / F_ref) for that sport                            (1 with no training, 0 at or above the reference)
+shortfall  = max(0, 1 − h_now / h_ref) for that sport, 0 when h_ref is 0          (1 with no hours, 0 at or above the reference)
 z_pot      = S − shortfall × max(0, S − B)
 ```
 
+`h_now` is the athlete's recent weekly hours in that sport and `h_ref` the event's `reference_weekly_hours` for it. The shortfall is linear in the sport's own hours: training in other sports gives it no credit here (it still raises the sport's fitness through transfer, which shrinks the deficit of rule 2). The deficit and the race-day carry-over keep using fitness.
+
 - `beginner_z` is a new parameter (placeholder −1.5, about the slowest 7 % of the field): where someone who has never trained the sport starts.
-- With 0 recent hours and a strong best sport, `z_pot` is `B` and day 0 is `beginner_z`: the reported case's bike starts at z −1.5 (before carry-over) and can reach z −0.84 at reference fitness.
-- At or above the reference volume the shortfall is 0, so `z_pot` is `S`: an athlete who trains the sport normally but has not tested it keeps today's estimate.
+- With 0 recent hours in the sport and a strong best sport, `z_pot` is `B` and day 0 is `beginner_z` plus whatever fitness other sports transfer to it (none for the reported case, who does not run): the reported case's bike starts at z −1.5 (before carry-over) and can reach z −0.84 at reference fitness.
+- At or above the reference hours for the sport the shortfall is 0, so `z_pot` is `S`: an athlete who trains the sport normally but has not tested it keeps today's estimate.
 - With a weak best sport (`S` below `B`), `z_pot` is `S` at any volume, so a missing sport never starts better than the athlete's measured sports suggest.
-- The estimate rises smoothly with recent hours. There is no jump between "0 hours" and "some hours", and more hours are never slower.
+- The potential rises in proportion to the sport's own recent hours, from `B` at 0 hours to `S` at the reference hours. There is no jump between "0 hours" and "some hours", and more hours in any sport are never slower.
 - The sport is still flagged `extrapolated`, and still gets an anchor by inverting the split model (decision M2-12) at its day-0 z before carry-over, so its workouts carry beginner-level absolute targets.
 - No benchmark for any sport of the event stays an error.
 
-An earlier draft of this section capped the potential at `B` whatever the athlete's training. That contradicted the goal that an athlete training at a normal volume keeps today's estimate; it was corrected during the build.
+An earlier draft of this section capped the potential at `B` whatever the athlete's training. That contradicted the goal that an athlete training at a normal volume keeps today's estimate; it was corrected during the build. A first correction weighted the move by fitness (`F_now / F_ref`), which the final review showed gave the credit back too quickly: fitness rises steeply at low volume, so 1 hour a week of cycling (20 % of the reference) earned 37 % of the move, and 2 hours a week put the reported athlete back inside the 6:00 goal (5:53:32). The weight is now the sport's own hours.
 
 Rule 3 changes spec §5.2 ("extrapolate from the athlete's strongest sport"). The spec text and `docs/decisions.md` are amended in the same change.
 
@@ -155,9 +157,9 @@ With the placeholders above, computed with the current model's steady-state func
 | Swim | 0:30:00 | 0:30:46 | 0:30:00 |
 | Bike | 2:35:07 | 3:28:14 | 3:11:42 |
 | Run | 2:02:25 | 2:29:36 | 2:02:25 |
-| Finish | 5:16:42 | 6:37:46 | 5:53:17 |
+| Finish | 5:16:42 | 6:37:47 | 5:53:17 |
 
-These are what the design predicts, not measurements of built code.
+These were the design's predictions. The new start was then measured on the built code: the same splits and a finish of 6:37:47 (23866.76 s); the draft had 6:37:46.
 
 ## Acceptance
 
@@ -205,6 +207,19 @@ These were decided by the author, not by the owner, and are open to change:
 
 - Endurance and speed remain one number per sport: a long ride and a short hard ride differ only in how much stimulus they give.
 - **The slow end of the field's curve is capped.** Race times stop at the slowest 1 % of the field (z −2.33). A weak, untrained athlete can start at that cap: on the run, a potential of z −1.0 with 0 hours already starts at 3:04 against a cap of 3:07:31, and anyone weaker is shown exactly 3:07:31. For them the starting estimate stops falling and the first part of their training shows no predicted gain. This comes from the 1–99 % clamp, which is already an open owner decision.
-- **The first hours of training in a sport move the estimate a lot.** Steady-state fitness rises steeply at low volume under the placeholder gain curve, and the missing-benchmark rule follows it: for the reported athlete, cycling 0.05 hours a week instead of 0 moves the finish by about two minutes, and 0.25 hours by about nine and a half. An earlier draft of acceptance 4 asked for under a second at "a few minutes a week", which this model cannot give; it now asks for continuity.
+- **The first hours of training in a sport move the estimate a lot.** Steady-state fitness rises steeply at low volume under the placeholder gain curve, so the deficit (rule 2) and the carry-over close quickly; the missing-benchmark rule itself is linear in hours. For the reported athlete, cycling 0.05 hours a week instead of 0 moves the finish by about 83 s, and 0.25 hours by about six and a half minutes (387 s). An earlier draft of acceptance 4 asked for under a second at "a few minutes a week", which this model cannot give; it now asks for continuity.
+- **A sport with no benchmark is still estimated from the athlete's strongest sport once they train it, so entering a real benchmark is the remedy.** Measured with the built code for the reported athlete (no bike benchmark, swim 1 h, run 0 h):
+
+  | Bike hours a week | 0 | 0.5 | 1 | 1.5 | 2 | 3 | 5 |
+  |---|---|---|---|---|---|---|---|
+  | Starting finish | 6:37:47 | 6:25:44 | 6:16:08 | 6:07:51 | 6:00:27 | 5:47:22 | 5:25:35 |
+  | Bike split | 3:28:14 | 3:20:29 | 3:14:00 | 3:08:11 | 3:02:51 | 2:53:08 | 2:36:17 |
+  | Implied FTP | 132 W | 145 W | 157 W | 169 W | 182 W | 209 W | 272 W |
+
+  An elite athlete with no swim test (FTP 380 W, 5 km in 15:00, bike 5 h and run 3 h a week, male 30–34) starts the swim at 0:49:41 with 0 hours of swimming, 0:42:29 with 0.5 and 0:36:34 with 1.
+- **Single-sport athletes get no credit for training outside their event.** Hours in a sport the event does not contain are ignored, so a marathoner (10 km in 45:00, 0 hours of running) cycling 10 hours a week starts at 4:05:13, exactly where one cycling 0 hours does.
+- **With these placeholders the bike is the main lever on the run.** Through the bike → run carry-over (0.6) and the transfer from cycling into running fitness, for an athlete with every benchmark (those of `cli/examples/profile_703.json`) against the reference hours of 2 / 5 / 3: not cycling while running 3 hours costs the run about 11.5 minutes; not running while cycling 5 hours costs it about 6.3. This is why the reported plan is bike-heavy (at ε scale 4, 1,815 of its 2,910 training minutes are rides, 360 are bricks and 735 are runs).
+- **An untested, untrained last leg lands close to the curve's slow cap.** It stacks the beginner level and the full carry-over: with the benchmarks of `cli/examples/profile_703.json` but no run test and 0 hours in every sport, the run starts at z −2.10 (2:57:53) against the cap of z −2.33 (3:03:50) for male 30–34.
+- **Finer ε scales cost more for under-trained athletes**, because their box range is wider (section 6). One `make_plan` run of the reported profile (106 days) on the development laptop, peak memory of the whole process: 1.8 s and 83 MB at scale 4, 16.0 s and 266 MB at scale 2, and 546 s (about nine minutes) and 3.9 GB at scale 1, close to the API's 600 s job limit (`STRIDEOPT_JOB_TIMEOUT_S`).
 - **A start below the slowest 1 % still plans.** The ε box range is extended down to the athlete's own start so that training under the cap is not merged away, although the predicted time does not move until the athlete is above the cap.
 - Every number here is a placeholder. The plan for the reported case will be more believable, not validated.

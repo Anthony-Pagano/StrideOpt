@@ -111,14 +111,20 @@ Calls made without the owner (check these):
 
 ### eps_scale and speed
 
-Measured on a 16-week 70.3 block with the full catalogue:
+Measured on the contract example (a 16-week 70.3 block, 111 days, goal 7:00) with the full catalogue: one
+`make_plan` run per scale in a fresh process on the development laptop, not through the API, with the peak
+memory of the whole process:
 
-| `eps_scale` | Time |
-|---|---|
-| 8 | about 2.4 s |
-| 4 (default) | about 20 s |
-| 2 | about 4 to 5 min |
-| 1 | impractical |
+| `eps_scale` | Time | Peak memory |
+|---|---|---|
+| 8 | about 0.6 s | 68 MB |
+| 4 (default) | about 1 s | 73 MB |
+| 2 | about 7 s | 133 MB |
+| 1 | about 3 min (172 s) | 1.4 GB |
+
+An athlete below the event's reference training volume has wider ε box ranges and costs more: the
+under-trained reported profile of the realistic-starting-estimate design (`cli/examples/profile_703_untrained.json`,
+106 days) took 1.8 s at scale 4, 16 s at scale 2 and 546 s (3.9 GB) at scale 1, close to the 600 s job limit.
 
 Speed and quality are engine work for M4 and later.
 
