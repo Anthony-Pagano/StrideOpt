@@ -30,8 +30,8 @@ describe("goal step race picker", () => {
       "Select a race",
       "10 km",
       "Half marathon",
-      "70.3 triathlon",
       "Marathon",
+      "70.3 triathlon",
     ]);
     expect(names.some((n) => n.includes("Synthetic"))).toBe(false);
     expect(
@@ -62,7 +62,7 @@ describe("goal step race picker", () => {
     await user.selectOptions(await screen.findByLabelText("Goal race"), "marathon");
     expect(
       screen.getByText(
-        "Compared against results from 13 races (2015, 2016). Source: Example results archive.",
+        "Compared against results from 13 races (2015–2016). Source: Example results archive.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(SYNTHETIC)).not.toBeInTheDocument();

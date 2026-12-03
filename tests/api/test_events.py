@@ -8,12 +8,12 @@ from fastapi.testclient import TestClient
 import api.main
 from api.main import create_app
 from api.schemas import EventOut, StrataOut
-from optimiser.events.db import DistributionNotFound
+from optimiser.events.db import DistributionNotFound, EventNotFound
 from optimiser.events.types import AGE_GROUPS
 
 
-GENERIC = [("10k", "10 km"), ("half_marathon", "Half marathon"),
-           ("ironman_70_3", "70.3 triathlon"), ("marathon", "Marathon")]
+GENERIC = [("10k", "10 km"), ("half_marathon", "Half marathon"),           # by total race distance
+           ("marathon", "Marathon"), ("ironman_70_3", "70.3 triathlon")]
 SPECIFIC = ["synthetic-10k", "synthetic-half-marathon", "synthetic-703", "synthetic-marathon"]
 
 
@@ -82,6 +82,35 @@ def test_event_without_a_field_is_still_listed(api_settings, tmp_path):
         e = events[eid]
         assert (e.field_source, e.field_synthetic, e.field_races, e.field_years) == ("", False, 0, "")
     assert events["10k"].field_synthetic
+
+
+def test_one_event_whose_field_fails_is_listed_without_one(client, monkeypatch, caplog):
+    real = api.main.field_info
+
+    def fake(session, event_id):
+        if event_id == "synthetic-10k":
+            raise EventNotFound(event_id)            # e.g. removed between the list and the lookup
+        if event_id == "marathon":
+            raise ValueError("unreadable field")
+        return real(session, event_id)
+
+    monkeypatch.setattr(api.main, "field_info", fake)
+    with caplog.at_level(logging.WARNING, logger="api.main"):
+        r = client.get("/api/events?all=true")
+    assert r.status_code == 200
+    events = {e["id"]: EventOut.model_validate(e) for e in r.json()}
+    for eid in ("synthetic-10k", "marathon"):
+        e = events[eid]
+        assert (e.field_source, e.field_synthetic, e.field_races, e.field_years) == ("", False, 0, "")
+    assert events["10k"].field_synthetic and events["synthetic-marathon"].field_synthetic
+    assert [rec.getMessage() for rec in caplog.records if rec.name == "api.main"] == [
+        "event marathon: could not describe its field"]
+
+
+def test_the_all_parameter_keeps_its_public_name(client):
+    params = client.get("/openapi.json").json()["paths"]["/api/events"]["get"]["parameters"]
+    assert [p["name"] for p in params] == ["all"]
+    assert len(client.get("/api/events", params={"all": "true"}).json()) == 8
 
 
 @pytest.mark.parametrize("value", ["maybe", "1", "True", ""])

@@ -7,7 +7,7 @@ import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
-from typing import Mapping, Sequence
+from typing import Iterable, Mapping, Sequence
 from urllib.parse import quote
 
 from sqlalchemy import JSON, ForeignKey, Engine, create_engine, delete, func, inspect, select
@@ -126,10 +126,15 @@ def is_generic(event: Event) -> bool:
     return event.id == event.event_type
 
 
+def _race_distance_m(event: Event) -> float:
+    return sum(lookup_event_type(event.event_type).distance_m.values())
+
+
 def list_events(session: Session, *, generic_only: bool = False) -> list[Event]:
-    """Generic races first, by id; then the specific races by name."""
+    """Generic races first, by total race distance; then the specific races by name."""
     events = [e for e in session.scalars(select(Event)) if not generic_only or is_generic(e)]
-    return sorted(events, key=lambda e: (0, e.id, "") if is_generic(e) else (1, e.name, e.id))
+    return sorted(events, key=lambda e: (0, _race_distance_m(e), e.id) if is_generic(e)
+                  else (1, 0.0, e.name, e.id))
 
 
 def check_generic_ids(session: Session) -> None:
@@ -217,18 +222,35 @@ def field_info(session: Session, event_id: str) -> FieldInfo:
         raise DistributionNotFound(
             f"no pooled curve for event {event_id!r} (event type {event.event_type})")
     sources = sorted({r.source for r in rows})
-    years = sorted({int(y) for r in rows for y in r.years.split(",") if y.strip()})
-    races = session.scalar(select(func.count(EventDistribution.event_id.distinct())).where(
-        EventDistribution.event_type == event.event_type,
-        EventDistribution.event_id.is_not(None),
-        EventDistribution.event_id != EventDistribution.event_type,
-    ))
     return FieldInfo(
         source="; ".join(sources),
         synthetic=SYNTHETIC_SOURCE in sources,
-        races=races,
-        years=",".join(str(y) for y in years),
+        races=count_races_with_results(session, event.event_type),
+        years=_merged_years(r.years for r in rows),
     )
+
+
+def count_races_with_results(session: Session, event_type: str) -> int:
+    """The specific races of the type that have results of their own."""
+    return session.scalar(select(func.count(EventDistribution.event_id.distinct())).where(
+        EventDistribution.event_type == event_type,
+        EventDistribution.event_id.is_not(None),
+        EventDistribution.event_id != EventDistribution.event_type,
+    ))
+
+
+def _merged_years(values: Iterable[str]) -> str:
+    """The distinct years of the stored values, in order; a value that is not a
+    comma-separated list of years is kept as stored, after the years."""
+    years: set[int] = set()
+    other: set[str] = set()
+    for value in values:
+        parts = [p.strip() for p in value.split(",") if p.strip()]
+        if all(p.isascii() and p.isdigit() for p in parts):
+            years.update(int(p) for p in parts)
+        else:
+            other.add(value)
+    return ",".join([str(y) for y in sorted(years)] + sorted(other))
 
 
 @dataclass(frozen=True)

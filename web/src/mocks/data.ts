@@ -11,7 +11,7 @@ const SYNTHETIC_FIELD = {
 };
 
 // Mirrors every event of a freshly built events fixture, in the order the real API
-// lists them with `?all=true` (generic races first), so one end-to-end test runs on
+// lists them with `?all=true` (generic races first, by total race distance), so one end-to-end test runs on
 // both. By default the API, and the mock, list only the generic ones.
 export const MOCK_EVENTS: EventSummary[] = [
   {
@@ -33,20 +33,20 @@ export const MOCK_EVENTS: EventSummary[] = [
     ...SYNTHETIC_FIELD,
   },
   {
-    id: "ironman_70_3",
-    name: "70.3 triathlon",
-    event_type: "ironman_70_3",
-    location: "",
-    sports: ["swim", "bike", "run"],
-    generic: true,
-    ...SYNTHETIC_FIELD,
-  },
-  {
     id: "marathon",
     name: "Marathon",
     event_type: "marathon",
     location: "",
     sports: ["run"],
+    generic: true,
+    ...SYNTHETIC_FIELD,
+  },
+  {
+    id: "ironman_70_3",
+    name: "70.3 triathlon",
+    event_type: "ironman_70_3",
+    location: "",
+    sports: ["swim", "bike", "run"],
     generic: true,
     ...SYNTHETIC_FIELD,
   },

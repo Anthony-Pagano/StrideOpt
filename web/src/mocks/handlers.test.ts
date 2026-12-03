@@ -150,8 +150,8 @@ describe("handlers", () => {
     expect(MOCK_EVENTS).toEqual([
       generic("10k", "10 km", ["run"]),
       generic("half_marathon", "Half marathon", ["run"]),
-      generic("ironman_70_3", "70.3 triathlon", ["swim", "bike", "run"]),
       generic("marathon", "Marathon", ["run"]),
+      generic("ironman_70_3", "70.3 triathlon", ["swim", "bike", "run"]),
       specific("synthetic-10k", "Synthetic 10K (not a real race)", "10k", ["run"]),
       specific("synthetic-703", "Synthetic 70.3 (not a real race)", "ironman_70_3", [
         "swim",
@@ -175,7 +175,7 @@ describe("handlers", () => {
       ((await (await fetch(`${BASE}/api/events${query}`)).json()) as EventSummary[]).map(
         (e) => e.id,
       );
-    const generic = ["10k", "half_marathon", "ironman_70_3", "marathon"];
+    const generic = ["10k", "half_marathon", "marathon", "ironman_70_3"];
     expect(await ids("")).toEqual(generic);
     expect(await ids("?all=false")).toEqual(generic);
     expect(await ids("?all=true")).toEqual([

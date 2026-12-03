@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -224,17 +224,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return HealthOut(status="ok")
 
     @app.get("/api/events", response_model=list[EventOut])
-    def events(all: Literal["true", "false"] = "false") -> list[EventOut]:
+    def events(
+        include_all: Literal["true", "false"] = Query("false", alias="all"),
+    ) -> list[EventOut]:
         with events_session(settings.events_db) as session:
-            listed = list_events(session, generic_only=all == "false")
+            listed = list_events(session, generic_only=include_all == "false")
             if not listed:  # a database built before generic races: list what it has
                 listed = list_events(session)
             out = []
             for e in listed:
+                field = None
                 try:
                     field = field_info(session, e.id)
-                except DistributionNotFound:
-                    field = None
+                except (DistributionNotFound, EventNotFound):
+                    pass
+                except Exception:  # one event's field never fails the whole list
+                    logger.warning("event %s: could not describe its field", e.id, exc_info=True)
                 out.append(EventOut(
                     id=e.id,
                     name=e.name,

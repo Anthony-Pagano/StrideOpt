@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy.orm import Session
 
 from cli.main import main
-from optimiser.events.db import open_db, upsert_event
+from optimiser.events.db import Event, open_db, upsert_event
 
 def test_build_fixture_creates_the_database(tmp_path, capsys):
     db = tmp_path / "events.sqlite"
@@ -16,6 +16,20 @@ def test_build_fixture_unwritable_path_exits_2(tmp_path, capsys):
     assert main(["events", "build-fixture", "--db", str(tmp_path / "missing_dir" / "events.sqlite")]) == 2
     captured = capsys.readouterr()
     assert captured.out == "" and len(captured.err.strip().splitlines()) == 1
+
+def test_build_fixture_refusal_is_a_one_line_error(tmp_path, capsys):
+    db = tmp_path / "events.sqlite"
+    with Session(open_db(db)) as s:          # as a database from before the ids were reserved may hold
+        s.add(Event(id="10k", name="Old Race", event_type="marathon"))
+        s.commit()
+    assert main(["events", "build-fixture", "--db", str(db)]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.startswith("optimiser: error: cannot build the fixture in ")
+    assert "the id '10k' is reserved for the generic race" in captured.err
+    assert len(captured.err.strip().splitlines()) == 1
+    with Session(open_db(db, create=False)) as s:   # nothing was written
+        assert [e.id for e in s.query(Event)] == ["10k"]
 
 EXAMPLE = Path(__file__).parents[2] / "cli" / "examples" / "profile_703.json"
 

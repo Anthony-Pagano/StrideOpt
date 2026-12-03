@@ -310,7 +310,7 @@ def test_a_real_ingest_replaces_the_synthetic_field_for_its_type_only(tmp_path):
         d = get_event_distributions(s, "marathon", M3034, min_n=200, min_n_pooled=2)
         assert (d.pooled, d.n, d.source) == (True, 4, ATTRIBUTION)
         assert [e.id for e in list_events(s)] == [
-            "10k", "half_marathon", "ironman_70_3", "marathon", "mar-c",
+            "10k", "half_marathon", "marathon", "ironman_70_3", "mar-c",
             "synthetic-10k", "synthetic-703", "synthetic-half-marathon"]
     engine.dispose()
 

@@ -113,7 +113,7 @@ def test_read_path_opens_a_fixture_built_database(tmp_path):
     build_fixture_db(path, load_config())
     engine = open_db(path, create=False)
     with Session(engine) as s:
-        assert [e.id for e in list_events(s)] == ["10k", "half_marathon", "ironman_70_3", "marathon",   # generic first
+        assert [e.id for e in list_events(s)] == ["10k", "half_marathon", "marathon", "ironman_70_3",   # generic first, by distance
                                                   "synthetic-10k", "synthetic-703", "synthetic-half-marathon",
                                                   "synthetic-marathon"]
     engine.dispose()
@@ -225,3 +225,10 @@ def test_field_info_errors_match_the_distribution_lookup(session):
         field_info(session, "nope")
     with pytest.raises(DistributionNotFound, match="m1"):
         field_info(session, "m1")                                                       # no pooled curve for marathon
+
+def test_field_info_shows_a_non_numeric_years_value_as_stored(session):
+    for stratum, years in ((M3034, "2023,2021"), (Stratum("F", "30-34"), "2020s"), (Stratum("M", "40-44"), "2022")):
+        write_distribution(session, event_id=None, event_type="marathon", segment="total", stratum=stratum,
+                           quantiles=linear_quantiles(9000, 19000), n=300, n_non_finishers=0, source="Real Source",
+                           years=years)
+    assert field_info(session, "m1").years == "2021,2022,2023,2020s"

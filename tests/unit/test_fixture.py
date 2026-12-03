@@ -115,8 +115,8 @@ def test_existing_synthetic_races_are_unchanged(fixture_session):
 
 def test_fixture_has_a_generic_race_per_distance(fixture_session):
     generic = list_events(fixture_session, generic_only=True)
-    assert [(e.id, e.name) for e in generic] == [("10k", "10 km"), ("half_marathon", "Half marathon"),
-                                                 ("ironman_70_3", "70.3 triathlon"), ("marathon", "Marathon")]
+    assert [(e.id, e.name) for e in generic] == [("10k", "10 km"), ("half_marathon", "Half marathon"),  # by distance
+                                                 ("marathon", "Marathon"), ("ironman_70_3", "70.3 triathlon")]
     assert all(is_generic(e) for e in generic)
     assert {e.id for e in list_events(fixture_session)} >= {"synthetic-703", "synthetic-marathon",
                                                              "synthetic-half-marathon", "synthetic-10k"}
