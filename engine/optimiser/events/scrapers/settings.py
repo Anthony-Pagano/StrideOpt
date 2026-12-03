@@ -51,6 +51,8 @@ def _parse_race(index: int, entry: object) -> RaceSelection:
     if not isinstance(race_id, str) or not _SLUG.fullmatch(race_id):
         raise ConfigError(f"{where}: id is not a slug")
     where = f"race {race_id!r}"
+    if race_id in EVENT_TYPES:
+        raise ConfigError(f"{where}: the id is reserved for the generic race of that distance")
     if entry["event_type"] not in EVENT_TYPES:
         raise ConfigError(f"{where}: unknown event_type {entry['event_type']!r}")
     if entry["source"] not in SOURCES:

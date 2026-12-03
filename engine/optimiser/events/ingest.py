@@ -21,11 +21,12 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from optimiser.events.db import (
-    SYNTHETIC_SOURCE, Event, EventDistribution, delete_event_type_distributions, is_generic,
-    sync_generic_events, upsert_event, write_distribution,
+    SYNTHETIC_SOURCE, Event, EventDistribution, check_generic_ids,
+    delete_event_type_distributions, is_generic, list_events, sync_generic_events, upsert_event,
+    write_distribution,
 )
 from optimiser.events.quantiles import LEVELS
-from optimiser.events.types import AGE_GROUPS, GENDERS, Stratum, event_type
+from optimiser.events.types import AGE_GROUPS, EVENT_TYPES, GENDERS, Stratum, event_type
 
 if TYPE_CHECKING:
     from optimiser.events.scrapers.settings import RealDataSettings
@@ -52,6 +53,7 @@ class IngestReport:
     distributions_written: int
     rows_sum_mismatch: int = 0
     synthetic_races_removed: tuple[str, ...] = ()  # synthetic fixture races this ingest replaced
+    generic_races_removed: tuple[str, ...] = ()    # generic races left with no pooled curve
 
 
 class IngestDetail:
@@ -271,7 +273,8 @@ def ingest_scraped(
 
     Everything is checked before anything is written. The synthetic fixture races of a type
     are removed with its curves; any other race the ingest would leave without curves is
-    refused. Returns one report per event type.
+    refused, and so is a race id reserved for a generic race. A type left with no pooled
+    curve loses its generic race. Returns one report per event type.
     """
     from optimiser.events.scrapers import SOURCES
     from optimiser.events.scrapers.cache import RowCache
@@ -281,6 +284,11 @@ def ingest_scraped(
         raise ValueError(
             f"no race in the settings has source in {list(sources)} and event type in "
             f"{list(event_types)}")
+    for r in selected:
+        if r.id in EVENT_TYPES:
+            raise ValueError(
+                f"race {r.id!r}: the id is reserved for the generic race of that distance")
+    check_generic_ids(session)
 
     caches: dict[str, RowCache] = {}
     attributions: dict[str, str] = {}
@@ -358,13 +366,16 @@ def ingest_scraped(
                                 cells[0] = r.id
                                 writer.writerow(cells)
             source_text = "; ".join(sorted({attributions[r.source] for r in races}))
-            report = ingest_results(
+            reports[etype_name] = ingest_results(
                 session, [path], source=source_text, bounds=bounds,
                 sum_tolerance_s=settings.sum_tolerance_s, detail=detail)
-            reports[etype_name] = replace(
-                report, synthetic_races_removed=tuple(synthetic[etype_name]))
-    sync_generic_events(session)
-    return reports
+    generic_before = {e.id for e in list_events(session, generic_only=True)}
+    generic_removed = generic_before - set(sync_generic_events(session))
+    return {
+        name: replace(report, synthetic_races_removed=tuple(synthetic[name]),
+                      generic_races_removed=(name,) if name in generic_removed else ())
+        for name, report in reports.items()
+    }
 
 
 def _check_arguments(sources: Sequence[str], event_types: Sequence[str],

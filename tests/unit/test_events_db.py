@@ -147,10 +147,16 @@ GENERIC_NOTES = "Generic race: compared against every result of this distance in
 def event_rows(session):
     return [(e.id, e.name, e.event_type, e.location, e.course_notes) for e in list_events(session)]
 
-def test_upsert_event_refuses_an_event_type_name_for_another_race(session):
-    with pytest.raises(ValueError, match="'marathon'"):
-        upsert_event(session, id="marathon", name="City Marathon", event_type="10k")
-    upsert_event(session, id="marathon", name="Marathon", event_type="marathon")     # the type's own generic race
+@pytest.mark.parametrize("event_type", ["marathon", "10k"])
+def test_upsert_event_refuses_a_reserved_id(session, event_type):
+    with pytest.raises(ValueError, match="'marathon' is reserved for the generic race"):
+        upsert_event(session, id="marathon", name="City Marathon", event_type=event_type)
+    assert session.get(Event, "marathon") is None
+
+def test_only_a_generic_upsert_may_use_a_reserved_id(session):
+    with pytest.raises(ValueError, match="'m9'"):
+        upsert_event(session, id="m9", name="Marathon", event_type="marathon", generic=True)
+    upsert_event(session, id="marathon", name="Marathon", event_type="marathon", generic=True)
     assert is_generic(session.get(Event, "marathon")) and not is_generic(session.get(Event, "m1"))
 
 def test_sync_creates_a_generic_race_only_for_a_type_with_a_pooled_total_curve(session):
@@ -172,6 +178,22 @@ def test_sync_is_idempotent_and_removes_a_generic_race_with_no_curve(session):
     assert sync_generic_events(session) == ["ironman_70_3"]
     assert session.get(Event, "marathon") is None
     assert [e.id for e in list_events(session)] == ["ironman_70_3", "m1", "t1"]
+
+@pytest.mark.parametrize("event_type, own_results, needle", [
+    ("marathon", False, "event '10k' is of type marathon, but the id '10k' is reserved"),
+    ("10k", True, "event '10k' has results of its own, but the id '10k' is reserved"),
+])
+def test_sync_refuses_a_reserved_id_holding_another_race(session, event_type, own_results, needle):
+    session.add(Event(id="10k", name="Old Race", event_type=event_type))    # as an older database may hold
+    session.flush()
+    if own_results:
+        seed(session, "10k", n=300, event_type="10k")
+    seed(session, None, n=5000, event_type="10k")
+    seed(session, None, n=5000)
+    before = event_rows(session)
+    with pytest.raises(ValueError, match=needle):
+        sync_generic_events(session)
+    assert event_rows(session) == before
 
 def test_generic_race_with_too_few_results_reports_not_enough(session):
     seed(session, None, n=29)                                                            # M 30-34: below the floor

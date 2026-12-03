@@ -102,11 +102,15 @@ def open_db(path: str | Path, *, create: bool = True) -> Engine:
 
 def upsert_event(
     session: Session, *, id: str, name: str, event_type: str,
-    location: str = "", course_notes: str = "",
+    location: str = "", course_notes: str = "", generic: bool = False,
 ) -> None:
+    """Insert or update an event. An event type's name is reserved as the id of that type's
+    generic race, which only sync_generic_events writes (generic=True)."""
     lookup_event_type(event_type)  # ValueError for an unknown type
-    if id in EVENT_TYPES and id != event_type:
-        raise ValueError(f"event id {id!r} is reserved for the generic {id} race")
+    if generic and id != event_type:
+        raise ValueError(f"a generic race's id is its event type, not {id!r}")
+    if id in EVENT_TYPES and not generic:
+        raise ValueError(f"event id {id!r} is reserved for the generic race of that distance")
     row = session.get(Event, id)
     if row is None:
         session.add(Event(id=id, name=name, event_type=event_type,
@@ -128,16 +132,40 @@ def list_events(session: Session, *, generic_only: bool = False) -> list[Event]:
     return sorted(events, key=lambda e: (0, e.id, "") if is_generic(e) else (1, e.name, e.id))
 
 
+def check_generic_ids(session: Session) -> None:
+    """Refuse a database in which an id reserved for a generic race holds another race:
+    one of another type, or one with results of its own (a database built before the
+    ids were reserved could hold either)."""
+    problems = []
+    for name in sorted(EVENT_TYPES):
+        row = session.get(Event, name)
+        if row is None:
+            continue
+        if row.event_type != name:
+            problems.append(f"event {name!r} is of type {row.event_type}")
+        elif session.scalar(select(EventDistribution.id).where(
+                EventDistribution.event_id == name).limit(1)) is not None:
+            problems.append(f"event {name!r} has results of its own")
+        else:
+            continue
+        problems[-1] += f", but the id {name!r} is reserved for the generic race of that distance"
+    if problems:
+        raise ValueError("; ".join(problems))
+
+
 def sync_generic_events(session: Session) -> list[str]:
     """Give each event type with a pooled 'total' curve its generic race, and remove the
-    generic race of a type without one. Returns the ids of the generic races kept."""
+    generic race of a type without one. Returns the ids of the generic races kept.
+
+    Refuses, before writing anything, a database in which a reserved id holds another race."""
+    check_generic_ids(session)
     pooled_types = set(session.scalars(select(EventDistribution.event_type).where(
         EventDistribution.event_id.is_(None), EventDistribution.segment == "total").distinct()))
     kept = []
     for name in sorted(EVENT_TYPES):
         if name in pooled_types:
             upsert_event(session, id=name, name=EVENT_TYPES[name].display_name, event_type=name,
-                         course_notes=GENERIC_COURSE_NOTES)
+                         course_notes=GENERIC_COURSE_NOTES, generic=True)
             kept.append(name)
         else:
             row = session.get(Event, name)
