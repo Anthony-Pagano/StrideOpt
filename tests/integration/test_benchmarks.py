@@ -293,6 +293,14 @@ def test_section4_describes_the_time_column_truthfully(results):
     assert f"{inst['days']} training days with {len(inst['workout_ids'])} workouts" in closing
 
 
+def test_report_closes_by_stating_that_its_field_is_synthetic(results):
+    text = report.render(results)
+    assert text.endswith("\n\nEvery predicted time here is computed against the synthetic fixture's field of "
+                         "finishers, not real race results.\n")
+    closing = _section(text, "## What these numbers do not show")
+    assert closing.rstrip().endswith("not real race results.")
+
+
 def test_from_json_renders_the_same_text(results, tmp_path):
     import json
     saved = tmp_path / "r.json"
