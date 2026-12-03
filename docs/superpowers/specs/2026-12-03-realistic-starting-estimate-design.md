@@ -1,0 +1,203 @@
+# Realistic starting estimate — design
+
+Date: 2026-12-03. Status: awaiting the owner's approval.
+
+## Why
+
+The owner entered their own measurements into the web app and got a plan of one 30-minute easy run a week, with a predicted half-Ironman finish of 5:15. They had never cycled and were running 0 hours a week.
+
+The optimiser did what it is built to do. The model believed the athlete could finish in 5:17:55 after 15 weeks of complete rest, which already beat the 6:00 goal, so the cheapest plan the rules allow was chosen. The fault is in the starting estimate. Reproduced from the stored request (`synthetic-703`, male 18–24, 5 km in 24:00, CSS 400 m 5:00 and 200 m 2:00, no bike benchmark, recent weekly hours swim 1, bike 0, run 0):
+
+| Leg | Estimate today | How it was reached |
+|---|---|---|
+| Swim | 0:30:00 | CSS × 0.95 |
+| Bike | 2:35:07 | No benchmark: placed 0.5 z below the strongest sport (swim, z +1.43), so z +0.93. Implied FTP 274 W. |
+| Run | 2:02:25 | 5 km speed × 0.94 × 0.88, whatever the athlete's training |
+| Finish | 5:16:42 | Legs plus median transitions |
+
+Three causes:
+
+1. **A missing benchmark is read as "nearly as good as the best sport".** Recent hours in that sport are ignored.
+2. **A short test is converted to a long-race pace by fixed factors.** Nothing depends on endurance, on the legs that come before, or on how much the athlete trains.
+3. **The estimate never has to be earned.** The model splits ability into a permanent floor and a trainable part sized by recent weekly hours. With 0 recent hours the whole estimate is floor: training can only add to it, and resting loses nothing.
+
+## Goals
+
+- An athlete who has not trained for a sport starts with a starting estimate well below what their short test alone suggests, and has to train to close the gap.
+- A sport with no benchmark and no recent training starts as a beginner's, not near the athlete's best sport.
+- A weak earlier leg slows a later leg (the run off the bike).
+- An athlete already training at a normal volume for the event keeps today's starting estimate. Their plan may still change a little (see "Calls made in this design").
+
+## Non-goals
+
+- Fitting any parameter to data. There is no training data; every new number is a placeholder with `status: assumption`.
+- A separate endurance quantity per sport (approach B below).
+- Search speed, the ε-mode selection rule, and the user interface.
+- Replacing the synthetic field with real race results.
+
+## Anti-goals
+
+- A plan that meets a goal by resting, for an athlete who is not already trained for the event. This is about the starting estimate being honest: when a goal really is slower than the starting estimate, a near-rest plan is still the right answer under spec §2.
+- A physiological constant written in code instead of `physio_v1.yaml`.
+- A slower estimate for an athlete who trains more, all else equal, with or without a benchmark.
+- A change to the estimate of an athlete at or above the reference volume.
+
+## Constraints
+
+- **No new state.** The model's state stays fitness per sport plus the fatigue components. The search's work multiplies with each added quantity, and a 16-week plan already takes over three minutes.
+- **The model contract holds** (spec §6.1, P1–P4, monotone overnight, dominance): more fitness is never slower, more fatigue never faster.
+- **The batch search still equals the reference search** (decision M4-2). `search/dp.py`, `labels.py`, `brute_force.py`, `problem.py`, `model/interface.py` and `model/toy.py` do not change.
+- **Every new number lives in `engine/optimiser/config/physio_v1.yaml`** with `value`, `status: assumption` and `source`, and appears in `model_provenance`.
+- **Same input, same output.**
+- **The API response keeps its shape.** `baseline_finish_seconds` keeps its name and now carries the new starting estimate.
+
+## Approaches considered
+
+- **A. The starting estimate depends on recent training, and the difference is earnable.** A short test measures potential; with little recent volume the race estimate starts below it, and training closes the gap through the fitness the model already tracks. No new state. Weakness: endurance and speed are one number per sport.
+- **B. Endurance as its own tracked quantity per sport**, built by long sessions and lost slowly. The most faithful, but it adds up to three quantities to the state and would multiply planning time.
+- **C. Race-day carry-over in the prediction.** A later leg is penalised when the athlete is under-trained for an earlier one. Computed only when predicting the race, so it costs the search nothing. On its own it does not stop "rest and still qualify".
+
+**Chosen by the owner: A and C together, plus a beginner rule for a missing benchmark.** Between them they address all three causes without slowing the search. B is left until planning is faster.
+
+## Design
+
+### 1. Reference training volume
+
+New parameter `reference_weekly_hours`: for each event type, the weekly hours per sport at which the existing short-test conversion factors (`bike_race_fraction_of_ftp`, `run_race_fraction_of_threshold_speed`, `swim_race_fraction_of_css`) are taken to hold.
+
+Placeholders:
+
+| Event type | Swim | Bike | Run |
+|---|---|---|---|
+| `ironman_70_3` | 2 | 5 | 3 |
+| `marathon` | – | – | 5 |
+| `half_marathon` | – | – | 4 |
+| `10k` | – | – | 3 |
+
+An event type with no entry is a configuration error naming the parameter and the event type.
+
+Two fitness vectors follow, both computed with the model's existing steady-state calculation (the same one that sets initial fitness today, transfer between sports included):
+
+- `F_ref`: steady-state fitness at the reference hours for the event.
+- `F_now`: steady-state fitness at the athlete's recent weekly hours (this is today's initial fitness, unchanged).
+
+### 2. Starting estimate (approach A)
+
+The benchmark still gives a z per sport exactly as today. Call it the **potential** z, `z_pot`.
+
+- Today: floor = `z_pot − F_now`.
+- New: floor = `z_pot − max(F_now, F_ref)`, per sport.
+
+The model's z for a sport remains floor + fitness − fatigue drag, so on day 0 an athlete below the reference volume starts `F_ref − F_now` below their potential and earns it back as fitness rises. An athlete at or above the reference volume is unchanged.
+
+Initial fitness and initial fatigue are computed as today.
+
+### 3. A sport with no benchmark
+
+A sport with no benchmark gets a potential, and rule 2 then applies to it like any other sport:
+
+```
+z_pot (missing sport) = min( strongest measured sport's z_pot − missing_benchmark_z_penalty ,
+                             beginner_z + F_ref for that sport )
+```
+
+- `beginner_z` is a new parameter (placeholder −1.5, about the slowest 7 % of the field): where someone who has never trained the sport starts.
+- With 0 recent hours and a strong best sport, the second term wins and day 0 is `beginner_z`: the reported case's bike starts at z −1.5 (before carry-over) and can reach z −0.84 at reference fitness.
+- With a weak best sport, the first term wins, so a missing sport never starts better than the athlete's measured sports suggest.
+- Because rule 2 does the rest, the estimate rises smoothly with recent hours. There is no jump between "0 hours" and "some hours", and more hours are never slower.
+- The sport is still flagged `extrapolated`, and still gets an anchor by inverting the split model (decision M2-12) at its day-0 z, so its workouts carry beginner-level absolute targets.
+- No benchmark for any sport of the event stays an error.
+
+Rule 3 changes spec §5.2 ("extrapolate from the athlete's strongest sport"). The spec text and `docs/decisions.md` are amended in the same change.
+
+### 4. Race-day carry-over (approach C)
+
+When predicting the race, each leg gets an extra penalty in z from every earlier leg of the event:
+
+```
+shortfall_t   = max(0, 1 − fitness_t / F_ref_t)          for an earlier leg t
+penalty_s     = Σ over earlier legs t of  race_carryover_z[t][s] × shortfall_t
+z_s (race)    = floor_s + fitness_s − fatigue drag_s − penalty_s
+```
+
+- `fitness_t` is the state's fitness for sport t at race time.
+- New parameter `race_carryover_z`, per event type. Placeholders for `ironman_70_3`: swim→bike 0.1, swim→run 0.0, bike→run 0.6. Single-sport events have no earlier leg and no entry.
+- An athlete at or above reference fitness in the earlier sport has a shortfall of 0, so the existing 0.88 "off the bike" factor remains the normal brick effect for a trained athlete.
+- A carry-over from a sport whose `F_ref` is 0 is a configuration error.
+- The penalty falls as fitness rises, so the contract's monotonicity holds.
+
+### 5. What is reported
+
+- `baseline_finish_seconds` (plan result, API, `profile check`) becomes the new starting estimate: each sport at its day-0 z including the carry-over penalty at day-0 fitness, without the fatigue term, plus median transitions. This keeps today's relationship: the model's own day-0 prediction is slower than the reported baseline only by the steady-state fatigue penalty (decision M3-7).
+- `profile check` also reports each sport's potential split beside its starting split, so the two can be told apart.
+- `model_provenance` lists the three new parameters.
+
+### 6. The ε boxes
+
+The fitness box range per sport is set around the baseline split by `fitness_box_range_pct` (today 5 % slower, 12 % faster). With a lower start, a sport can now improve by more than 12 %: the reported case's run goes from 2:29:36 to 2:02:25, 18 % faster. The range must cover the z an athlete can reach, or distinct states are merged at the edge.
+
+- The box key covers floor + fitness only, so that is what the range must span.
+- The range must not depend on the block's length (spec §7.4, P4). Bound it by something the profile fixes, such as steady-state fitness at the weekly hours ceiling.
+- A check on the reported case found this needs about as many boxes as today, so it should cost little run time.
+- The builder chooses the exact construction and adds a test that the reported case's plan does not sit in an edge box.
+
+### 7. Expected numbers for the reported case
+
+With the placeholders above, computed with the current model's steady-state function:
+
+| Leg | Today | New start | At reference fitness |
+|---|---|---|---|
+| Swim | 0:30:00 | 0:30:46 | 0:30:00 |
+| Bike | 2:35:07 | 3:28:14 | 3:11:42 |
+| Run | 2:02:25 | 2:29:36 | 2:02:25 |
+| Finish | 5:16:42 | 6:37:46 | 5:53:17 |
+
+These are what the design predicts, not measurements of built code.
+
+## Acceptance
+
+**Model level — automated tests in the ordinary suite. These are the bar.**
+
+1. **The reported case** (profile above, 6:00 goal, 12-hour ceiling, block 2026-12-03 to 2027-03-19; the test writes the profile out itself): bike start no faster than 3:15; run start no faster than 2:20; 15 weeks of complete rest does not meet the goal.
+2. **Trained athlete unchanged:** with all three benchmarks and recent hours at or above the reference, the starting estimate equals today's to the second.
+3. **More training is never slower:** for fixed benchmarks, including a missing one, raising any recent weekly hours never slows the starting estimate.
+4. **No jump:** the starting estimate just below and just above the reference hours differs by less than a second, and so does the estimate for a missing-benchmark sport at 0 hours and at a few minutes a week.
+5. **Single sport:** a marathon runner with 0 recent hours starts slower than the conversion factors alone give.
+6. **Carry-over:** two athletes identical except for recent bike hours (0 against the reference): the one with 0 has a slower run leg, and the gap between them is larger than with every `race_carryover_z` value set to 0.
+7. **Contract and search:** the existing contract property tests and batch-against-reference tests pass unchanged.
+
+**Plan level — run end to end and reported to the owner.**
+
+8. The reported case planned at the API's default ε scale (4): the plan should average at least three sessions a week over its full weeks and include bike sessions. Whether 6:00 is reached is reported, not required.
+   - If this takes more than about 30 s it is kept out of the ordinary test run and run before the work is called finished.
+   - If it fails while a finer ε scale passes, that is the known ε-mode under-training (decision M3-16). It is reported as such; the placeholders are not tuned to hide it.
+
+## Consequences to carry out in the same change
+
+- `cli/examples/profile_703.json` has recent hours of 1.5 / 4 / 2.5, below the 70.3 reference of 2 / 5 / 3, so its numbers move slightly. Tests pinned to its old numbers are updated with the reason stated.
+- `benchmarks/report.md` is regenerated at the end (about an hour), since sections 4 and 5 use that athlete.
+- `docs/spec.md` §5.2 and §6.3, and `docs/decisions.md`, are amended: the missing-benchmark rule, the reference volume, the carry-over, and the three new parameters.
+- The web app's mock fixtures are left alone; they are fixed sample plans.
+
+## Left to the builder
+
+- Where the shared calculation lives. `compute_baseline` (in `profile/`) knows nothing of fitness today, and the floor is set in the model. One definition must serve both the reported baseline and the model's floor.
+- Names of functions and fields, and the layout of tests.
+- The final placeholder values, within the acceptance bounds. The values in this document are the starting point.
+- How the box range is made to cover the reachable z (section 6).
+
+## Calls made in this design
+
+These were decided by the author, not by the owner, and are open to change:
+
+- **Plans for already-trained athletes may change, though their starting estimate does not.** The carry-over applies whenever race-day fitness in an earlier leg is below the reference (after a taper, for instance), and the box range changes for everyone. Plan regression tests and the benchmark report will move.
+- **The missing-benchmark rule is one smooth formula** (section 3), not a switch at 0 hours.
+- **The plan-level check is reported, not a hard gate** (acceptance 8).
+- **The owner's own measurements appear in this document and in a test.** They can be replaced with made-up numbers that show the same fault before anything is pushed.
+- All placeholder values.
+
+## Known limits
+
+- Endurance and speed remain one number per sport: a long ride and a short hard ride differ only in how much stimulus they give.
+- **The slow end of the field's curve is capped.** Race times stop at the slowest 1 % of the field (z −2.33). A weak, untrained athlete can start at that cap: on the run, a potential of z −1.0 with 0 hours already starts at 3:04 against a cap of 3:07:31, and anyone weaker is shown exactly 3:07:31. For them the starting estimate stops falling and the first part of their training shows no predicted gain. This comes from the 1–99 % clamp, which is already an open owner decision.
+- Every number here is a placeholder. The plan for the reported case will be more believable, not validated.
