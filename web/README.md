@@ -78,7 +78,7 @@ The unit tests that need known round numbers (a 7:00 goal, 2 minutes under or 3 
 
 ## Deploying the demo on Vercel
 
-`vercel.json` in this folder builds and serves the demo as a static single-page app: `npm ci`, then `npm run build:demo`, serving `dist/`, with a rewrite that sends every path except `/assets/…` and `/mockServiceWorker.js` to `index.html`, so a deep link such as `/plans/<id>` loads the app. To deploy, import the repository in Vercel and set the project's **Root Directory** to `web`; nothing else is needed (no environment variables, no server).
+`vercel.json` in this folder builds and serves the demo as a static single-page app: `npm ci`, then `npm run build:demo`, serving `dist/`, with a rewrite that sends every path except `/assets/…` and `/mockServiceWorker.js` to `index.html`, so a deep link such as `/plans/<id>` loads the app. To deploy, import the repository in Vercel and set the project's **Root Directory** to `web`; nothing else is needed (no environment variables, no server). The demo is live at <https://stride-opt.vercel.app>.
 
 To check the build locally:
 
