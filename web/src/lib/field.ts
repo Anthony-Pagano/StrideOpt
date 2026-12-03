@@ -1,9 +1,11 @@
-import type { EventSummary } from "../api/types";
+import type { EventSummary, FieldUsed } from "../api/types";
 
 type Field = Pick<
   EventSummary,
   "field_source" | "field_synthetic" | "field_races" | "field_years"
 >;
+
+export const FIELD_NOT_RECORDED = "The field this plan was compared against was not recorded.";
 
 /**
  * Stored years ("2015,2016,2017,2019") as ranges and single years ("2015–2017, 2019").
@@ -40,10 +42,19 @@ function sentence(source: string, synthetic: boolean, races: number, years: stri
 }
 
 /**
- * One sentence on the results a race is compared against, or null when its type
+ * One sentence on the results a race is compared against today, or null when its type
  * has no field (`field_races` 0): no sentence rather than a wrong one.
  */
 export function fieldSentence(field: Field): string | null {
   if (field.field_races <= 0) return null;
   return sentence(field.field_source, field.field_synthetic, field.field_races, field.field_years);
+}
+
+/**
+ * One sentence on the field a plan was computed against, as recorded with the plan.
+ * A plan made before the field was recorded says so rather than describe today's field.
+ */
+export function planFieldSentence(field: FieldUsed | null | undefined): string {
+  if (!field) return FIELD_NOT_RECORDED;
+  return sentence(field.source, field.synthetic, field.races, field.years);
 }

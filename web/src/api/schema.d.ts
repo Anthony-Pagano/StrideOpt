@@ -193,6 +193,22 @@ export interface components {
             /** Field Years */
             field_years: string;
         };
+        /**
+         * FieldUsedOut
+         * @description The race results a plan was computed against, recorded with the plan.
+         */
+        FieldUsedOut: {
+            /** Source */
+            source: string;
+            /** Synthetic */
+            synthetic: boolean;
+            /** Pooled */
+            pooled: boolean;
+            /** Races */
+            races: number;
+            /** Years */
+            years: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -253,6 +269,7 @@ export interface components {
             /** Model Provenance */
             model_provenance: components["schemas"]["ProvenanceOut"][];
             search_meta: components["schemas"]["SearchMetaOut"];
+            field?: components["schemas"]["FieldUsedOut"] | null;
         };
         /** ProfileRequest */
         ProfileRequest: {

@@ -492,6 +492,41 @@
         ],
         "title": "EventOut"
       },
+      "FieldUsedOut": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "synthetic": {
+            "type": "boolean",
+            "title": "Synthetic"
+          },
+          "pooled": {
+            "type": "boolean",
+            "title": "Pooled"
+          },
+          "races": {
+            "type": "integer",
+            "title": "Races"
+          },
+          "years": {
+            "type": "string",
+            "title": "Years"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source",
+          "synthetic",
+          "pooled",
+          "races",
+          "years"
+        ],
+        "title": "FieldUsedOut",
+        "description": "The race results a plan was computed against, recorded with the plan."
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -655,6 +690,16 @@
           },
           "search_meta": {
             "$ref": "#/components/schemas/SearchMetaOut"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FieldUsedOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,

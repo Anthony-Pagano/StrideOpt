@@ -91,6 +91,12 @@ test("full flow: onboarding → plan → detail → exports", async ({ page }) =
     page.getByRole("heading", { level: 2, name: /On track|No plan reaches/ }),
   ).toBeVisible();
   await expect(page.getByText("Predictions are approximate")).toBeVisible();
+  // The race and the field the plan was computed against, without opening anything.
+  const planHeader = page.locator("header", { has: page.getByRole("heading", { level: 2 }) });
+  await expect(planHeader.getByText("Race: 70.3 triathlon")).toBeVisible();
+  await expect(
+    planHeader.getByText("Compared against a synthetic field of finishers, not real race results."),
+  ).toBeVisible();
   await expect(page.getByText(/uses .* of 10 h/).first()).toBeVisible();
   const jobId = /\/plans\/([^/]+)$/.exec(page.url())?.[1] ?? "";
   expect(jobId).not.toBe("");

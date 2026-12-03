@@ -1,8 +1,9 @@
 from datetime import date
 
 from api.mapping import segment_rows, to_http_result
-from api.schemas import EpsOut
+from api.schemas import EpsOut, FieldUsedOut
 from optimiser.planning.result import (
+    FieldUsed,
     PlanDay,
     PlanResult,
     ProvenanceEntry,
@@ -28,7 +29,7 @@ def day(workout_id, name, sport, segs):
     )
 
 
-def result(days, splits=None, mode="eps", eps_scale=4.0):
+def result(days, splits=None, mode="eps", eps_scale=4.0, field=None):
     return PlanResult(
         qualified=False, predicted_finish_seconds=100.0, goal_seconds=90.0, miss_seconds=10.0,
         baseline_finish_seconds=120.0,
@@ -41,6 +42,7 @@ def result(days, splits=None, mode="eps", eps_scale=4.0):
             eps_scale=eps_scale if mode == "eps" else None,
             retries=2, layers=7, max_labels=9, runtime_s=1.0,
         ),
+        field=field,
     )
 
 
@@ -85,3 +87,16 @@ def test_extra_fields_pass_through():
     assert out.search_meta.eps_scale == 2 and out.search_meta.retries == 2
     assert out.miss_seconds == 10.0
     assert out.model_provenance[0].parameter == "p"
+
+
+def test_field_is_mapped_and_absent_for_an_old_result():
+    field = FieldUsed(source="Archive", synthetic=False, pooled=True, races=3, years="2019,2020")
+    out = to_http_result(result([], field=field), MIN)
+    assert out.field == FieldUsedOut(
+        source="Archive", synthetic=False, pooled=True, races=3, years="2019,2020"
+    )
+    old = result([]).model_dump(mode="json")
+    del old["field"]                       # the shape of a result stored before the field was recorded
+    out = to_http_result(PlanResult.model_validate(old), MIN)
+    assert out.field is None
+    assert out.model_dump(mode="json")["field"] is None

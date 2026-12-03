@@ -12,9 +12,10 @@ from sqlalchemy.orm import Session
 
 from optimiser.catalogue.schema import Catalogue
 from optimiser.config.loader import Config, ConfigError
+from optimiser.events.db import SYNTHETIC_SOURCE, EventDistributions, count_races_with_results
 from optimiser.model.physio_v1 import PhysioModelV1, PhysioState
 from optimiser.planning.result import (
-    PlanDay, PlanResult, ProvenanceEntry, SearchSummary, SegmentTarget, WeekSummary)
+    FieldUsed, PlanDay, PlanResult, ProvenanceEntry, SearchSummary, SegmentTarget, WeekSummary)
 from optimiser.profile.prepare import PlanInputs, prepare_inputs
 from optimiser.profile.schema import Profile
 from optimiser.profile.targets import absolute_segments
@@ -67,7 +68,20 @@ def make_plan(profile: Profile, session: Session, config: Config, catalogue: Cat
     else:
         result, scale, retries = _solve_eps(problem, model, eps_scale, max_retries, progress, use_batch)
     final_state = _checked_replay(model, problem, result)
-    return _assemble(inputs, model, problem, result, final_state, config, catalogue, scale, retries)
+    field = field_used(session, inputs.distributions)
+    return _assemble(inputs, model, problem, result, final_state, config, catalogue, scale, retries,
+                     field)
+
+
+def field_used(session: Session, dists: EventDistributions) -> FieldUsed:
+    """The field the distributions come from: the type's pooled curve, or the race's own."""
+    return FieldUsed(
+        source=dists.source,
+        synthetic=SYNTHETIC_SOURCE in dists.source.split("; "),
+        pooled=dists.pooled,
+        races=count_races_with_results(session, dists.event_type.name) if dists.pooled else 1,
+        years=dists.years,
+    )
 
 
 def _check_options(mode: str, eps_scale: float) -> None:
@@ -129,7 +143,7 @@ def _checked_replay(model: PhysioModelV1, problem: SearchProblem, result: Search
 
 def _assemble(inputs: PlanInputs, model: PhysioModelV1, problem: SearchProblem, result: SearchResult,
               final_state: PhysioState, config: Config, catalogue: Catalogue,
-              scale: float | None, retries: int) -> PlanResult:
+              scale: float | None, retries: int, field: FieldUsed) -> PlanResult:
     goal = problem.goal_seconds
     return PlanResult(
         qualified=result.qualified,
@@ -147,6 +161,7 @@ def _assemble(inputs: PlanInputs, model: PhysioModelV1, problem: SearchProblem, 
         search_meta=SearchSummary(mode=result.meta.mode, eps=result.meta.eps, eps_scale=scale,
                                   retries=retries, layers=result.meta.layers,
                                   max_labels=result.meta.max_labels, runtime_s=result.meta.runtime_s),
+        field=field,
     )
 
 
