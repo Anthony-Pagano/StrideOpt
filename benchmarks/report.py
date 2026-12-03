@@ -402,9 +402,10 @@ def _section5(r: dict) -> list[str]:
             f"{mem(d['peak_rss_mb'])} (whole measuring process). The run time is the whole of make_plan: preparing "
             f"the inputs, the search, any retries and the replay check.",
             _target_sentence(d),
-            f"Predicted finish {day_s(d['predicted_finish_seconds'])}; goal {day_s(d['goal_seconds'])}; baseline "
-            f"(the race time estimated from the profile's benchmarks: each sport's predicted split plus the median "
-            f"transition times) {day_s(d['baseline_finish_seconds'])}; goal {'met' if d['qualified'] else 'not met'}.", ""]
+            f"Predicted finish {day_s(d['predicted_finish_seconds'])}; goal {day_s(d['goal_seconds'])}; starting "
+            f"estimate (each sport's split at its day-0 z, which is the potential its benchmark or the missing-benchmark "
+            f"rule gives, less the training deficit and the race-day carry-over, plus the median transition times) "
+            f"{day_s(d['baseline_finish_seconds'])}; goal {'met' if d['qualified'] else 'not met'}.", ""]
     sessions = {s["week_start"]: s["sessions"] for s in d["sessions_per_week"]}
     out += table(["week starting", "hours", "ceiling hours", "sessions"],
                  [[w["week_start"], f"{w['hours']:.1f}", f"{w['ceiling_hours']:.1f}", str(sessions.get(w["week_start"], "—"))]

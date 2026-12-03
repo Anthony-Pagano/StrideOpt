@@ -181,6 +181,13 @@ def test_a_rest_only_plan_has_no_taper_fraction(results):
     assert "no week of this plan has any training" in sec5 and "Taper present" not in sec5
 
 
+def test_section_5_names_the_starting_estimate_and_what_it_is_made_of(results):
+    sec5 = _section(report.render(results), "## 5.")
+    assert "starting estimate (each sport's split at its day-0 z" in sec5
+    assert "less the training deficit and the race-day carry-over, plus the median transition times)" in sec5
+    assert "estimated from the profile's benchmarks" not in sec5
+
+
 def _blank_kind(edited, kind, scale, **change):
     for x in edited["eps_gap"]["rows"]:
         if x["goal"] == kind and f"{x['eps_scale']:g}" == scale:
