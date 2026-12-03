@@ -8,6 +8,7 @@ import { MOCK_EVENTS, SAMPLE_PLAN } from "../mocks/data";
 import { createHandlers } from "../mocks/handlers";
 import { mockServer } from "../mocks/server";
 import type { WizardData } from "../onboarding/state";
+import { NEXT_POLL_TIMEOUT_MS, POLLING_TEST_TIMEOUT_MS } from "../test/polling";
 import { renderApp } from "../test/render";
 import { GeneratingScreen } from "./GeneratingScreen";
 
@@ -75,14 +76,14 @@ describe("PlanJobRoute", () => {
 
     clock += 1500;
     expect(
-      await screen.findByText("Generating your plan…", {}, { timeout: 3000 }),
+      await screen.findByText("Generating your plan…", {}, { timeout: NEXT_POLL_TIMEOUT_MS }),
     ).toBeInTheDocument();
 
     clock += 5000;
     expect(
-      await screen.findByRole("heading", { name: "Your plan" }, { timeout: 3000 }),
+      await screen.findByRole("heading", { name: "Your plan" }, { timeout: NEXT_POLL_TIMEOUT_MS }),
     ).toHaveFocus();
-  });
+  }, POLLING_TEST_TIMEOUT_MS);
 
   it("failed job shows the error and Try again re-posts and navigates", async () => {
     const id = await createJob(25202);
@@ -177,12 +178,12 @@ describe("the race and its field on the plan page", () => {
     await user.click(await screen.findByRole("button", { name: "Generate plan" }));
     await screen.findByRole("heading", { name: "Building your plan" });
     clock += 7000;
-    await screen.findByRole("heading", { name: "Your plan" }, { timeout: 3000 });
+    await screen.findByRole("heading", { name: "Your plan" }, { timeout: NEXT_POLL_TIMEOUT_MS });
     const header = await planHeader();
     expect(await within(header).findByText("Race: 70.3 triathlon")).toBeVisible();
     expect(within(header).getByText(SYNTHETIC)).toBeVisible();
     expect(within(assumptions()).getByText(SYNTHETIC)).toBeInTheDocument();
-  });
+  }, POLLING_TEST_TIMEOUT_MS);
 
   it("a plan opened directly shows its race and field without opening anything", async () => {
     const id = await finishedPlan();

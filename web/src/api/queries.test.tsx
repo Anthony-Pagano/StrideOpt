@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createHandlers } from "../mocks/handlers";
 import { MOCK_EVENTS } from "../mocks/data";
 import { mockServer } from "../mocks/server";
+import { NEXT_POLL_TIMEOUT_MS, POLLING_TEST_TIMEOUT_MS } from "../test/polling";
 import { ApiError, apiBaseUrl } from "./client";
 import {
   createQueryClient,
@@ -116,17 +117,17 @@ describe("queries", () => {
       () => {
         expect(result.current.data?.status).toBe("running");
       },
-      { timeout: 3000 },
+      { timeout: NEXT_POLL_TIMEOUT_MS },
     );
     clock += 6000;
     await waitFor(
       () => {
         expect(result.current.data?.status).toBe("done");
       },
-      { timeout: 3000 },
+      { timeout: NEXT_POLL_TIMEOUT_MS },
     );
     expect(result.current.data?.result).not.toBeNull();
-  });
+  }, POLLING_TEST_TIMEOUT_MS);
 
   it("usePlanJob stops polling on 404 and exposes the plan-not-found message", async () => {
     let calls = 0;
@@ -159,9 +160,9 @@ describe("queries", () => {
       () => {
         expect(result.current.data?.status).toBe("queued");
       },
-      { timeout: 3000 },
+      { timeout: NEXT_POLL_TIMEOUT_MS },
     );
-  });
+  }, POLLING_TEST_TIMEOUT_MS);
 
   it.each([
     ["done", 10_800],

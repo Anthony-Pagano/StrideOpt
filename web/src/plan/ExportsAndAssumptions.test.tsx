@@ -65,7 +65,10 @@ describe("ExportButtons", () => {
       expect(saved).toEqual([`strideopt-plan-${id}.csv`]);
     });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Download CSV" })).toBeEnabled();
+    // The file is saved before the button's busy state is cleared: wait for that too.
+    await vi.waitFor(() => {
+      expect(screen.getByRole("button", { name: "Download CSV" })).toBeEnabled();
+    });
   });
 
   it("an export error shows a readable alert and clears on the next attempt", async () => {
