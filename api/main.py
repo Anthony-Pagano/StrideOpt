@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import multiprocessing
 import threading
@@ -53,7 +54,6 @@ from optimiser.events.db import (
 )
 from optimiser.events.types import AGE_GROUPS, GENDERS, Stratum, event_type
 from optimiser.planning.result import PlanResult
-from optimiser.profile.schema import Profile
 
 logger = logging.getLogger("api.main")
 
@@ -365,7 +365,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             result = mapped_result(state, row.result_json)
         return JobStatusOut(
             job_id=row.id,
-            goal_event_id=Profile.model_validate_json(row.profile_json).goal_event_id,
+            # One field, not the whole profile: a stricter Profile must not break old jobs.
+            goal_event_id=json.loads(row.profile_json)["goal_event_id"],
             status=row.status,
             progress=row.progress,
             error=row.error,
