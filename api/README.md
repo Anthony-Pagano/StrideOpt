@@ -123,7 +123,7 @@ Measured on a 16-week 70.3 block with the full catalogue:
 Speed and quality are engine work for M4 and later.
 
 **Why the contract example gives a sparse plan.** Its goal of 7:00 (25200 s) is easy for its benchmarks: the
-predicted finish is about 5:32 and `qualified` is `true`. Once the goal is met, the optimiser minimises fatigue
+predicted finish is about 5:46 and `qualified` is `true`. Once the goal is met, the optimiser minimises fatigue
 (spec decision 2), so the plan is deliberately minimal: at `eps_scale` 8 it has 15 workouts in 111 days and no
 swims. This follows from the objective as specified. A harder goal of 18000 s (5:00) gives a
 full calendar: 107 workouts at `eps_scale` 8.
@@ -140,7 +140,7 @@ than exact mode would.
 - Progress may drop back towards 0 if the engine retries with finer boxes, up to `search_eps_retries` times
   (currently 2).
 - The contract's example profile (goal 7:00) is easy for its benchmarks (`qualified: true`, predicted about
-  5:32), so its plan is deliberately minimal: 15 workouts in 111 days, no swims. Use a goal of 18000 s to see a
+  5:46), so its plan is deliberately minimal: 15 workouts in 111 days, no swims. Use a goal of 18000 s to see a
   full calendar (107 workouts at `eps_scale` 8).
 - The contract's example event `im703-port-macquarie` does not exist yet; the fixture events are
   `synthetic-703` and `synthetic-marathon`.
