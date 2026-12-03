@@ -15,11 +15,14 @@ export function PlanView({
   jobId,
   result,
   raceName = null,
+  eventType = null,
 }: {
   jobId: string;
   result: PlanResult;
   /** The display name of the race the plan was made for, once known. */
   raceName?: string | null;
+  /** The event type of that race, once known. */
+  eventType?: string | null;
 }) {
   // The field recorded with the plan, not today's field of its race.
   const field = planFieldSentence(result.field);
@@ -44,7 +47,7 @@ export function PlanView({
       <h1 ref={headingRef} tabIndex={-1} className="text-xl font-semibold">
         Your plan
       </h1>
-      <PlanHeader result={result} raceName={raceName} field={field} />
+      <PlanHeader result={result} raceName={raceName} eventType={eventType} field={field} />
       <Splits splits={result.predicted_splits} />
       <ExportButtons jobId={jobId} />
       <ViewToggle mode={mode} onChange={setChosen} />

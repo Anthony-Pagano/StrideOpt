@@ -1,6 +1,9 @@
 const README_RUN_IT = "https://github.com/Anthony-Pagano/StrideOpt#run-it";
 
-/** Says, on every page, that the mock API serves fixed sample plans, not the optimiser's. */
+/**
+ * Says, on every page, that the plans are the optimiser's real output for sample athletes,
+ * computed in advance, and that the optimiser does not run here.
+ */
 export function DemoBanner() {
   return (
     <aside
@@ -8,8 +11,8 @@ export function DemoBanner() {
       className="border-b border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-950"
     >
       <p>
-        <strong>Demo:</strong> plans here are fixed samples from a mock API, not the optimiser's
-        output. To run the real optimiser, see{" "}
+        <strong>Demo:</strong> plans here are real optimiser output for sample athletes,
+        precomputed; the optimiser does not run on your answers. To run it yourself, see{" "}
         <a
           href={README_RUN_IT}
           target="_blank"

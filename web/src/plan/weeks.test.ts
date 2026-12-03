@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Day, WeekSummary } from "../api/types";
 import { addDays } from "../lib/dates";
-import { SAMPLE_PLAN } from "../mocks/data";
+import { SAMPLE_PLAN } from "../test/samplePlans";
 import { buildWeeks } from "./weeks";
 
 function rest(date: string): Day {

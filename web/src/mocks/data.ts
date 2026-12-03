@@ -1,12 +1,8 @@
 import type { EventSummary, PlanResult, Strata } from "../api/types";
-import notQualifiedJson from "./sample_plan_not_qualified.json";
-import run10kNotQualifiedJson from "./sample_plan_run_10k_not_qualified.json";
-import run10kJson from "./sample_plan_run_10k.json";
-import runHalfNotQualifiedJson from "./sample_plan_run_half_marathon_not_qualified.json";
-import runHalfJson from "./sample_plan_run_half_marathon.json";
-import runMarathonNotQualifiedJson from "./sample_plan_run_marathon_not_qualified.json";
-import runMarathonJson from "./sample_plan_run_marathon.json";
-import qualifiedJson from "./sample_plan.json";
+import halfMarathonJson from "../demo/plans/half_marathon.json";
+import ironman703Json from "../demo/plans/ironman_70_3.json";
+import marathonJson from "../demo/plans/marathon.json";
+import tenKJson from "../demo/plans/10k.json";
 
 // The field behind every race of the real API's fixture: made-up results, said so.
 const SYNTHETIC_FIELD = {
@@ -111,47 +107,22 @@ export const MOCK_STRATA: Strata = {
   ],
 };
 
-// contract.test.ts validates every sample plan file against PlanResultOut, which proves
-// these casts.
-export const SAMPLE_PLAN = qualifiedJson as PlanResult;
-export const SAMPLE_PLAN_NOT_QUALIFIED = notQualifiedJson as PlanResult;
-
-/** A sample plan in both outcomes, re-anchored to the goal by `anchorResult`. */
-export interface SamplePlans {
-  qualified: PlanResult;
-  notQualified: PlanResult;
-}
-
-/** The 70.3 sample plans: swim, bike, run and bricks. */
-export const TRIATHLON_PLANS: SamplePlans = {
-  qualified: SAMPLE_PLAN,
-  notQualified: SAMPLE_PLAN_NOT_QUALIFIED,
-};
-
-/** Running-only sample plans, by event type: one runner, each distance's volume and long run. */
-export const RUNNING_PLANS: Readonly<Record<string, SamplePlans>> = {
-  "10k": {
-    qualified: run10kJson as PlanResult,
-    notQualified: run10kNotQualifiedJson as PlanResult,
-  },
-  half_marathon: {
-    qualified: runHalfJson as PlanResult,
-    notQualified: runHalfNotQualifiedJson as PlanResult,
-  },
-  marathon: {
-    qualified: runMarathonJson as PlanResult,
-    notQualified: runMarathonNotQualifiedJson as PlanResult,
-  },
-};
-
 /**
- * The sample plans the mock serves for an event, chosen by the event's sports: a
- * running-only event gets the running plans for its distance, any other the 70.3 plans.
+ * The optimiser's own plans for the demo's sample athletes, by event type: computed offline
+ * at the API's default ε scale and mapped as the API maps them, by
+ * `scripts/make_demo_plans.py` (repository root). contract.test.ts validates every file
+ * against PlanResultOut, which proves these casts.
  */
-export function samplePlansFor(event: EventSummary): SamplePlans {
-  const runningOnly = event.sports.length === 1 && event.sports[0] === "run";
-  if (!runningOnly) return TRIATHLON_PLANS;
-  const plans = RUNNING_PLANS[event.event_type];
-  if (!plans) throw new Error(`mock: no running sample plan for event type '${event.event_type}'`);
-  return plans;
+export const DEMO_PLANS: Readonly<Record<string, PlanResult>> = {
+  "10k": tenKJson as PlanResult,
+  half_marathon: halfMarathonJson as PlanResult,
+  marathon: marathonJson as PlanResult,
+  ironman_70_3: ironman703Json as PlanResult,
+};
+
+/** The precomputed plan the mock serves for an event: the one for its distance (event type). */
+export function demoPlanFor(event: EventSummary): PlanResult {
+  const plan = DEMO_PLANS[event.event_type];
+  if (!plan) throw new Error(`mock: no precomputed plan for event type '${event.event_type}'`);
+  return plan;
 }

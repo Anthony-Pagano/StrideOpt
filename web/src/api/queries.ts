@@ -2,6 +2,7 @@ import {
   QueryClient,
   useMutation,
   useQuery,
+  useQueryClient,
   type UseMutationResult,
   type UseQueryResult,
 } from "@tanstack/react-query";
@@ -51,10 +52,18 @@ export function useStrata(eventId: string | undefined): UseQueryResult<Strata> {
   });
 }
 
+/**
+ * Creates a plan job. A job id can repeat (the mock derives it from the race's distance), so
+ * any status cached under the new id belongs to an earlier job and is dropped.
+ */
 export function useCreatePlan(): UseMutationResult<JobCreated, Error, Profile> {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (profile: Profile) =>
       apiFetch<JobCreated>("/api/plans", { method: "POST", body: JSON.stringify(profile) }),
+    onSuccess: (job) => {
+      queryClient.removeQueries({ queryKey: ["plan", job.job_id], exact: true });
+    },
   });
 }
 

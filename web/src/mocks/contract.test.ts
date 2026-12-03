@@ -6,15 +6,14 @@ import { beforeEach, describe, expect, it } from "vitest";
 import openapi from "../../openapi.json";
 import { apiBaseUrl } from "../api/client";
 import type { Profile } from "../api/types";
+import athletesJson from "../demo/athletes.json";
+import halfMarathonJson from "../demo/plans/half_marathon.json";
+import ironman703Json from "../demo/plans/ironman_70_3.json";
+import marathonJson from "../demo/plans/marathon.json";
+import tenKJson from "../demo/plans/10k.json";
+import notQualifiedJson from "../test/sample_plan_not_qualified.json";
+import qualifiedJson from "../test/sample_plan.json";
 import { createHandlers } from "./handlers";
-import notQualifiedJson from "./sample_plan_not_qualified.json";
-import run10kNotQualifiedJson from "./sample_plan_run_10k_not_qualified.json";
-import run10kJson from "./sample_plan_run_10k.json";
-import runHalfNotQualifiedJson from "./sample_plan_run_half_marathon_not_qualified.json";
-import runHalfJson from "./sample_plan_run_half_marathon.json";
-import runMarathonNotQualifiedJson from "./sample_plan_run_marathon_not_qualified.json";
-import runMarathonJson from "./sample_plan_run_marathon.json";
-import qualifiedJson from "./sample_plan.json";
 import { mockServer } from "./server";
 
 const SPEC_ID = "https://strideopt.invalid/openapi.json";
@@ -92,19 +91,25 @@ async function createJob(goalSeconds: number): Promise<string> {
 }
 
 describe("fixtures", () => {
-  // Every sample plan file the mock serves; data.ts imports the same files.
+  // Every precomputed plan the mock serves (data.ts imports the same files) and the
+  // hand-made plans the unit tests use (src/test/samplePlans.ts).
   it.each([
-    ["sample_plan.json", qualifiedJson],
-    ["sample_plan_not_qualified.json", notQualifiedJson],
-    ["sample_plan_run_10k.json", run10kJson],
-    ["sample_plan_run_10k_not_qualified.json", run10kNotQualifiedJson],
-    ["sample_plan_run_half_marathon.json", runHalfJson],
-    ["sample_plan_run_half_marathon_not_qualified.json", runHalfNotQualifiedJson],
-    ["sample_plan_run_marathon.json", runMarathonJson],
-    ["sample_plan_run_marathon_not_qualified.json", runMarathonNotQualifiedJson],
+    ["demo/plans/10k.json", tenKJson],
+    ["demo/plans/half_marathon.json", halfMarathonJson],
+    ["demo/plans/marathon.json", marathonJson],
+    ["demo/plans/ironman_70_3.json", ironman703Json],
+    ["test/sample_plan.json", qualifiedJson],
+    ["test/sample_plan_not_qualified.json", notQualifiedJson],
   ])("%s validates as PlanResultOut", (_name, fixture) => {
     expectValid(ref("PlanResultOut"), fixture);
   });
+
+  it.each(Object.entries(athletesJson))(
+    "the sample athlete for %s validates as ProfileRequest",
+    (_id, athlete) => {
+      expectValid(ref("ProfileRequest"), athlete);
+    },
+  );
 
   it("the test profile validates as ProfileRequest", () => {
     expectValid(ref("ProfileRequest"), profile(25200));
