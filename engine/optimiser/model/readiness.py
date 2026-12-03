@@ -32,8 +32,10 @@ class Readiness:
     def carryover_penalty(self, fitness: Sequence[float]) -> tuple[float, ...]:
         """Per sport s: sum over earlier sports t of carryover[t][s] * max(0, 1 - fitness[t] / reference[t])."""
         n = len(self.sports)
+        if len(fitness) != n:
+            raise ValueError(f"fitness has {len(fitness)} values but the event has {n} sports")
         shortfall = tuple(
-            max(0.0, 1.0 - fitness[t] / self.reference[t]) if self.reference[t] > 0.0 else 0.0
+            max(0.0, min(1.0, 1.0 - fitness[t] / self.reference[t])) if self.reference[t] > 0.0 else 0.0
             for t in range(n))
         return tuple(sum(self.carryover[t][s] * shortfall[t] for t in range(s)) for s in range(n))
 
@@ -74,6 +76,9 @@ def _reference_hours(event: EventType, config: Config) -> dict[str, float]:
         if value < 0.0:
             raise ConfigError(f"reference_weekly_hours for {event.name!r} {sport!r} must not be negative, got {value:g}")
         hours[sport] = value
+    for sport in entry:
+        if sport not in event.sports:
+            raise ConfigError(f"reference_weekly_hours for {event.name!r} names {sport!r}, which is not a sport of the event")
     return hours
 
 
@@ -81,12 +86,18 @@ def _carryover(event: EventType, config: Config) -> tuple[tuple[float, ...], ...
     sports = event.sports
     n = len(sports)
     matrix = [[0.0] * n for _ in range(n)]
-    entry = config.value("race_carryover_z").get(event.name, {})
+    table = config.value("race_carryover_z")
+    if not isinstance(table, dict):
+        raise ConfigError(f"race_carryover_z must be a mapping from event type to carry-over, got {table!r}")
+    entry = table.get(event.name, {})
     if not isinstance(entry, dict):
         raise ConfigError(f"race_carryover_z for {event.name!r} must be a mapping")
     for earlier, row in entry.items():
-        if earlier not in sports or not isinstance(row, dict):
+        if earlier not in sports:
             raise ConfigError(f"race_carryover_z for {event.name!r}: {earlier!r} is not a sport of the event")
+        if not isinstance(row, dict):
+            raise ConfigError(
+                f"race_carryover_z for {event.name!r} {earlier!r} must be a mapping from later sport to z, got {row!r}")
         for later, value in row.items():
             if later not in sports:
                 raise ConfigError(f"race_carryover_z for {event.name!r}: {later!r} is not a sport of the event")
