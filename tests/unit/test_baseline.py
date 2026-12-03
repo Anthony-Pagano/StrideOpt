@@ -15,9 +15,6 @@ BIKE_MODEL = CFG.value("bike_speed_model")
 TRI, MARATHON = event_type("ironman_70_3"), event_type("marathon")
 RUN, CSS = 3.6, 0.87
 HOURS = RecentWeeklyHours(swim=9, bike=9, run=9)        # above every reference volume: no deficit, no carry-over
-# The missing-benchmark rule is min(strongest − penalty, beginner_z + reference fitness); the beginner term does
-# not depend on recent hours, so tests of the first term put the beginner term out of reach.
-NO_BEGINNER_CAP = CFG.with_values({"beginner_z": 10.0})
 
 def test_bike_power_from_speed_closed_form():
     assert bike_power_from_speed(10.0, BIKE_MODEL) == pytest.approx(239.68, abs=0.01)   # (192 + 41.69) / 0.975
@@ -56,7 +53,7 @@ def test_all_benchmarks_given():
 
 def test_missing_sport_is_extrapolated_from_the_strongest_minus_the_penalty():
     dists = sample_distributions("ironman_70_3")
-    b = compute_baseline(Anchors(250, RUN, None), dists, NO_BEGINNER_CAP, HOURS)
+    b = compute_baseline(Anchors(250, RUN, None), dists, CFG, HOURS)
     best = max(b.sports["bike"].z, b.sports["run"].z)
     swim = b.sports["swim"]
     assert swim.extrapolated is True and b.sports["bike"].extrapolated is False
@@ -66,7 +63,7 @@ def test_missing_sport_is_extrapolated_from_the_strongest_minus_the_penalty():
     assert b.anchors.css_speed_mps == swim.anchor and b.anchors.ftp_watts == 250
 
 def test_extrapolation_from_a_single_benchmark():
-    b = compute_baseline(Anchors(None, RUN, None), sample_distributions("ironman_70_3"), NO_BEGINNER_CAP, HOURS)
+    b = compute_baseline(Anchors(None, RUN, None), sample_distributions("ironman_70_3"), CFG, HOURS)
     assert [s.extrapolated for s in b.sports.values()] == [True, True, False]
     assert b.sports["swim"].z == pytest.approx(b.sports["run"].z - 0.5)
     assert b.sports["bike"].z == pytest.approx(b.sports["run"].z - 0.5)
@@ -76,14 +73,6 @@ def test_extrapolated_z_respects_the_clamp():
     b = compute_baseline(slow, sample_distributions("ironman_70_3"), CFG, HOURS)
     assert b.sports["run"].z == pytest.approx(-Z_MAX)
     assert b.sports["bike"].z == pytest.approx(-Z_MAX)     # −Z_MAX − 0.5 clamps back to −Z_MAX
-
-def test_a_missing_sport_never_starts_above_a_trained_beginner():
-    # the strongest sport less the penalty would put the bike at z +1.83; the beginner term caps it
-    b = compute_baseline(Anchors(None, 20.0, None), sample_distributions("ironman_70_3"), CFG, HOURS)
-    reference = dict(zip(b.readiness.sports, b.readiness.reference))
-    for sport in ("swim", "bike"):
-        assert b.sports[sport].potential_z == pytest.approx(CFG.value("beginner_z") + reference[sport])
-        assert b.sports[sport].z == b.sports[sport].potential_z                 # trained: no deficit, no carry-over
 
 def test_no_benchmark_in_scope_is_an_error():
     with pytest.raises(ValueError, match="at least one benchmark"):
@@ -111,7 +100,7 @@ def test_athlete_slower_than_the_curve_is_flagged_and_uses_the_curve_split():
     assert bike.split_s == pytest.approx(dists.segments["bike"].z_to_time(bike.z))
 
 def test_strongest_sport_at_the_top_clamp():
-    b = compute_baseline(Anchors(None, 20.0, None), sample_distributions("ironman_70_3"), NO_BEGINNER_CAP, HOURS)
+    b = compute_baseline(Anchors(None, 20.0, None), sample_distributions("ironman_70_3"), CFG, HOURS)
     assert b.sports["run"].clamped is True and b.sports["run"].z == pytest.approx(Z_MAX)
     assert b.sports["bike"].z == pytest.approx(Z_MAX - 0.5) and b.sports["bike"].clamped is False
 
@@ -187,8 +176,46 @@ def test_no_jump_at_the_reference_volume_or_at_zero_hours():            # accept
         assert finish(TRAINED, above) <= finish(TRAINED, below) < finish(TRAINED, above) + 1.0
     no_bike = REPORTED["anchors"]
     zero = {"swim": 1, "bike": 0, "run": 0}
-    assert abs(finish(no_bike, zero) - finish(no_bike, zero | {"bike": 0.05})) < 60
-    assert abs(finish(no_bike, zero) - finish(no_bike, zero | {"bike": 1e-6})) < 1
+    assert finish(no_bike, zero | {"bike": 1e-6}) <= finish(no_bike, zero) < finish(no_bike, zero | {"bike": 1e-6}) + 1.0
+    # a missing bike benchmark at the bike reference: the potential moves from the beginner side to today's rule
+    below = REFERENCE_703 | {"bike": REFERENCE_703["bike"] - 1e-6}
+    above = REFERENCE_703 | {"bike": REFERENCE_703["bike"] + 1e-6}
+    assert finish(no_bike, above) <= finish(no_bike, below) < finish(no_bike, above) + 1.0
+
+# A missing bike benchmark at or above the reference volume: the code before this branch, captured as literals
+# (sport: z, split_s, anchor, extrapolated, clamped, benchmark_split_s) on fixture M 18-24 with physio_config().
+MISSING_BIKE_TODAY = {
+    Anchors(None, RUN, CSS): {
+        "swim": (0.06453179665811071, 2298.8505747126437, 0.87, False, False, 2298.8505747126437),
+        "bike": (0.31910459489770265, 10014.503986333393, 226.70466585820154, True, False, None),
+        "run": (0.8191045948977022, 6659.564393939394, 3.6, False, False, 6659.564393939394)},
+    REPORTED["anchors"]: {
+        "swim": (1.4330888035454337, 1800.0000000000002, 1.1111111111111112, False, False, 1800.0),
+        "bike": (0.9330888035454334, 9306.630518188786, 274.3069997406233, True, False, None),
+        "run": (0.23976844156982033, 7345.357833655706, 3.263888888888889, False, False, 7345.357833655706)},
+}
+
+@pytest.mark.parametrize("anchors", list(MISSING_BIKE_TODAY))
+@pytest.mark.parametrize("hours", [(2, 5, 3), (20, 20, 20)])
+def test_a_trained_athlete_without_a_bike_benchmark_keeps_todays_baseline(anchors, hours):
+    b = compute_baseline(anchors, fixture_distributions("synthetic-703", "M", "18-24"), physio_config(),
+                         RecentWeeklyHours(**dict(zip(("swim", "bike", "run"), hours))))
+    got = {s: (v.z, v.split_s, v.anchor, v.extrapolated, v.clamped, v.benchmark_split_s) for s, v in b.sports.items()}
+    assert got == MISSING_BIKE_TODAY[anchors]
+    assert b.sports["bike"].potential_z == b.sports["bike"].z                     # no deficit, no carry-over
+
+def test_a_missing_sport_with_a_weak_best_sport_keeps_todays_rule_at_any_volume():
+    dists = fixture_distributions("synthetic-703", "M", "18-24")
+    slow = anchor_from_split_s("run", dists.segments["run"].z_to_time(-1.0), TRI, physio_config())   # S = -1.5 < B = -0.84
+    strongest = dists.segments["run"].time_to_z(predicted_split_s("run", slow, TRI, physio_config())) - 0.5
+    beginner_side = physio_config().value("beginner_z") + compute_baseline(
+        Anchors(None, slow, None), dists, physio_config(), HOURS).readiness.reference[1]
+    assert strongest < beginner_side                                               # S below B
+    bike = dists.segments["bike"]
+    for hours in ({"swim": 0, "bike": 0, "run": 0}, REFERENCE_703):
+        b = compute_baseline(Anchors(None, slow, None), dists, physio_config(), RecentWeeklyHours(**hours))
+        assert b.sports["bike"].potential_z == bike.time_to_z(bike.z_to_time(strongest))
+        assert b.sports["bike"].potential_z == pytest.approx(strongest, abs=1e-6)
 
 def test_a_marathon_runner_with_no_recent_running_starts_slower():       # acceptance 5
     dists = fixture_distributions("synthetic-marathon", "M", "18-24")
