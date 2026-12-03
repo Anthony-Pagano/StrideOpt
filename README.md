@@ -175,3 +175,7 @@ Without `--quick` and `--out`, the same command measures at full size and rewrit
 - [`benchmarks/report.md`](benchmarks/report.md): the measured run times, speed-ups and ε-mode gap.
 - [`api/README.md`](api/README.md): the API's endpoints, settings and job handling.
 - [`web/README.md`](web/README.md): the web app's scripts, mock API and tests.
+
+## Licence
+
+MIT — see [LICENSE](LICENSE).
