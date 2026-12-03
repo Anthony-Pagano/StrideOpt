@@ -540,6 +540,10 @@
             "type": "string",
             "title": "Job Id"
           },
+          "goal_event_id": {
+            "type": "string",
+            "title": "Goal Event Id"
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -580,6 +584,7 @@
         "type": "object",
         "required": [
           "job_id",
+          "goal_event_id",
           "status",
           "progress",
           "error",

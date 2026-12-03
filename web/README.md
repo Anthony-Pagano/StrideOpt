@@ -58,7 +58,7 @@ The mock always returns the 70.3 sample plan with a 10 h ceiling, whatever was e
 
 ## The race's field
 
-Under the goal race, and in the plan's "Model assumptions", one sentence says what the race is compared against: a synthetic field (`field_synthetic`), or the number of real races, their years and the source. A race whose type has no field (`field_races` 0) gets no sentence. The API's plan status does not say which race a plan was made for, so the plan view knows it only for plans created in the same tab; after a reload, or for a plan made elsewhere, the sentence is left out.
+Under the goal race, and in the plan's "Model assumptions", one sentence says what the race is compared against: a synthetic field (`field_synthetic`), or the number of real races, their years and the source. A race whose type has no field (`field_races` 0) gets no sentence. The plan view finds the race from the job status's `goal_event_id` in the events list, so the sentence survives a reload; if the race is no longer listed, the sentence is left out.
 
 ## Running against the real API
 

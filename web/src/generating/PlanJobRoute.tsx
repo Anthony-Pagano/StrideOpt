@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Link, Outlet, useParams } from "react-router";
 import { ApiError } from "../api/client";
-import { useEvents, usePlanEventId, usePlanJob } from "../api/queries";
+import { useEvents, usePlanJob } from "../api/queries";
 import { fieldSentence } from "../lib/field";
 import { PlanView } from "../plan/PlanView";
 import { ErrorAlert } from "../ui/ErrorAlert";
@@ -26,9 +26,8 @@ function NotFoundScreen({ message }: { message: string }) {
   );
 }
 
-/** The field sentence for the race a plan was made for; null if that race is unknown or not listed. */
-function usePlanField(jobId: string): string | null {
-  const eventId = usePlanEventId(jobId);
+/** The field sentence for the race a plan was requested for; null until known, or if it is not listed. */
+function usePlanField(eventId: string | undefined): string | null {
   const events = useEvents();
   const race = events.data?.find((e) => e.id === eventId);
   return race ? fieldSentence(race) : null;
@@ -37,7 +36,7 @@ function usePlanField(jobId: string): string | null {
 export function PlanJobRoute() {
   const { jobId = "" } = useParams();
   const { data, error } = usePlanJob(jobId);
-  const field = usePlanField(jobId);
+  const field = usePlanField(data?.goal_event_id);
 
   if (data === undefined) {
     if (error instanceof ApiError && error.status === 404) {

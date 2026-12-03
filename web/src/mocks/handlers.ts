@@ -10,6 +10,7 @@ const FAILED_ERROR = "mock: no feasible schedule";
 
 interface MockJob {
   createdAt: number;
+  eventId: string;
   goalSeconds: number;
   outcome: "qualified" | "not_qualified" | "failed";
 }
@@ -95,6 +96,7 @@ export function createHandlers(opts: { baseUrl: string; now?: () => number }): R
     if (job.outcome === "failed" && elapsed >= FAILED_AT_MS) {
       return {
         job_id: jobId,
+        goal_event_id: job.eventId,
         status: "failed",
         progress: FAILED_PROGRESS,
         error: FAILED_ERROR,
@@ -104,6 +106,7 @@ export function createHandlers(opts: { baseUrl: string; now?: () => number }): R
     const { status, progress } = mockTimeline(elapsed);
     return {
       job_id: jobId,
+      goal_event_id: job.eventId,
       status,
       progress,
       error: null,
@@ -150,7 +153,8 @@ export function createHandlers(opts: { baseUrl: string; now?: () => number }): R
       if (!fields || typeof fields.goalSeconds !== "number") {
         return detail(422, "body: mock could not read goal_time_seconds");
       }
-      if (!MOCK_EVENTS.some((e) => e.id === fields.eventId)) {
+      const eventId = fields.eventId;
+      if (typeof eventId !== "string" || !MOCK_EVENTS.some((e) => e.id === eventId)) {
         return detail(422, "goal_event_id: unknown event");
       }
       const outcome = mockOutcome(fields.goalSeconds);
@@ -158,7 +162,7 @@ export function createHandlers(opts: { baseUrl: string; now?: () => number }): R
         return detail(422, "goal_time_seconds: mock validation error");
       }
       const jobId = crypto.randomUUID();
-      jobs.set(jobId, { createdAt: now(), goalSeconds: fields.goalSeconds, outcome });
+      jobs.set(jobId, { createdAt: now(), eventId, goalSeconds: fields.goalSeconds, outcome });
       const created: JobCreated = { job_id: jobId };
       return HttpResponse.json(created, { status: 202 });
     }),

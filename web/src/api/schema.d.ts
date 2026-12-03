@@ -215,6 +215,8 @@ export interface components {
         JobStatusOut: {
             /** Job Id */
             job_id: string;
+            /** Goal Event Id */
+            goal_event_id: string;
             /**
              * Status
              * @enum {string}

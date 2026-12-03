@@ -153,22 +153,35 @@ describe("the race's field in the plan's assumptions", () => {
     expect(within(details).getByText(SYNTHETIC)).toBeInTheDocument();
   });
 
-  it("states no field when the race is not in the events list", async () => {
+  it("a plan opened directly states its race's field once the assumptions are opened", async () => {
+    const id = await createJob(25200);
+    clock += 7000;
+    const { user } = renderApp(`/plans/${id}`);
+    await screen.findByRole("heading", { name: "Your plan" });
+    const summary = screen.getByText("Model assumptions", { exact: true });
+    await user.click(summary);
+    const details = summary.closest("details");
+    if (!details) throw new Error("no assumptions section");
+    expect(details).toHaveAttribute("open");
+    expect(await within(details).findByText(SYNTHETIC)).toBeVisible();
+  });
+
+  it("states no field, and no error, when the job's race is not in the events list", async () => {
+    const id = await createJob(25200);
+    clock += 7000;
     mockServer.use(
       http.get("*/api/events", () =>
         HttpResponse.json(MOCK_EVENTS.filter((e) => e.id !== "ironman_70_3")),
       ),
     );
-    const details = await generateFromReview();
-    expect(within(details).queryByText(/^Compared against/)).not.toBeInTheDocument();
-  });
-
-  it("states no field for a plan this tab did not create (the API does not say its race)", async () => {
-    const id = await createJob(25200);
-    clock += 7000;
-    renderApp(`/plans/${id}`);
+    const { queryClient } = renderApp(`/plans/${id}`);
     await screen.findByRole("heading", { name: "Your plan" });
+    // Let the events list arrive before checking that nothing was said.
+    await waitFor(() => {
+      expect(queryClient.getQueryState(["events"])?.status).toBe("success");
+    });
     expect(screen.queryByText(/^Compared against/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
 

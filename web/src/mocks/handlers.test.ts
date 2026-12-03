@@ -201,6 +201,7 @@ describe("handlers", () => {
     const start = clock;
     expect(await getJob(id)).toEqual({
       job_id: id,
+      goal_event_id: "ironman_70_3",
       status: "queued",
       progress: 0,
       error: null,
@@ -211,6 +212,7 @@ describe("handlers", () => {
     clock = start + 6000;
     const done = await getJob(id);
     expect(done.status).toBe("done");
+    expect(done.goal_event_id).toBe("ironman_70_3");
     expect(done.error).toBeNull();
     expect(done.result).toEqual(anchorResult(SAMPLE_PLAN_NOT_QUALIFIED, 27_001, "not_qualified"));
   });
@@ -223,6 +225,7 @@ describe("handlers", () => {
     clock = start + 2500;
     expect(await getJob(id)).toEqual({
       job_id: id,
+      goal_event_id: "ironman_70_3",
       status: "failed",
       progress: 0.6,
       error: "mock: no feasible schedule",
