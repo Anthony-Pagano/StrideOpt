@@ -97,16 +97,21 @@ Initial fitness and initial fatigue are computed as today.
 A sport with no benchmark gets a potential, and rule 2 then applies to it like any other sport:
 
 ```
-z_pot (missing sport) = min( strongest measured sport's z_pot − missing_benchmark_z_penalty ,
-                             beginner_z + F_ref for that sport )
+S          = strongest measured sport's z_pot − missing_benchmark_z_penalty      (today's rule)
+B          = beginner_z + F_ref for that sport                                   (a beginner, once trained to the reference)
+shortfall  = max(0, 1 − F_now / F_ref) for that sport                            (1 with no training, 0 at or above the reference)
+z_pot      = S − shortfall × max(0, S − B)
 ```
 
 - `beginner_z` is a new parameter (placeholder −1.5, about the slowest 7 % of the field): where someone who has never trained the sport starts.
-- With 0 recent hours and a strong best sport, the second term wins and day 0 is `beginner_z`: the reported case's bike starts at z −1.5 (before carry-over) and can reach z −0.84 at reference fitness.
-- With a weak best sport, the first term wins, so a missing sport never starts better than the athlete's measured sports suggest.
-- Because rule 2 does the rest, the estimate rises smoothly with recent hours. There is no jump between "0 hours" and "some hours", and more hours are never slower.
-- The sport is still flagged `extrapolated`, and still gets an anchor by inverting the split model (decision M2-12) at its day-0 z, so its workouts carry beginner-level absolute targets.
+- With 0 recent hours and a strong best sport, `z_pot` is `B` and day 0 is `beginner_z`: the reported case's bike starts at z −1.5 (before carry-over) and can reach z −0.84 at reference fitness.
+- At or above the reference volume the shortfall is 0, so `z_pot` is `S`: an athlete who trains the sport normally but has not tested it keeps today's estimate.
+- With a weak best sport (`S` below `B`), `z_pot` is `S` at any volume, so a missing sport never starts better than the athlete's measured sports suggest.
+- The estimate rises smoothly with recent hours. There is no jump between "0 hours" and "some hours", and more hours are never slower.
+- The sport is still flagged `extrapolated`, and still gets an anchor by inverting the split model (decision M2-12) at its day-0 z before carry-over, so its workouts carry beginner-level absolute targets.
 - No benchmark for any sport of the event stays an error.
+
+An earlier draft of this section capped the potential at `B` whatever the athlete's training. That contradicted the goal that an athlete training at a normal volume keeps today's estimate; it was corrected during the build.
 
 Rule 3 changes spec §5.2 ("extrapolate from the athlete's strongest sport"). The spec text and `docs/decisions.md` are amended in the same change.
 
