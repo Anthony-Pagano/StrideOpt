@@ -5,7 +5,6 @@ The plans here use the production configuration, `load_config()`, at eps scale 4
 (api/settings.py). They are not pinned to `physio_fixtures.PINNED`, so a change to a placeholder in
 physio_v1.yaml moves them; that is the point of a plan-level check.
 """
-import functools
 import json
 from datetime import date, timedelta
 
@@ -30,7 +29,6 @@ def reported_profile() -> Profile:
     return Profile.model_validate(json.loads(REPORTED_PROFILE.read_text()))
 
 
-@functools.lru_cache(maxsize=None)
 def reported_case_inputs() -> PlanInputs:
     engine = open_db(fixture_db_path(), create=False)
     try:
@@ -40,7 +38,6 @@ def reported_case_inputs() -> PlanInputs:
         engine.dispose()
 
 
-@functools.lru_cache(maxsize=None)
 def plan_reported_case(eps_scale: float) -> PlanResult:
     """The reported profile planned with the production configuration, as the API plans it."""
     engine = open_db(fixture_db_path(), create=False)
@@ -49,6 +46,12 @@ def plan_reported_case(eps_scale: float) -> PlanResult:
             return make_plan(reported_profile(), session, load_config(), load_catalogue(), eps_scale=eps_scale)
     finally:
         engine.dispose()
+
+
+@pytest.fixture(scope="module")
+def plan() -> PlanResult:
+    """The reported case at the API's eps scale, planned once for the module (about 1.5 s)."""
+    return plan_reported_case(API_EPS_SCALE)
 
 
 def is_full_week(week: WeekSummary, block_start: date, race_date: date) -> bool:
@@ -64,30 +67,49 @@ def sessions_per_full_week(result: PlanResult, block_start: date, race_date: dat
             for monday in full]
 
 
-def test_full_weeks_are_the_mondays_to_sundays_inside_the_block():
+def mean_sessions_per_full_week(result: PlanResult) -> float:
+    profile = reported_profile()
+    sessions = sessions_per_full_week(result, profile.block_start_date, profile.race_date)
+    return sum(sessions) / len(sessions)
+
+
+def test_full_weeks_are_the_mondays_to_sundays_inside_the_block(plan):
     profile = reported_profile()        # Thursday 2026-12-03 to Friday 2027-03-19
-    weeks = plan_reported_case(API_EPS_SCALE).weekly_summary
-    full = [w.week_start for w in weeks if is_full_week(w, profile.block_start_date, profile.race_date)]
+    full = [w.week_start for w in plan.weekly_summary if is_full_week(w, profile.block_start_date, profile.race_date)]
     assert (full[0], full[-1], len(full)) == (date(2026, 12, 7), date(2027, 3, 8), 14)
 
 
-@pytest.mark.xfail(strict=True, reason="ε-mode under-training at scale 4, decision M3-16")
-def test_the_reported_case_gets_a_real_training_plan():
-    # At eps scale 2 the same plan averages 5.6 sessions over its full weeks and includes bike sessions
-    # (measured when this test was written; decision RS-8).
-    profile = reported_profile()
-    result = plan_reported_case(API_EPS_SCALE)
-    sessions = sessions_per_full_week(result, profile.block_start_date, profile.race_date)
-    assert sum(sessions) / len(sessions) >= 3
-    assert any(day.sport == "bike" for day in result.days)
+def test_the_reported_plan_includes_bike_sessions(plan):
+    # acceptance 8, second half: the athlete has no bike benchmark and 0 recent bike hours (measured: 29 rides)
+    assert any(day.sport == "bike" for day in plan.days)
 
 
-def test_the_reported_plan_does_not_sit_in_an_edge_box():
+def test_the_reported_plan_trains_well_beyond_the_reported_fault(plan):
+    """A floor under the scale-4 plan, so a slide back towards the reported fault (one easy 30-minute run a week,
+    and a predicted finish no better than resting) fails here instead of hiding in the expected failure below.
+
+    Measured when this test was written (decision RS-8): 2.93 sessions per full week, 48.5 hours over the block,
+    a predicted 6:12:54 (22374.0 s) against a starting estimate of 6:37:47 (23866.8 s), i.e. 24.9 minutes faster,
+    and sessions in three sports (bike, run, brick).
+    """
+    assert mean_sessions_per_full_week(plan) >= 2.5
+    assert sum(day.duration_min for day in plan.days) / 60 >= 40
+    assert plan.baseline_finish_seconds - plan.predicted_finish_seconds >= 15 * 60
+    assert len({day.sport for day in plan.days if day.sport != "rest"}) > 1
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="ε-mode under-training at scale 4, decision M3-16")
+def test_the_reported_case_averages_three_sessions_a_week(plan):
+    # acceptance 8, first half. Measured 2.93 at scale 4; at scale 2 the same plan averages 5.64 and at scale 1
+    # 4.50 (decision RS-8). Strict: once the search no longer under-trains here, this passes and must be unmarked.
+    assert mean_sessions_per_full_week(plan) >= 3
+
+
+def test_the_reported_plan_does_not_sit_in_an_edge_box(plan):
     """Replayed day by day, floor + fitness of every sport stays inside the model's box range.
 
     Outside it the box key clamps to the first or last box, merging states the search should keep apart.
     """
-    result = plan_reported_case(API_EPS_SCALE)
     inputs = reported_case_inputs()
     model = PhysioModelV1(inputs, load_config())
     problem = build_problem(inputs, model)
@@ -95,7 +117,7 @@ def test_the_reported_plan_does_not_sit_in_an_edge_box():
     by_id = {w.id: w for w in problem.workouts}
     state = problem.initial_state
     states = [state]
-    for day in result.days:
+    for day in plan.days:
         step = model.step(state, day.date, by_id[day.workout_id])
         assert step.feasible
         state = step.next_state
