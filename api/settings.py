@@ -32,7 +32,7 @@ class Settings:
     jobs_db: Path = Path("data/jobs.sqlite3")
     max_workers: int = 2
     job_timeout_s: float = 600.0
-    eps_scale: float = 4.0
+    eps_scale: float = 2.0
     cors_origins: tuple[str, ...] = ("http://localhost:5173",)
 
     @classmethod
@@ -43,7 +43,7 @@ class Settings:
             jobs_db=Path(env.get("STRIDEOPT_JOBS_DB", "data/jobs.sqlite3")),
             max_workers=int(_number(env, "STRIDEOPT_MAX_WORKERS", 2, integer=True)),
             job_timeout_s=float(_number(env, "STRIDEOPT_JOB_TIMEOUT_S", 600.0)),
-            eps_scale=float(_number(env, "STRIDEOPT_EPS_SCALE", 4.0)),
+            eps_scale=float(_number(env, "STRIDEOPT_EPS_SCALE", 2.0)),
             cors_origins=(
                 tuple(o.strip() for o in origins.split(",") if o.strip())
                 if origins is not None
