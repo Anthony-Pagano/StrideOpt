@@ -125,8 +125,25 @@ eps_fatigue_boxes:
 fitness_box_range_pct:
   value: {slower: 5, faster: 12}
   status: assumption
-  source: "spec §7.4 example range around the baseline split; not tuned"
+  source: "spec §7.4 fitness box range per sport: from `slower` % slower than the split at the athlete's start before race-day carry-over (or that start itself when it lies below the curve's slowest 1 %) to `faster` % faster than the potential split (decision RS-6); not tuned"
 search_eps_retries:
   value: 2
   status: assumption
   source: "decision M3-10: when eps-mode finds no schedule, retry with eps halved, this many times; not tuned"
+reference_weekly_hours:
+  value:
+    ironman_70_3: {swim: 2, bike: 5, run: 3}
+    marathon: {run: 5}
+    half_marathon: {run: 4}
+    10k: {run: 3}
+  status: assumption
+  source: "placeholder: weekly training hours per sport at which the benchmark conversion factors (bike_race_fraction_of_ftp, run_race_fraction_of_threshold_speed, swim_race_fraction_of_css) are taken to hold; an athlete whose steady-state fitness in a sport is below what these hours give (other sports' hours count through transfer) starts below what the benchmark alone gives, and a sport with no benchmark and fewer hours of its own than this starts closer to beginner_z (design sections 1 to 3); not validated"
+beginner_z:
+  value: -1.5
+  status: assumption
+  source: "placeholder: z score (against the event's finishers) where a sport starts, before race-day carry-over, when it has no benchmark, no recent hours of its own or in a sport that transfers to it, and the athlete's strongest sport suggests better; its potential then rises linearly with its own recent hours, reaching the strongest-sport rule at reference_weekly_hours (design section 3); not validated"
+race_carryover_z:
+  value:
+    ironman_70_3: {swim: {bike: 0.1, run: 0.0}, bike: {run: 0.6}}
+  status: assumption
+  source: "placeholder: z score a later sport loses on race day when an earlier sport of the same event is fully under-trained (scaled by the earlier sport's shortfall from its reference fitness); not validated"

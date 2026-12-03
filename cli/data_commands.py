@@ -51,7 +51,9 @@ def _summary(x: PlanInputs) -> dict:
         "anchors": {"ftp_watts": a.ftp_watts, "run_threshold_speed_mps": a.run_threshold_speed_mps,
                     "css_speed_mps": a.css_speed_mps},
         "baseline": [{"sport": s.sport, "z": s.z, "split_seconds": s.split_s, "extrapolated": s.extrapolated,
-                      "clamped": s.clamped, "benchmark_split_seconds": s.benchmark_split_s}
+                      "clamped": s.clamped, "benchmark_split_seconds": s.benchmark_split_s,
+                      "potential_z": s.potential_z, "potential_split_seconds": s.potential_split_s,
+                      "deficit_z": s.deficit_z, "carryover_z": s.carryover_z}
                      for s in x.baseline.sports.values()],
         "transition_seconds": dict(x.transition_seconds),
         "baseline_finish_seconds": x.baseline_finish_seconds,

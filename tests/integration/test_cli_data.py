@@ -44,7 +44,11 @@ def test_profile_check_prints_the_prepared_inputs(db, capsys):
     assert out["block"] == {"start_date": "2027-01-04", "race_date": "2027-04-25", "num_days": 111, "ceiling_minutes": 600}
     assert [b["sport"] for b in out["baseline"]] == ["swim", "bike", "run"]
     assert out["anchors"]["ftp_watts"] == 250 and out["workouts_in_scope"] == 41 and out["goal_seconds"] == 18000
-    assert list(out["baseline"][0]) == ["sport", "z", "split_seconds", "extrapolated", "clamped", "benchmark_split_seconds"]
+    assert list(out["baseline"][0]) == ["sport", "z", "split_seconds", "extrapolated", "clamped", "benchmark_split_seconds",
+                                        "potential_z", "potential_split_seconds", "deficit_z", "carryover_z"]
+    for b in out["baseline"]:          # the example athlete trains below the 70.3 reference volume
+        assert b["z"] == pytest.approx(b["potential_z"] - b["deficit_z"] - b["carryover_z"])
+        assert b["deficit_z"] > 0 and b["split_seconds"] > b["potential_split_seconds"]
 
 def test_profile_check_flags_extrapolated_sports(db, capsys, tmp_path):
     path = edited(tmp_path, benchmarks={"run": {"five_k_seconds": 1320}})

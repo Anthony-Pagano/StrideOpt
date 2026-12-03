@@ -12,13 +12,16 @@ from sqlalchemy.orm import Session
 
 from optimiser.catalogue.schema import load_catalogue
 from optimiser.config.loader import Config, load_config
-from optimiser.events.db import open_db
+from optimiser.events.db import EventDistributions, get_event_distributions, open_db
 from optimiser.events.fixture import build_fixture_db
+from optimiser.events.types import Stratum
 from optimiser.model.physio_v1 import PhysioModelV1
 from optimiser.profile.prepare import PlanInputs, prepare_inputs
 from optimiser.profile.schema import Profile
 
 EXAMPLE_PROFILE = Path(__file__).parents[1] / "cli" / "examples" / "profile_703.json"
+# The reported case of the starting-estimate design: no bike benchmark, recent hours swim 1, bike 0, run 0.
+REPORTED_PROFILE = Path(__file__).parents[1] / "cli" / "examples" / "profile_703_untrained.json"
 
 # The model parameters as Task 1 set them, written out so later tuning of the YAML does not move these tests.
 PINNED: dict[str, Any] = {
@@ -57,6 +60,14 @@ PINNED: dict[str, Any] = {
     "eps_fatigue_boxes": {"overall": 15, "legs": 15, "upper": 5},
     "fitness_box_range_pct": {"slower": 5, "faster": 12},
     "search_eps_retries": 2,
+    "reference_weekly_hours": {
+        "ironman_70_3": {"swim": 2, "bike": 5, "run": 3},
+        "marathon": {"run": 5},
+        "half_marathon": {"run": 4},
+        "10k": {"run": 3},
+    },
+    "beginner_z": -1.5,
+    "race_carryover_z": {"ironman_70_3": {"swim": {"bike": 0.1, "run": 0.0}, "bike": {"run": 0.6}}},
 }
 
 
@@ -74,11 +85,36 @@ def fixture_db_path() -> Path:
     return path
 
 
+@functools.lru_cache(maxsize=None)
+def fixture_distributions(event_id: str, gender: str, age_group: str) -> EventDistributions:
+    """The fixture database's distributions for one event and stratum, with the configured minimum counts."""
+    config = physio_config()
+    engine = open_db(fixture_db_path(), create=False)
+    try:
+        with Session(engine) as session:
+            return get_event_distributions(session, event_id, Stratum(gender, age_group),
+                                           min_n=config.value("events_min_n"),
+                                           min_n_pooled=config.value("events_min_n_pooled"))
+    finally:
+        engine.dispose()
+
+
 def physio_inputs(**profile_changes: Any) -> PlanInputs:
     """The example profile, with top-level changes, through prepare_inputs."""
     if not profile_changes:
         return _example_inputs()
     return _prepare(profile_changes)
+
+
+@functools.lru_cache(maxsize=None)
+def reported_inputs() -> PlanInputs:
+    """The reported profile (cli/examples/profile_703_untrained.json) through prepare_inputs."""
+    return _prepare_profile(json.loads(REPORTED_PROFILE.read_text()))
+
+
+@functools.lru_cache(maxsize=None)
+def reported_model() -> PhysioModelV1:
+    return PhysioModelV1(reported_inputs(), physio_config())
 
 
 def tri_model(**config_overrides: Any) -> PhysioModelV1:
@@ -104,7 +140,11 @@ def _example_tri_model() -> PhysioModelV1:
 
 
 def _prepare(profile_changes: dict[str, Any]) -> PlanInputs:
-    profile = Profile.model_validate(json.loads(EXAMPLE_PROFILE.read_text()) | profile_changes)
+    return _prepare_profile(json.loads(EXAMPLE_PROFILE.read_text()) | profile_changes)
+
+
+def _prepare_profile(data: dict[str, Any]) -> PlanInputs:
+    profile = Profile.model_validate(data)
     engine = open_db(fixture_db_path(), create=False)
     try:
         with Session(engine) as session:

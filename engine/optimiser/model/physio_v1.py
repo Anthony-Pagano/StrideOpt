@@ -15,7 +15,9 @@ import numpy as np
 from optimiser.catalogue.schema import Workout
 from optimiser.model.interface import StepResult
 from optimiser.config.loader import Config, ConfigError
-from optimiser.model.response import GainCurve, gain_curve, steady_state_fitness
+from optimiser.model.parameters import components_in_scope, validate_parameters
+from optimiser.model.readiness import Readiness, compute_readiness
+from optimiser.model.response import GainCurve, gain_curve
 from optimiser.profile.prepare import PlanInputs
 from optimiser.model.batch import EpsTooFine
 
@@ -41,74 +43,17 @@ class _WorkoutTable(NamedTuple):
 class PhysioModelV1:
     def __init__(self, inputs: PlanInputs, config: Config) -> None:
         self.sports: tuple[str, ...] = tuple(inputs.event_type.sports)
-        self.components: tuple[str, ...] = ("overall", "legs") + (("upper",) if "swim" in self.sports else ())
-        self._validate_parameters(config)
+        self.components: tuple[str, ...] = components_in_scope(self.sports)
+        validate_parameters(self.sports, config)
         self._read_parameters(config)
         self._workouts = {w.id: self._workout_table(w) for w in inputs.workouts}
         self._check_contract()
+        # from the model's own config, so the floor, the initial state and the carry-over agree with each other
+        self.readiness: Readiness = compute_readiness(inputs.event_type, inputs.profile.recent_weekly_hours, config)
         self._set_initial_state(inputs)
         self._set_race_and_boxes(inputs)
 
     # ---- construction helpers -------------------------------------------------------------
-
-    def _validate_parameters(self, config: Config) -> None:
-        """Refuse parameter values under which the model could not meet the search's contract (P2, P3).
-
-        Only the sports and components in scope are checked. Runs before any value is used, so a bad
-        value is a ConfigError and never a ZeroDivisionError or a math domain error.
-        """
-        sports, comps = self.sports, self.components
-
-        def number(name: str, value: Any, what: str) -> float:
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-                raise ConfigError(f"{name}: {what} must be a finite number, got {value!r}")
-            return float(value)
-
-        def check(name: str, value: Any, what: str, ok: Any, rule: str) -> None:
-            if not ok(number(name, value, what)):
-                raise ConfigError(f"{name}: {what} must be {rule}, got {value!r}")
-
-        positive, non_negative = (lambda v: v > 0.0), (lambda v: v >= 0.0)
-        for name, keys in (("fitness_tau_days", sports), ("fatigue_tau_days", comps),
-                           ("fatigue_cap", comps), ("eps_fitness_minutes", sports)):
-            table = config.value(name)
-            for k in keys:
-                check(name, table[k], f"[{k}]", positive, "greater than 0")
-        for name, keys in (("fitness_tau_days", sports), ("fatigue_tau_days", comps)):
-            table = config.value(name)
-            for k in keys:                      # the daily decay exp(-1/tau) must stay below 1 in floating point
-                check(name, table[k], f"[{k}]", lambda v: math.exp(-1.0 / v) < 1.0,
-                      "small enough that its daily decay is below 1")
-        transfer = config.value("transfer")
-        for t in sports:
-            for s in sports:
-                check("transfer", transfer[t][s], f"[{t}][{s}]", non_negative, "at least 0")
-        check("fatigue_fitness_relief", config.value("fatigue_fitness_relief"), "value", non_negative, "at least 0")
-        tolerance = config.value("session_tolerance")
-        for field in ("base", "per_fitness_z"):
-            for s in sports:
-                check("session_tolerance", tolerance[field][s], f"{field}[{s}]", non_negative, "at least 0")
-        cost = config.value("fatigue_cost")
-        for c in comps:
-            check("fatigue_cost", cost["weight"][c], f"weight[{c}]", non_negative, "at least 0")
-        check("fatigue_cost", cost["exponent"], "exponent", positive, "greater than 0")
-        penalty = config.value("race_fatigue_penalty_z")
-        for s in sports:
-            for c in comps:
-                check("race_fatigue_penalty_z", penalty[s][c], f"[{s}][{c}]", non_negative, "at least 0")
-        recent = config.value("recent_training")
-        check("recent_training", recent["stimulus_per_hour"], "stimulus_per_hour", non_negative, "at least 0")
-        for field in ("leg_factor", "upper_factor"):
-            for s in sports:
-                check("recent_training", recent[field][s], f"{field}[{s}]", non_negative, "at least 0")
-        boxes = config.value("eps_fatigue_boxes")
-        for c in comps:
-            check("eps_fatigue_boxes", boxes[c], f"[{c}]", lambda v: v >= 1.0 and v == int(v),
-                  "a whole number, at least 1")
-        box_range = config.value("fitness_box_range_pct")
-        check("fitness_box_range_pct", box_range["slower"], "slower", non_negative, "at least 0")
-        check("fitness_box_range_pct", box_range["faster"], "faster", lambda v: 0.0 <= v < 100.0,
-              "at least 0 and below 100")
 
     def _read_parameters(self, config: Config) -> None:
         """Read every model parameter once, into plain floats and tuples ordered by sport/component."""
@@ -171,14 +116,19 @@ class PhysioModelV1:
                 )
 
     def _set_initial_state(self, inputs: PlanInputs) -> None:
-        """Steady state of the athlete's recent weekly hours; hours outside the event are ignored."""
+        """Steady state of the athlete's recent weekly hours; hours outside the event are ignored.
+
+        The floor sits the larger of fitness now and the reference fitness below the potential, so an
+        athlete below the event's reference volume starts below their potential and earns the gap back
+        with fitness; at or above the reference the floor is potential - fitness now (design section 2).
+        """
         hours = inputs.profile.recent_weekly_hours
         daily = tuple(float(getattr(hours, s)) / _DAYS_PER_WEEK * self._recent_stimulus_per_hour
                       for s in self.sports)
-        fitness = tuple(steady_state_fitness(curve, decay, eff)
-                        for curve, decay, eff in zip(self._curves, self._fitness_decay, self._effective(daily)))
+        fitness = self.readiness.now
         self.z_floor: tuple[float, ...] = tuple(
-            inputs.baseline.sports[s].z - f for s, f in zip(self.sports, fitness))
+            inputs.baseline.sports[s].potential_z - max(f, ref)
+            for s, f, ref in zip(self.sports, fitness, self.readiness.reference))
         relieved = tuple(d / (1.0 + self._relief * f) for d, f in zip(daily, fitness))
         fatigue = tuple(
             sum(ell * k for ell, k in zip(relieved, self._recent_factor[c])) / (1.0 - mu)
@@ -194,13 +144,19 @@ class PhysioModelV1:
         self._sport_curve = tuple(segments[event.segment_for(s)] for s in self.sports)
         self._transition_s = {k: float(v) for k, v in inputs.transition_seconds.items()}
         ranges, per_z = [], []
-        for sport, dist in zip(self.sports, self._sport_curve):
+        for sport, dist, deficit in zip(self.sports, self._sport_curve, self.readiness.deficit()):
+            # floor + fitness runs from the day-0 ability (before carry-over) up to the potential, so the range
+            # reaches from `slower` below the first to `faster` beyond the second; neither depends on the block.
+            # The deficit is the model's own (its config), so the start is floor + initial fitness.
             base = inputs.baseline.sports[sport]
-            mpz = dist.minutes_per_z(base.z)
+            start_z = base.potential_z - deficit
+            mpz = dist.minutes_per_z(start_z)
             if not mpz > 0.0:
                 raise ValueError(f"the {sport} time curve is flat at the baseline, so it cannot size a box")
-            lo = dist.time_to_z(base.split_s * (1.0 + self._box_slower_pct / 100.0))
-            hi = dist.time_to_z(base.split_s * (1.0 - self._box_faster_pct / 100.0))
+            # the time curve stops at the slowest 1 %: a start below it keeps its own z as the bottom of the
+            # range, or every state between the start and the cap would share box 0
+            lo = min(dist.time_to_z(dist.z_to_time(start_z) * (1.0 + self._box_slower_pct / 100.0)), start_z)
+            hi = dist.time_to_z(base.potential_split_s * (1.0 - self._box_faster_pct / 100.0))
             ranges.append((lo, hi))
             per_z.append(mpz)
         self._box_range = tuple(ranges)
@@ -259,11 +215,12 @@ class PhysioModelV1:
         """Predicted split per race segment (sports from the model, transitions at their medians)."""
         n = len(self.sports)
         fitness, fatigue = state[:n], state[n:]
+        carryover = self.readiness.carryover_penalty(fitness)      # from earlier legs below their reference fitness
         out: dict[str, float] = {}
         times: dict[str, float] = {}
         for i, sport in enumerate(self.sports):
             drag = sum(p * x / cap for p, x, cap in zip(self._race_penalty[i], fatigue, self._fatigue_cap))
-            times[sport] = self._sport_curve[i].z_to_time(self.z_floor[i] + fitness[i] - drag)
+            times[sport] = self._sport_curve[i].z_to_time(self.z_floor[i] + fitness[i] - drag - carryover[i])
         for seg in self._race_order:
             out[seg] = times[seg] if seg in times else self._transition_s[seg]
         return out

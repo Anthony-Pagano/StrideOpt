@@ -113,7 +113,7 @@ def test_diagnostics_quick(results):
     assert set(out["taper"]) == {"peak_week_hours", "final_week_hours", "final_week_fraction_of_peak", "present",
                                  "threshold", "final_week_days"}
     assert out["sessions_per_week"][0]["week_start"] == out["weekly_hours"][0]["week_start"]
-    assert out["baseline_finish_seconds"] == pytest.approx(19156.46, abs=1)
+    assert out["baseline_finish_seconds"] == pytest.approx(19413.65, abs=1)   # was 19156.46: the example athlete trains 1.5 / 4 / 2.5 h against a 70.3 reference of 2 / 5 / 3
 
 
 def test_sport_share_distance_only_day():
@@ -179,6 +179,13 @@ def test_a_rest_only_plan_has_no_taper_fraction(results):
     edited["diagnostics"]["taper"] |= {"final_week_fraction_of_peak": None, "present": False}
     sec5 = _section(report.render(edited), "## 5.")
     assert "no week of this plan has any training" in sec5 and "Taper present" not in sec5
+
+
+def test_section_5_names_the_starting_estimate_and_what_it_is_made_of(results):
+    sec5 = _section(report.render(results), "## 5.")
+    assert "starting estimate (each sport's split at its day-0 z" in sec5
+    assert "less the training deficit and the race-day carry-over, plus the median transition times)" in sec5
+    assert "estimated from the profile's benchmarks" not in sec5
 
 
 def _blank_kind(edited, kind, scale, **change):

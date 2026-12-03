@@ -68,7 +68,8 @@ def test_box_index_matches_box_key(name, data):
             assert (index[i] == index[j]) == (keys[i] == keys[j])
 
 def test_box_count_is_the_product_of_the_spec_box_counts():
-    assert tri_model().box_count(tri_model().default_eps()) == 7 * 15 * 10 * 15 * 15 * 5
+    # the example athlete starts below its potential, so each fitness range reaches lower (was 7 * 15 * 10)
+    assert tri_model().box_count(tri_model().default_eps()) == 8 * 16 * 11 * 15 * 15 * 5
 
 def test_empty_input_gives_empty_output():
     model = tri_model()
