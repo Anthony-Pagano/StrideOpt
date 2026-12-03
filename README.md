@@ -1,5 +1,7 @@
 # StrideOpt
 
+[![CI](https://github.com/Anthony-Pagano/StrideOpt/actions/workflows/ci.yml/badge.svg)](https://github.com/Anthony-Pagano/StrideOpt/actions/workflows/ci.yml)
+
 StrideOpt plans an entire endurance training block in one go. You give it a goal race and time, the dates of the
 block, a weekly hours ceiling and a few fitness benchmarks; it returns one dated plan in which every day is either
 rest or a single workout with its structure, duration and absolute targets (power, pace or swim speed). The model
