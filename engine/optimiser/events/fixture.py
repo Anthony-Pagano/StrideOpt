@@ -13,11 +13,10 @@ from statistics import NormalDist
 from sqlalchemy.orm import Session
 
 from optimiser.config.loader import Config
-from optimiser.events.db import open_db, upsert_event
+from optimiser.events.db import SYNTHETIC_SOURCE, open_db, sync_generic_events, upsert_event
 from optimiser.events.ingest import NORMALISED_COLUMNS, IngestReport, ingest_results
 from optimiser.events.types import AGE_GROUPS, GENDERS
 
-SYNTHETIC_SOURCE = "synthetic fixture — not real data"
 _TRI_SEGMENTS = ("swim", "t1", "bike", "t2", "run")
 
 
@@ -77,6 +76,7 @@ def build_fixture_db(db_path: str | Path, config: Config) -> IngestReport:
         report = ingest_results(
             session, [csv_path], source=SYNTHETIC_SOURCE,
             bounds=config.value("ingest_segment_bounds_s"))
+        sync_generic_events(session)
         session.commit()
     engine.dispose()
     return report

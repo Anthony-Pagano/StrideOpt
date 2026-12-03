@@ -27,3 +27,7 @@ def test_stratum_validates_its_fields():
         Stratum("X", "30-34")
     with pytest.raises(ValueError, match="age_group"):
         Stratum("M", "12-17")
+
+def test_display_names():
+    assert [event_type(n).display_name for n in ("ironman_70_3", "marathon", "half_marathon", "10k")] == \
+        ["70.3 triathlon", "Marathon", "Half marathon", "10 km"]

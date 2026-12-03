@@ -17,6 +17,12 @@
                   "run":  {"median_s": 7500, "sigma": 0.17, "rank_multiplier": 1}}},
     {"id": "synthetic-marathon", "name": "Synthetic Marathon (not a real race)", "event_type": "marathon",
      "location": "Nowhere", "course_notes": "Synthetic fixture for development. Not real data.",
-     "segments": {"total": {"median_s": 14700, "sigma": 0.19, "rank_multiplier": 1}}}
+     "segments": {"total": {"median_s": 14700, "sigma": 0.19, "rank_multiplier": 1}}},
+    {"id": "synthetic-half-marathon", "name": "Synthetic Half Marathon (not a real race)", "event_type": "half_marathon",
+     "location": "Nowhere", "course_notes": "Synthetic fixture for development. Not real data; the median is a placeholder.",
+     "segments": {"total": {"median_s": 7200, "sigma": 0.19, "rank_multiplier": 1}}},
+    {"id": "synthetic-10k", "name": "Synthetic 10K (not a real race)", "event_type": "10k",
+     "location": "Nowhere", "course_notes": "Synthetic fixture for development. Not real data; the median is a placeholder.",
+     "segments": {"total": {"median_s": 3300, "sigma": 0.19, "rank_multiplier": 1}}}
   ]
 }

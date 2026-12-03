@@ -21,7 +21,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from optimiser.events.db import (
-    Event, delete_event_type_distributions, upsert_event, write_distribution,
+    Event, delete_event_type_distributions, is_generic, sync_generic_events, upsert_event,
+    write_distribution,
 )
 from optimiser.events.quantiles import LEVELS
 from optimiser.events.types import AGE_GROUPS, GENDERS, Stratum, event_type
@@ -310,7 +311,8 @@ def ingest_scraped(
     selected_ids = {r.id for r in selected}
     for etype_name in sorted({r.event_type for r in selected}):
         others = sorted(e.id for e in session.scalars(select(Event))
-                        if e.event_type == etype_name and e.id not in selected_ids)
+                        if e.event_type == etype_name and e.id not in selected_ids
+                        and not is_generic(e))  # a generic race has no curve of its own
         if others:
             raise ValueError(
                 f"the database holds other {etype_name} events ({', '.join(others)}) that "
@@ -340,6 +342,7 @@ def ingest_scraped(
             reports[etype_name] = ingest_results(
                 session, [path], source=source_text, bounds=bounds,
                 sum_tolerance_s=settings.sum_tolerance_s, detail=detail)
+    sync_generic_events(session)
     return reports
 
 

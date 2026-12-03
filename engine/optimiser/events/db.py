@@ -10,12 +10,15 @@ from types import MappingProxyType
 from typing import Mapping, Sequence
 from urllib.parse import quote
 
-from sqlalchemy import JSON, ForeignKey, Engine, create_engine, delete, inspect, select
+from sqlalchemy import JSON, ForeignKey, Engine, create_engine, delete, func, inspect, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 from sqlalchemy.pool import StaticPool
 
 from optimiser.events.quantiles import QuantileDistribution
-from optimiser.events.types import EventType, Stratum, event_type as lookup_event_type
+from optimiser.events.types import EVENT_TYPES, EventType, Stratum, event_type as lookup_event_type
+
+SYNTHETIC_SOURCE = "synthetic fixture — not real data"
+GENERIC_COURSE_NOTES = "Generic race: compared against every result of this distance in the database."
 
 
 class Base(DeclarativeBase):
@@ -102,6 +105,8 @@ def upsert_event(
     location: str = "", course_notes: str = "",
 ) -> None:
     lookup_event_type(event_type)  # ValueError for an unknown type
+    if id in EVENT_TYPES and id != event_type:
+        raise ValueError(f"event id {id!r} is reserved for the generic {id} race")
     row = session.get(Event, id)
     if row is None:
         session.add(Event(id=id, name=name, event_type=event_type,
@@ -112,8 +117,34 @@ def upsert_event(
     session.flush()
 
 
-def list_events(session: Session) -> list[Event]:
-    return list(session.scalars(select(Event).order_by(Event.name, Event.id)))
+def is_generic(event: Event) -> bool:
+    """A generic race has its event type's name as id and is compared against the pooled curve."""
+    return event.id == event.event_type
+
+
+def list_events(session: Session, *, generic_only: bool = False) -> list[Event]:
+    """Generic races first, by id; then the specific races by name."""
+    events = [e for e in session.scalars(select(Event)) if not generic_only or is_generic(e)]
+    return sorted(events, key=lambda e: (0, e.id, "") if is_generic(e) else (1, e.name, e.id))
+
+
+def sync_generic_events(session: Session) -> list[str]:
+    """Give each event type with a pooled 'total' curve its generic race, and remove the
+    generic race of a type without one. Returns the ids of the generic races kept."""
+    pooled_types = set(session.scalars(select(EventDistribution.event_type).where(
+        EventDistribution.event_id.is_(None), EventDistribution.segment == "total").distinct()))
+    kept = []
+    for name in sorted(EVENT_TYPES):
+        if name in pooled_types:
+            upsert_event(session, id=name, name=EVENT_TYPES[name].display_name, event_type=name,
+                         course_notes=GENERIC_COURSE_NOTES)
+            kept.append(name)
+        else:
+            row = session.get(Event, name)
+            if row is not None and is_generic(row):
+                session.delete(row)
+    session.flush()
+    return kept
 
 
 def write_distribution(
@@ -133,6 +164,43 @@ def write_distribution(
 def delete_event_type_distributions(session: Session, event_type: str) -> None:
     session.execute(delete(EventDistribution).where(EventDistribution.event_type == event_type))
     session.flush()
+
+
+@dataclass(frozen=True)
+class FieldInfo:
+    """What the pooled curve of an event's type is made of."""
+    source: str          # the distributions' source text
+    synthetic: bool      # source is the synthetic fixture's
+    races: int           # distinct specific races of the type that have results
+    years: str           # as stored, e.g. "2025" or "2015,2016,2017"
+
+
+def field_info(session: Session, event_id: str) -> FieldInfo:
+    """Describe the field of the event's type: its pooled curves, shared by every race of the type."""
+    event = session.get(Event, event_id)
+    if event is None:
+        raise EventNotFound(f"unknown event {event_id!r}")
+    rows = session.execute(select(EventDistribution.source, EventDistribution.years).where(
+        EventDistribution.event_id.is_(None),
+        EventDistribution.event_type == event.event_type,
+        EventDistribution.segment == "total",
+    )).all()
+    if not rows:
+        raise DistributionNotFound(
+            f"no pooled curve for event {event_id!r} (event type {event.event_type})")
+    sources = sorted({r.source for r in rows})
+    years = sorted({int(y) for r in rows for y in r.years.split(",") if y.strip()})
+    races = session.scalar(select(func.count(EventDistribution.event_id.distinct())).where(
+        EventDistribution.event_type == event.event_type,
+        EventDistribution.event_id.is_not(None),
+        EventDistribution.event_id != EventDistribution.event_type,
+    ))
+    return FieldInfo(
+        source="; ".join(sources),
+        synthetic=SYNTHETIC_SOURCE in sources,
+        races=races,
+        years=",".join(str(y) for y in years),
+    )
 
 
 @dataclass(frozen=True)
