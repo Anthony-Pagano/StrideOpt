@@ -2,7 +2,7 @@ import json, pytest
 from pathlib import Path
 from sqlalchemy.orm import Session
 from optimiser.catalogue.schema import load_catalogue
-from optimiser.config.loader import load_config
+from optimiser.config.loader import ConfigError, load_config
 from optimiser.events.db import DistributionNotFound, EventNotFound, open_db, upsert_event
 from optimiser.profile.prepare import prepare_inputs
 from optimiser.profile.schema import Profile
@@ -80,3 +80,24 @@ def test_event_without_distributions(tmp_path):
     with pytest.raises(DistributionNotFound, match="synthetic-703"):
         prepare(engine)
     engine.dispose()
+
+
+def _changed(name, path, value):
+    table = CFG.value(name)
+    entry = table
+    for key in path[:-1]:
+        entry = entry[key]
+    entry[path[-1]] = value
+    return CFG.with_values({name: table})
+
+
+@pytest.mark.parametrize("name, path, value", [
+    ("fitness_tau_days", ("swim",), 0),
+    ("transfer", ("bike", "run"), -1.0),
+    ("recent_training", ("stimulus_per_hour",), -50),
+])
+def test_an_invalid_model_parameter_is_a_config_error_before_the_baseline(fixture_engine, name, path, value):
+    # the baseline's steady-state fitness uses these before the model is built: without the model's own checks
+    # first they would surface as ZeroDivisionError or a ValueError about the stimulus, not as a ConfigError
+    with Session(fixture_engine) as s, pytest.raises(ConfigError, match=name):
+        prepare_inputs(Profile.model_validate(EXAMPLE), s, _changed(name, path, value), CAT)
