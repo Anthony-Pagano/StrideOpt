@@ -45,7 +45,7 @@ The first time you run Playwright, install its browser with `npx playwright inst
 
 ## The mock and its precomputed plans
 
-The mock serves real plans: for each distance, the optimiser's own plan for one sample athlete, computed offline at the API's default ε scale (2) against the synthetic field and mapped exactly as the API maps it. A plan request gets the precomputed plan for its race's distance (`10k`, `half_marathon`, `marathon` or `ironman_70_3`, by the race's event type), **unaltered**: the goal, predicted times, splits and targets are the sample athlete's, never adjusted to the goal or anything else the visitor entered. The plan page says so under the headline and names the sample athlete's goal and benchmarks; a banner on every page says the plans are real optimiser output for sample athletes, precomputed, and links to "Run it" in the README for running the optimiser itself.
+The mock serves real plans: for each distance, the optimiser's own plan for one sample athlete, computed offline at the API's default ε scale (2) against the synthetic field and mapped exactly as the API maps it. A plan request gets the precomputed plan for its race's distance (`10k`, `half_marathon`, `marathon` or `ironman_70_3`, by the race's event type), **unaltered**: the goal, predicted times, splits and targets are the sample athlete's, never adjusted to the goal or anything else the visitor entered. The plan page says so under the headline (of the visitor's answers only the race's distance is used, so a specific race gets its distance's plan) and names the sample athlete's goal and benchmarks; a banner on every page says the plans are real optimiser output for sample athletes, precomputed, and links to "Run it" in the README for running the optimiser itself.
 
 | Race | Sample athlete | Block | Engine's plan |
 |---|---|---|---|
@@ -53,6 +53,8 @@ The mock serves real plans: for each distance, the optimiser's own plan for one 
 | Half marathon | the same runner with 3.5 h a week, ceiling 7 h; goal 1:55:00 | 12 weeks | 1:55:17, goal not reached |
 | Marathon | the same runner with 4 h a week, ceiling 9 h; goal 4:00:00 | 16 weeks | 4:04:02, goal not reached |
 | 70.3 | `cli/examples/profile_703.json`'s benchmarks, recent hours, ceiling (10 h) and stratum; goal 5:30:00 | 10 weeks | 5:29:58, on track |
+
+The 70.3 sample's predicted finish (5:29:58) is slower than its starting estimate (5:23:34, the plan's `baseline_finish_seconds`); that is how the engine produced it, and it is shown unaltered.
 
 The plans and the athletes are written by `scripts/make_demo_plans.py` at the repository root (it needs the engine and the API package) into `src/demo/plans/` and `src/demo/athletes.json`. To regenerate them, from the repository root (about 10 s; the output is deterministic):
 

@@ -102,9 +102,11 @@ test("full flow: onboarding → plan → detail → exports", async ({ page }) =
   await expect(planHeader.getByText("Race: 70.3 triathlon")).toBeVisible();
   // In mock mode the plan is the precomputed one for a sample athlete, and the page says so.
   if (process.env.E2E_REAL !== "1") {
-    await expect(
-      planHeader.getByText(/^Demo: the optimiser's plan for a sample athlete/),
-    ).toBeVisible();
+    const demoNote = planHeader.getByText(/^Demo: the optimiser's plan for a sample athlete/);
+    await expect(demoNote).toBeVisible();
+    await expect(demoNote).toContainText(
+      "Of your answers, only the race's distance is used.",
+    );
     await expect(
       planHeader.getByText(/^Sample athlete: goal 5:30:00; bike FTP 250 W/),
     ).toBeVisible();

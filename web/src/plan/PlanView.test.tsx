@@ -88,7 +88,7 @@ describe("PlanView", () => {
     const header = screen.getByRole("heading", { level: 2 }).closest("header");
     if (!header) throw new Error("no plan header");
     expect(within(header).getByText(DEMO_NOTE)).toHaveTextContent(
-      "Apart from the race, the answers you entered are not used.",
+      "Of your answers, only the race's distance is used.",
     );
     expect(
       within(header).getByText(

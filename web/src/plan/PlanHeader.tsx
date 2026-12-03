@@ -29,7 +29,7 @@ export function PlanHeader({
       {isMockMode() ? (
         <p className="text-sm">
           Demo: the optimiser's plan for a sample athlete at this distance, computed in advance.
-          Apart from the race, the answers you entered are not used.
+          Of your answers, only the race's distance is used.
         </p>
       ) : null}
       {athlete ? <p className="text-sm">{sampleAthleteLine(athlete)}</p> : null}
