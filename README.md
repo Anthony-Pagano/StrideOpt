@@ -126,7 +126,7 @@ uv run pytest -q
 cd web && npm test
 ```
 
-At the time of writing these run 1,029 Python tests (plus one strict expected failure that records the ε-mode
+At the time of writing these run 1,031 Python tests (plus one strict expected failure that records the ε-mode
 limit below) and 217 web tests. The web app also has Playwright end-to-end tests; see
 [`web/README.md`](web/README.md).
 
