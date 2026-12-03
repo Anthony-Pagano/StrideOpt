@@ -1,3 +1,5 @@
+const README_RUN_IT = "https://github.com/Anthony-Pagano/StrideOpt#run-it";
+
 /** Says, on every page, that the mock API serves fixed sample plans, not the optimiser's. */
 export function DemoBanner() {
   return (
@@ -7,7 +9,16 @@ export function DemoBanner() {
     >
       <p>
         <strong>Demo:</strong> plans here are fixed samples from a mock API, not the optimiser's
-        output. To run the real optimiser, see “Run it” in the project README.
+        output. To run the real optimiser, see{" "}
+        <a
+          href={README_RUN_IT}
+          target="_blank"
+          rel="noreferrer"
+          className="font-medium text-amber-950 underline"
+        >
+          “Run it” in the README on GitHub
+        </a>
+        .
       </p>
     </aside>
   );

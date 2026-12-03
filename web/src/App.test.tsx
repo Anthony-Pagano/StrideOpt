@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { afterEach, expect, expectTypeOf, it, vi } from "vitest";
 import App from "./App";
 import type { Profile, Sport } from "./api/types";
@@ -21,7 +21,10 @@ it("shows the demo notice on every page in mock mode", () => {
   expect(notice).toHaveTextContent(
     "Demo: plans here are fixed samples from a mock API, not the optimiser's output.",
   );
-  expect(notice).toHaveTextContent("see “Run it” in the project README");
+  const link = within(notice).getByRole("link", { name: "“Run it” in the README on GitHub" });
+  expect(link).toHaveAttribute("href", "https://github.com/Anthony-Pagano/StrideOpt#run-it");
+  expect(link).toHaveAttribute("target", "_blank");
+  expect(link).toHaveAttribute("rel", "noreferrer");
   expect(screen.getByRole("heading", { name: "Page not found" })).toBeInTheDocument();
   window.history.pushState({}, "", "/");
 });

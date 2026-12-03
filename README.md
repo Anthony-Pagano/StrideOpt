@@ -78,8 +78,8 @@ npm run dev:real
 The web app reads the API address from `VITE_API_BASE_URL` (default `http://localhost:8000`), and the API accepts
 requests from `http://localhost:5173` by default (`STRIDEOPT_CORS_ORIGINS`). The API plans at ε scale 2
 (`STRIDEOPT_EPS_SCALE`), twice the spec's box widths, at which a 16-week 70.3 plan took about 7 s (and an
-under-trained athlete's 15-week one 16 s) in the measurements of [`api/README.md`](api/README.md); see "Status and limits" for what
-that costs.
+under-trained athlete's 15-week one about 16–21 s; single runs on one machine) in the measurements of
+[`api/README.md`](api/README.md); see "Status and limits" for what that costs.
 
 To try the interface without Python, run the web app against its built-in mock API:
 
