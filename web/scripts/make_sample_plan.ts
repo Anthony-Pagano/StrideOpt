@@ -1,13 +1,15 @@
-// Writes the mock API's sample plans: src/mocks/sample_plan.json (qualified) and
-// src/mocks/sample_plan_not_qualified.json. Run with plain `node` (Node 22+ strips
-// types), so keep to erasable syntax. Deterministic: a fixed weekly pattern, no
+// Writes the mock API's sample plans, each qualified and not qualified, to src/mocks/:
+// the 70.3 triathlon plan (sample_plan.json, sample_plan_not_qualified.json) and a
+// running-only plan per running distance (sample_plan_run_<event type>.json and
+// sample_plan_run_<event type>_not_qualified.json). Run with plain `node` (Node 22+
+// strips types), so keep to erasable syntax. Deterministic: fixed weekly patterns, no
 // randomness and no clock. The contract test checks the output against openapi.json.
 import { writeFile } from "node:fs/promises";
 
 const BLOCK_START = "2027-01-04"; // a Monday
 const BLOCK_DAYS = 111; // race day 2027-04-25 is the day after the last day
 const CEILING_MINUTES = 600;
-const GOAL_SECONDS = 25200;
+const TRIATHLON_GOAL_SECONDS = 25200;
 
 // --- UTC calendar dates --------------------------------------------------------
 
@@ -190,7 +192,7 @@ function raceWeekOpeners(sport: "run" | "bike" | "swim"): Session {
   };
 }
 
-// --- The block -------------------------------------------------------------------
+// --- The 70.3 block --------------------------------------------------------------
 
 // Per week: volume scale, whether it is a recovery or taper week (no Friday swim),
 // and whether Saturday is a brick. Builds to a peak in weeks 10-11, with recovery
@@ -235,48 +237,217 @@ const RACE_WEEK: (Session | null)[] = [
   null, // the day before the race
 ];
 
-const slots: (Session | null)[] = [...WEEKS.flatMap(trainingWeek), ...RACE_WEEK];
-if (slots.length !== BLOCK_DAYS) {
-  throw new Error(`expected ${String(BLOCK_DAYS)} days, got ${String(slots.length)}`);
+const triathlonSlots: (Session | null)[] = [...WEEKS.flatMap(trainingWeek), ...RACE_WEEK];
+
+// --- Running-only blocks ------------------------------------------------------------
+
+// One runner for every distance (paces from a 50-minute 10 km), with each distance's
+// volume and long run: a 10 km plan peaks at an 80-minute long run (about 13 km),
+// a marathon plan at 3 hours (about 29 km).
+const RUN_PACE = { easy: "6:00/km", long: "6:10/km", threshold: "4:50/km" };
+
+interface RunDistance {
+  eventType: "10k" | "half_marathon" | "marathon";
+  racePaceWorkout: string;
+  goalSeconds: number;
+  racePace: string;
+  // Minutes at a week scale of 1.0 (the peak weeks).
+  midweekEasyMin: number;
+  weekendEasyMin: number;
+  racePaceMin: number;
+  longRunMin: number;
+  // The starting estimate's margin over the prediction, and the fatigue costs.
+  baselineGainSeconds: number;
+  fatigueCost: { qualified: number; notQualified: number };
 }
 
-const days = slots.map((s, i) => {
-  const date = addDays(BLOCK_START, i);
-  if (s === null) {
-    const rest: Row[] = [];
+const RUN_DISTANCES: RunDistance[] = [
+  {
+    eventType: "10k",
+    racePaceWorkout: "10 km-pace run",
+    goalSeconds: 3000, // 50:00
+    racePace: "5:00/km",
+    midweekEasyMin: 40,
+    weekendEasyMin: 35,
+    racePaceMin: 20,
+    longRunMin: 80,
+    baselineGainSeconds: 180,
+    fatigueCost: { qualified: 182.5, notQualified: 201.75 },
+  },
+  {
+    eventType: "half_marathon",
+    racePaceWorkout: "Half-marathon-pace run",
+    goalSeconds: 6600, // 1:50:00
+    racePace: "5:13/km",
+    midweekEasyMin: 50,
+    weekendEasyMin: 45,
+    racePaceMin: 30,
+    longRunMin: 115,
+    baselineGainSeconds: 420,
+    fatigueCost: { qualified: 238.25, notQualified: 263.5 },
+  },
+  {
+    eventType: "marathon",
+    racePaceWorkout: "Marathon-pace run",
+    goalSeconds: 14400, // 4:00:00
+    racePace: "5:41/km",
+    midweekEasyMin: 60,
+    weekendEasyMin: 50,
+    racePaceMin: 45,
+    longRunMin: 180,
+    baselineGainSeconds: 900,
+    fatigueCost: { qualified: 304.5, notQualified: 336.0 },
+  },
+];
+
+function runIntervals(scale: number): Session {
+  const reps = clamp(Math.round(5 * scale), 3, 6);
+  return {
+    sport: "run",
+    workoutId: "run_threshold_intervals",
+    name: "Threshold intervals",
+    seconds: 900 + reps * (360 + 120) + 600,
+    rows: [
+      row("Warm-up", 900, null, RUN_PACE.easy),
+      row("Threshold intervals", 360, null, RUN_PACE.threshold, reps),
+      recovery(120, reps),
+      row("Cool-down", 600, null, RUN_PACE.easy),
+    ],
+  };
+}
+
+function easyRun(minutes: number): Session {
+  const seconds = roundTo(minutes, 5) * 60;
+  return {
+    sport: "run",
+    workoutId: "run_easy",
+    name: "Easy run",
+    seconds,
+    rows: [row("Easy run", seconds, null, RUN_PACE.easy)],
+  };
+}
+
+function racePaceRun(d: RunDistance, scale: number): Session {
+  const blockS = roundTo(d.racePaceMin * scale, 5) * 60;
+  return {
+    sport: "run",
+    workoutId: "run_race_pace",
+    name: d.racePaceWorkout,
+    seconds: 900 + blockS + 600,
+    rows: [
+      row("Warm-up", 900, null, RUN_PACE.easy),
+      row("Race pace", blockS, null, d.racePace),
+      row("Cool-down", 600, null, RUN_PACE.easy),
+    ],
+  };
+}
+
+function longRunFor(d: RunDistance, scale: number): Session {
+  const seconds = roundTo(d.longRunMin * scale, 5) * 60;
+  return {
+    sport: "run",
+    workoutId: "run_long",
+    name: "Long run",
+    seconds,
+    rows: [row("Long run", seconds, null, RUN_PACE.long)],
+  };
+}
+
+// Monday-first: rest, intervals, easy, race pace (not in recovery or taper weeks), rest,
+// easy, long.
+function runningWeek(d: RunDistance, w: (typeof WEEKS)[number]): (Session | null)[] {
+  return [
+    null,
+    runIntervals(w.scale),
+    easyRun(d.midweekEasyMin * w.scale),
+    w.light ? null : racePaceRun(d, w.scale),
+    null,
+    easyRun(d.weekendEasyMin * w.scale),
+    longRunFor(d, w.scale),
+  ];
+}
+
+function runOpeners(d: RunDistance): Session {
+  return {
+    sport: "run",
+    workoutId: "run_openers",
+    name: "Race-pace openers",
+    seconds: 600 + 3 * (180 + 120) + 600,
+    rows: [
+      row("Warm-up", 600, null, RUN_PACE.easy),
+      row("Race-pace openers", 180, null, d.racePace, 3),
+      recovery(120, 3),
+      row("Cool-down", 600, null, RUN_PACE.easy),
+    ],
+  };
+}
+
+function runningRaceWeek(d: RunDistance): (Session | null)[] {
+  return [
+    null,
+    runOpeners(d),
+    easyRun(30),
+    null,
+    easyRun(20),
+    null, // the day before the race
+  ];
+}
+
+function runningSlots(d: RunDistance): (Session | null)[] {
+  return [...WEEKS.flatMap((w) => runningWeek(d, w)), ...runningRaceWeek(d)];
+}
+
+// --- From sessions to a plan ----------------------------------------------------------
+
+function toDays(slots: (Session | null)[]) {
+  if (slots.length !== BLOCK_DAYS) {
+    throw new Error(`expected ${String(BLOCK_DAYS)} days, got ${String(slots.length)}`);
+  }
+  return slots.map((s, i) => {
+    const date = addDays(BLOCK_START, i);
+    if (s === null) {
+      const rest: Row[] = [];
+      return {
+        date,
+        sport: "rest",
+        workout_id: null,
+        name: "Rest",
+        duration_min: 0,
+        segments_absolute: rest,
+      };
+    }
     return {
       date,
-      sport: "rest",
-      workout_id: null,
-      name: "Rest",
-      duration_min: 0,
-      segments_absolute: rest,
+      sport: s.sport,
+      workout_id: s.workoutId,
+      name: s.name,
+      duration_min: Math.round(s.seconds / 60),
+      segments_absolute: s.rows,
     };
-  }
-  return {
-    date,
-    sport: s.sport,
-    workout_id: s.workoutId,
-    name: s.name,
-    duration_min: Math.round(s.seconds / 60),
-    segments_absolute: s.rows,
-  };
-});
+  });
+}
 
-const weekly_summary: { week_start: string; minutes_used: number; ceiling_minutes: number }[] = [];
-days.forEach((d, i) => {
-  if (i % 7 === 0) {
-    weekly_summary.push({ week_start: d.date, minutes_used: 0, ceiling_minutes: CEILING_MINUTES });
+type PlanDay = ReturnType<typeof toDays>[number];
+
+function weeklySummary(days: PlanDay[]) {
+  const weeks: { week_start: string; minutes_used: number; ceiling_minutes: number }[] = [];
+  days.forEach((d, i) => {
+    if (i % 7 === 0) {
+      weeks.push({ week_start: d.date, minutes_used: 0, ceiling_minutes: CEILING_MINUTES });
+    }
+    const week = weeks[weeks.length - 1];
+    if (week) week.minutes_used += d.duration_min;
+  });
+  for (const w of weeks) {
+    if (w.minutes_used > CEILING_MINUTES) {
+      throw new Error(`week ${w.week_start} is over the ceiling`);
+    }
   }
-  const week = weekly_summary[weekly_summary.length - 1];
-  if (week) week.minutes_used += d.duration_min;
-});
-for (const w of weekly_summary) {
-  if (w.minutes_used > CEILING_MINUTES) throw new Error(`week ${w.week_start} is over the ceiling`);
+  return weeks;
 }
 
 // Splits for a 70.3 that sum to `predicted`; the run absorbs the remainder.
-function splits(predicted: number): Record<string, number> {
+function triathlonSplits(predicted: number): Record<string, number> {
   const swim = 2400;
   const t1 = 240;
   const bike = 13_200;
@@ -330,18 +501,28 @@ const search_meta = {
   runtime_s: 0,
 };
 
-function plan(qualified: boolean) {
-  const predicted = qualified ? GOAL_SECONDS - 120 : GOAL_SECONDS + 180;
+interface PlanSpec {
+  slots: (Session | null)[];
+  goalSeconds: number;
+  baselineGainSeconds: number;
+  // The real API's predicted_splits: the event's segments, so only "run" for a running race.
+  splits: (predicted: number) => Record<string, number>;
+  fatigueCost: { qualified: number; notQualified: number };
+}
+
+function plan(spec: PlanSpec, qualified: boolean) {
+  const days = toDays(spec.slots);
+  const predicted = qualified ? spec.goalSeconds - 120 : spec.goalSeconds + 180;
   return {
     qualified,
-    goal_seconds: GOAL_SECONDS,
+    goal_seconds: spec.goalSeconds,
     predicted_finish_seconds: predicted,
-    miss_seconds: qualified ? null : predicted - GOAL_SECONDS,
-    baseline_finish_seconds: predicted + 1500,
-    predicted_splits: splits(predicted),
-    total_fatigue_cost: qualified ? 412.5 : 455.25,
+    miss_seconds: qualified ? null : predicted - spec.goalSeconds,
+    baseline_finish_seconds: predicted + spec.baselineGainSeconds,
+    predicted_splits: spec.splits(predicted),
+    total_fatigue_cost: qualified ? spec.fatigueCost.qualified : spec.fatigueCost.notQualified,
     days,
-    weekly_summary,
+    weekly_summary: weeklySummary(days),
     model_provenance,
     search_meta,
     field,
@@ -354,10 +535,38 @@ async function write(name: string, body: unknown): Promise<void> {
   console.log(`Wrote ${out.pathname}`);
 }
 
-await write("sample_plan.json", plan(true));
-await write("sample_plan_not_qualified.json", plan(false));
-for (const w of weekly_summary) {
-  const week = days.filter((d) => d.date >= w.week_start && d.date < addDays(w.week_start, 7));
-  const sessions = week.filter((d) => d.sport !== "rest").length;
-  console.log(`${w.week_start}  ${String(sessions)} sessions  ${String(w.minutes_used)} min`);
+function logWeeks(days: PlanDay[]): void {
+  for (const w of weeklySummary(days)) {
+    const week = days.filter((d) => d.date >= w.week_start && d.date < addDays(w.week_start, 7));
+    const sessions = week.filter((d) => d.sport !== "rest").length;
+    const longest = Math.max(...week.map((d) => d.duration_min));
+    console.log(
+      `${w.week_start}  ${String(sessions)} sessions  ${String(w.minutes_used)} min  ` +
+        `longest ${String(longest)} min`,
+    );
+  }
+}
+
+const triathlon: PlanSpec = {
+  slots: triathlonSlots,
+  goalSeconds: TRIATHLON_GOAL_SECONDS,
+  baselineGainSeconds: 1500,
+  splits: triathlonSplits,
+  fatigueCost: { qualified: 412.5, notQualified: 455.25 },
+};
+await write("sample_plan.json", plan(triathlon, true));
+await write("sample_plan_not_qualified.json", plan(triathlon, false));
+logWeeks(toDays(triathlon.slots));
+
+for (const d of RUN_DISTANCES) {
+  const running: PlanSpec = {
+    slots: runningSlots(d),
+    goalSeconds: d.goalSeconds,
+    baselineGainSeconds: d.baselineGainSeconds,
+    splits: (predicted) => ({ run: predicted }),
+    fatigueCost: d.fatigueCost,
+  };
+  await write(`sample_plan_run_${d.eventType}.json`, plan(running, true));
+  await write(`sample_plan_run_${d.eventType}_not_qualified.json`, plan(running, false));
+  logWeeks(toDays(running.slots));
 }

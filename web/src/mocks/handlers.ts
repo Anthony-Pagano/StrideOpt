@@ -1,7 +1,7 @@
 import { http, HttpResponse, type RequestHandler } from "msw";
 import type { Day, EventSummary, JobCreated, JobStatus, PlanResult } from "../api/types";
 import { addDays } from "../lib/dates";
-import { MOCK_EVENTS, MOCK_STRATA, SAMPLE_PLAN, SAMPLE_PLAN_NOT_QUALIFIED } from "./data";
+import { MOCK_EVENTS, MOCK_STRATA, samplePlansFor, type SamplePlans } from "./data";
 import { anchorResult, mockOutcome, mockTimeline } from "./timeline";
 
 const FAILED_AT_MS = 2500;
@@ -11,6 +11,7 @@ const FAILED_ERROR = "mock: no feasible schedule";
 interface MockJob {
   createdAt: number;
   eventId: string;
+  plans: SamplePlans;
   goalSeconds: number;
   outcome: "qualified" | "not_qualified" | "failed";
 }
@@ -97,7 +98,7 @@ export function createHandlers(opts: { baseUrl: string; now?: () => number }): R
 
   function resultOf(job: MockJob): PlanResult | null {
     if (job.outcome === "failed") return null;
-    const fixture = job.outcome === "qualified" ? SAMPLE_PLAN : SAMPLE_PLAN_NOT_QUALIFIED;
+    const fixture = job.outcome === "qualified" ? job.plans.qualified : job.plans.notQualified;
     return anchorResult(fixture, job.goalSeconds, job.outcome);
   }
 
@@ -169,16 +170,20 @@ export function createHandlers(opts: { baseUrl: string; now?: () => number }): R
       if (!fields || typeof fields.goalSeconds !== "number") {
         return detail(422, "body: mock could not read goal_time_seconds");
       }
-      const eventId = fields.eventId;
-      if (typeof eventId !== "string" || !MOCK_EVENTS.some((e) => e.id === eventId)) {
-        return detail(422, "goal_event_id: unknown event");
-      }
+      const event = MOCK_EVENTS.find((e) => e.id === fields.eventId);
+      if (!event) return detail(422, "goal_event_id: unknown event");
       const outcome = mockOutcome(fields.goalSeconds);
       if (outcome === "invalid") {
         return detail(422, "goal_time_seconds: mock validation error");
       }
       const jobId = crypto.randomUUID();
-      jobs.set(jobId, { createdAt: now(), eventId, goalSeconds: fields.goalSeconds, outcome });
+      jobs.set(jobId, {
+        createdAt: now(),
+        eventId: event.id,
+        plans: samplePlansFor(event),
+        goalSeconds: fields.goalSeconds,
+        outcome,
+      });
       const created: JobCreated = { job_id: jobId };
       return HttpResponse.json(created, { status: 202 });
     }),

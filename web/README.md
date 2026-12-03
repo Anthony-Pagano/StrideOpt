@@ -39,7 +39,7 @@ The first time you run Playwright, install its browser with `npx playwright inst
 | Variable | Default | Meaning |
 |---|---|---|
 | `VITE_API_BASE_URL` | `http://localhost:8000` | API origin. A trailing slash is removed. |
-| `VITE_USE_MOCK` | `true` in `.env.development` | `true` starts the mock API (MSW service worker) before the app renders. |
+| `VITE_USE_MOCK` | `true` in `.env.development` | `true` starts the mock API (MSW service worker) before the app renders and shows the demo banner. |
 
 ## Mock outcome triggers
 
@@ -54,7 +54,7 @@ The mock decides the outcome of a plan request from the seconds part of the goal
 
 The mock always returns the same fixed block (2027-01-04 to 2027-04-25), re-anchored to the goal time you enter. Its events mirror a freshly built events fixture, in the same order and with the same fields, each with a synthetic field. By default it lists the four generic races, in order of race distance: `10k` ("10 km"), `half_marathon` ("Half marathon"), `marathon` ("Marathon") and `ironman_70_3` ("70.3 triathlon"). With `?all=true` it also lists the fixture's specific races (`synthetic-10k`, `synthetic-703`, `synthetic-half-marathon`, `synthetic-marathon`), as the API does.
 
-The mock always returns the 70.3 sample plan with a 10 h ceiling, whatever was entered (even for a marathon goal); the plan view labels it as a sample. Mock jobs live in the page, so reloading `/plans/:id` in mock mode shows "Plan not found"; reload-resume can only be shown against the real API.
+The mock returns a sample plan of the kind the chosen race needs, decided by the race's sports: the 70.3 sample plan (swim, bike, run and bricks) for the 70.3 races, and a running-only plan for the 10 km, half marathon and marathon races. The running plans are one runner's (paces from a 50-minute 10 km) with each distance's volume, written for goals of 50:00, 1:50:00 and 4:00:00: their peak weeks are about 4.4, 5.5 and 7.1 h, with long runs of up to 80 min, 115 min and 3 h. Every sample plan has a 10 h ceiling, whatever was entered. In mock mode a banner on every page says the plans are fixed samples, not the optimiser's, and the plan view also labels each plan as a sample. Mock jobs live in the page, so reloading `/plans/:id` in mock mode shows "Plan not found"; reload-resume can only be shown against the real API.
 
 ## The race's field
 

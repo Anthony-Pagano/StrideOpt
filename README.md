@@ -127,7 +127,7 @@ uv run pytest -q
 cd web && npm test
 ```
 
-At the time of writing these run 1,032 Python tests and 217 web tests. The web app also has Playwright end-to-end
+At the time of writing these run 1,032 Python tests and 305 web tests. The web app also has Playwright end-to-end
 tests; see [`web/README.md`](web/README.md).
 
 [`benchmarks/report.md`](benchmarks/report.md) is generated, never hand-edited. It measures run time and memory

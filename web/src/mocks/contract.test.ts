@@ -8,6 +8,12 @@ import { apiBaseUrl } from "../api/client";
 import type { Profile } from "../api/types";
 import { createHandlers } from "./handlers";
 import notQualifiedJson from "./sample_plan_not_qualified.json";
+import run10kNotQualifiedJson from "./sample_plan_run_10k_not_qualified.json";
+import run10kJson from "./sample_plan_run_10k.json";
+import runHalfNotQualifiedJson from "./sample_plan_run_half_marathon_not_qualified.json";
+import runHalfJson from "./sample_plan_run_half_marathon.json";
+import runMarathonNotQualifiedJson from "./sample_plan_run_marathon_not_qualified.json";
+import runMarathonJson from "./sample_plan_run_marathon.json";
 import qualifiedJson from "./sample_plan.json";
 import { mockServer } from "./server";
 
@@ -86,9 +92,16 @@ async function createJob(goalSeconds: number): Promise<string> {
 }
 
 describe("fixtures", () => {
+  // Every sample plan file the mock serves; data.ts imports the same files.
   it.each([
     ["sample_plan.json", qualifiedJson],
     ["sample_plan_not_qualified.json", notQualifiedJson],
+    ["sample_plan_run_10k.json", run10kJson],
+    ["sample_plan_run_10k_not_qualified.json", run10kNotQualifiedJson],
+    ["sample_plan_run_half_marathon.json", runHalfJson],
+    ["sample_plan_run_half_marathon_not_qualified.json", runHalfNotQualifiedJson],
+    ["sample_plan_run_marathon.json", runMarathonJson],
+    ["sample_plan_run_marathon_not_qualified.json", runMarathonNotQualifiedJson],
   ])("%s validates as PlanResultOut", (_name, fixture) => {
     expectValid(ref("PlanResultOut"), fixture);
   });
@@ -139,8 +152,14 @@ describe("handlers", () => {
     },
   );
 
-  it("a done job's result validates as PlanResultOut", async () => {
-    const id = await createJob(25200);
+  it.each([
+    ["ironman_70_3", 25200],
+    ["marathon", 14401],
+    ["10k", 3000],
+  ])("a done job's result for %s (goal %i) validates as PlanResultOut", async (eventId, goal) => {
+    const res = await post({ ...profile(goal), goal_event_id: eventId });
+    expect(res.status).toBe(202);
+    const id = ((await res.json()) as { job_id: string }).job_id;
     clock += 6000;
     const body = (await (await fetch(`${BASE}/api/plans/${id}`)).json()) as { result: unknown };
     expect(body.result).not.toBeNull();

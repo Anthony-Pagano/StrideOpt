@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PlanResult } from "../api/types";
 import { addDays, mondayOf } from "../lib/dates";
-import { SAMPLE_PLAN, SAMPLE_PLAN_NOT_QUALIFIED } from "./data";
+import { RUNNING_PLANS, SAMPLE_PLAN, SAMPLE_PLAN_NOT_QUALIFIED } from "./data";
 
 const START = "2027-01-04";
 
@@ -26,10 +26,25 @@ function sessionsByWeek(plan: PlanResult): Map<string, { days: number; sessions:
   return weeks;
 }
 
-describe.each([
+const RUNNING_FIXTURES = Object.entries(RUNNING_PLANS).flatMap(([type, plans]) => [
+  [`sample_plan_run_${type}.json`, plans.qualified] as const,
+  [`sample_plan_run_${type}_not_qualified.json`, plans.notQualified] as const,
+]);
+
+const TRIATHLON_FIXTURES = [
   ["sample_plan.json", SAMPLE_PLAN],
   ["sample_plan_not_qualified.json", SAMPLE_PLAN_NOT_QUALIFIED],
-])("%s", (_name, plan) => {
+] as const;
+
+function longestRunMinutes(plan: PlanResult): number {
+  return Math.max(...plan.days.filter((d) => d.sport === "run").map((d) => d.duration_min));
+}
+
+function peakWeekMinutes(plan: PlanResult): number {
+  return Math.max(...minutesByWeek(plan).values());
+}
+
+describe.each([...TRIATHLON_FIXTURES, ...RUNNING_FIXTURES])("%s", (_name, plan) => {
   it("has 111 consecutive days from 2027-01-04", () => {
     expect(plan.days).toHaveLength(111);
     plan.days.forEach((d, i) => {
@@ -40,13 +55,6 @@ describe.each([
 
   it("comes from the mock search", () => {
     expect(plan.search_meta.mode).toBe("mock");
-  });
-
-  it("includes every sport and a brick", () => {
-    const sports = new Set(plan.days.map((d) => d.sport));
-    for (const s of ["swim", "bike", "run", "brick", "rest"] as const) {
-      expect(sports).toContain(s);
-    }
   });
 
   it("has 4-6 sessions in most full weeks", () => {
@@ -90,6 +98,56 @@ describe.each([
     expect(plan.model_provenance.length).toBeGreaterThanOrEqual(3);
     expect(plan.model_provenance.length).toBeLessThanOrEqual(5);
     for (const p of plan.model_provenance) expect(p.source).toContain("mock");
+  });
+});
+
+describe.each(TRIATHLON_FIXTURES)("%s (70.3)", (_name, plan) => {
+  it("includes every sport and a brick", () => {
+    const sports = new Set(plan.days.map((d) => d.sport));
+    for (const s of ["swim", "bike", "run", "brick", "rest"] as const) {
+      expect(sports).toContain(s);
+    }
+  });
+});
+
+describe.each(RUNNING_FIXTURES)("%s (running only)", (_name, plan) => {
+  it("has only runs and rest days", () => {
+    expect(new Set(plan.days.map((d) => d.sport))).toEqual(new Set(["run", "rest"]));
+  });
+
+  it("predicts one split, the run, as the API does for a single-sport race", () => {
+    expect(plan.predicted_splits).toEqual({ run: plan.predicted_finish_seconds });
+  });
+});
+
+describe("the running plans", () => {
+  it.each([
+    ["10k", 3000, 60, 90],
+    ["half_marathon", 6600, 100, 130],
+    ["marathon", 14_400, 150, 210],
+  ] as const)(
+    "%s: a goal of %i s and a longest run of %i-%i min",
+    (type, goal, longestFrom, longestTo) => {
+      const plans = RUNNING_PLANS[type];
+      expect(plans).toBeDefined();
+      if (!plans) return;
+      expect(plans.qualified.goal_seconds).toBe(goal);
+      expect(plans.qualified.predicted_finish_seconds).toBe(goal - 120);
+      expect(plans.notQualified.goal_seconds).toBe(goal);
+      expect(plans.notQualified.miss_seconds).toBe(180);
+      const longest = longestRunMinutes(plans.qualified);
+      expect(longest).toBeGreaterThanOrEqual(longestFrom);
+      expect(longest).toBeLessThanOrEqual(longestTo);
+    },
+  );
+
+  it("train more each week the longer the race", () => {
+    const peaks = ["10k", "half_marathon", "marathon"].map((type) => {
+      const plans = RUNNING_PLANS[type];
+      return plans ? peakWeekMinutes(plans.qualified) : NaN;
+    });
+    expect(peaks).toEqual([...peaks].sort((a, b) => a - b));
+    expect(new Set(peaks).size).toBe(3);
   });
 });
 
