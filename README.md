@@ -76,9 +76,10 @@ npm run dev:real
 ```
 
 The web app reads the API address from `VITE_API_BASE_URL` (default `http://localhost:8000`), and the API accepts
-requests from `http://localhost:5173` by default (`STRIDEOPT_CORS_ORIGINS`). The API plans at ε scale 4
-(`STRIDEOPT_EPS_SCALE`), four times the spec's box widths, at which a 16-week 70.3 plan took about 1 s in the
-measurements of [`api/README.md`](api/README.md); see "Status and limits" for what that costs.
+requests from `http://localhost:5173` by default (`STRIDEOPT_CORS_ORIGINS`). The API plans at ε scale 2
+(`STRIDEOPT_EPS_SCALE`), twice the spec's box widths, at which a 16-week 70.3 plan took about 7 s (and an
+under-trained athlete's 15-week one about 16–21 s; single runs on one machine) in the measurements of
+[`api/README.md`](api/README.md); see "Status and limits" for what that costs.
 
 To try the interface without Python, run the web app against its built-in mock API:
 
@@ -126,9 +127,8 @@ uv run pytest -q
 cd web && npm test
 ```
 
-At the time of writing these run 1,031 Python tests (plus one strict expected failure that records the ε-mode
-limit below) and 217 web tests. The web app also has Playwright end-to-end tests; see
-[`web/README.md`](web/README.md).
+At the time of writing these run 1,032 Python tests and 305 web tests. The web app also has Playwright end-to-end
+tests; see [`web/README.md`](web/README.md).
 
 [`benchmarks/report.md`](benchmarks/report.md) is generated, never hand-edited. It measures run time and memory
 against block length and catalogue size, the speed-up comparisons, ε-mode's gap to the true optimum on blocks small
@@ -150,11 +150,13 @@ Without `--quick` and `--out`, the same command measures at full size and rewrit
   [`docs/data/`](docs/data) has the design and the data quality report.
 - **ε-mode under-trains.** Keeping only the cheapest label per box can merge a schedule that trained with one that
   rested, and the rested one wins. Against brute force on 8-day blocks it lost 33 s to 67.5 s of predicted time on
-  out-of-reach goals at the spec's box sizes and up to 201.8 s at scale 2. The API's default of 4 is coarser still,
-  and its plans under-train (decisions M3-16 and RS-8 in [`docs/decisions.md`](docs/decisions.md)).
+  out-of-reach goals at the spec's box sizes and up to 201.8 s at scale 2, the API's default, so the API's plans
+  still under-train relative to scale 1. The default was 4 until 2026-12-03; there an under-trained athlete's 70.3 plan
+  averaged 2.93 sessions a week with no swims, against 5.64 at scale 2 (decisions M3-16 and RS-8 in
+  [`docs/decisions.md`](docs/decisions.md)).
 - **A 16-week plan at the spec's box sizes took 210 s** in one run, against the spec's target of about one minute
-  ([`benchmarks/report.md`](benchmarks/report.md), section 5). At the API's default scale of 4 a 16-week 70.3
-  block took about 1 s ([`api/README.md`](api/README.md)), at the cost above.
+  ([`benchmarks/report.md`](benchmarks/report.md), section 5). At the API's default scale of 2 a 16-week 70.3
+  block took about 7 s ([`api/README.md`](api/README.md)), at the cost above.
 - **Exact mode is only practical on very small blocks.** With continuous states, dominance prunes little: on a
   6-day block with 5 workouts and the physiological model, exact mode was slower than brute force.
 - Version 1 does not cover wearables, activity tracking, re-planning after missed sessions or per-workout

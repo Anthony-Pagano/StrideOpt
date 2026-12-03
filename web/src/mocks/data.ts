@@ -1,5 +1,11 @@
 import type { EventSummary, PlanResult, Strata } from "../api/types";
 import notQualifiedJson from "./sample_plan_not_qualified.json";
+import run10kNotQualifiedJson from "./sample_plan_run_10k_not_qualified.json";
+import run10kJson from "./sample_plan_run_10k.json";
+import runHalfNotQualifiedJson from "./sample_plan_run_half_marathon_not_qualified.json";
+import runHalfJson from "./sample_plan_run_half_marathon.json";
+import runMarathonNotQualifiedJson from "./sample_plan_run_marathon_not_qualified.json";
+import runMarathonJson from "./sample_plan_run_marathon.json";
 import qualifiedJson from "./sample_plan.json";
 
 // The field behind every race of the real API's fixture: made-up results, said so.
@@ -105,6 +111,47 @@ export const MOCK_STRATA: Strata = {
   ],
 };
 
-// contract.test.ts validates both files against PlanResultOut, which proves these casts.
+// contract.test.ts validates every sample plan file against PlanResultOut, which proves
+// these casts.
 export const SAMPLE_PLAN = qualifiedJson as PlanResult;
 export const SAMPLE_PLAN_NOT_QUALIFIED = notQualifiedJson as PlanResult;
+
+/** A sample plan in both outcomes, re-anchored to the goal by `anchorResult`. */
+export interface SamplePlans {
+  qualified: PlanResult;
+  notQualified: PlanResult;
+}
+
+/** The 70.3 sample plans: swim, bike, run and bricks. */
+export const TRIATHLON_PLANS: SamplePlans = {
+  qualified: SAMPLE_PLAN,
+  notQualified: SAMPLE_PLAN_NOT_QUALIFIED,
+};
+
+/** Running-only sample plans, by event type: one runner, each distance's volume and long run. */
+export const RUNNING_PLANS: Readonly<Record<string, SamplePlans>> = {
+  "10k": {
+    qualified: run10kJson as PlanResult,
+    notQualified: run10kNotQualifiedJson as PlanResult,
+  },
+  half_marathon: {
+    qualified: runHalfJson as PlanResult,
+    notQualified: runHalfNotQualifiedJson as PlanResult,
+  },
+  marathon: {
+    qualified: runMarathonJson as PlanResult,
+    notQualified: runMarathonNotQualifiedJson as PlanResult,
+  },
+};
+
+/**
+ * The sample plans the mock serves for an event, chosen by the event's sports: a
+ * running-only event gets the running plans for its distance, any other the 70.3 plans.
+ */
+export function samplePlansFor(event: EventSummary): SamplePlans {
+  const runningOnly = event.sports.length === 1 && event.sports[0] === "run";
+  if (!runningOnly) return TRIATHLON_PLANS;
+  const plans = RUNNING_PLANS[event.event_type];
+  if (!plans) throw new Error(`mock: no running sample plan for event type '${event.event_type}'`);
+  return plans;
+}

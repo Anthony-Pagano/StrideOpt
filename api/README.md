@@ -38,7 +38,7 @@ the app logs a warning at startup naming that command.
 | `STRIDEOPT_JOBS_DB` | `data/jobs.sqlite3` | Job store; parent directory is created if missing. |
 | `STRIDEOPT_MAX_WORKERS` | `2` | Worker processes in the pool. |
 | `STRIDEOPT_JOB_TIMEOUT_S` | `600` | Per-job limit, counted from when the worker starts the job. |
-| `STRIDEOPT_EPS_SCALE` | `4` | Box-size multiplier passed to `make_plan` (eps mode). |
+| `STRIDEOPT_EPS_SCALE` | `2` | Box-size multiplier passed to `make_plan` (eps mode). |
 | `STRIDEOPT_CORS_ORIGINS` | `http://localhost:5173` | Comma-separated allowed origins. |
 
 A non-numeric value or one that is 0 or less stops startup with a message naming the variable.
@@ -109,7 +109,7 @@ Starlette's test client prints "httpx is deprecated, install httpx2"; that one w
 
 | # | Decision |
 |---|---|
-| O1 | Default `eps_scale` is **4**. It is a placeholder until M4 measures or speeds up the engine. |
+| O1 | Default `eps_scale` is **2**. It was 4 until 2026-12-03: at 4, plans under-train badly (the under-trained reported 70.3 case averaged 2.93 sessions a week with no swims), while at 2 the same case averages 5.64 sessions and the plans measured below take about 7 s and about 16–21 s (single runs on one machine), well inside the 600 s job limit (decision RS-8). |
 | O2 | HTTP `gender` is `male`/`female`; the accepted strings come from the strata endpoint. |
 | O3 | The result has three fields beyond the contract: `baseline_finish_seconds`, `search_meta.eps_scale`, `search_meta.retries`. |
 | O4 | Segments: brick segments are labelled by sport; a single-segment workout by its name; otherwise first is "Warm-up", last "Cool-down", middle ones the workout name. Recovery becomes its own row with target `"easy"`. |
@@ -139,13 +139,14 @@ memory of the whole process:
 | `eps_scale` | Time | Peak memory |
 |---|---|---|
 | 8 | about 0.6 s | 68 MB |
-| 4 (default) | about 1 s | 73 MB |
-| 2 | about 7 s | 133 MB |
+| 4 | about 1 s | 73 MB |
+| 2 (default) | about 7 s | 133 MB |
 | 1 | about 3 min (172 s) | 1.4 GB |
 
 An athlete below the event's reference training volume has wider ε box ranges and costs more: the
 under-trained reported profile of the realistic-starting-estimate design (`cli/examples/profile_703_untrained.json`,
-106 days) took 1.8 s at scale 4, 16 s at scale 2 and 546 s (3.9 GB) at scale 1, close to the 600 s job limit.
+106 days) took 1.8 s at scale 4, about 16–21 s at scale 2 (single runs on one machine) and 546 s (3.9 GB) at
+scale 1, close to the 600 s job limit.
 
 Speed and quality are engine work for M4 and later.
 

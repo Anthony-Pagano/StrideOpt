@@ -1,7 +1,7 @@
 """The reported case end to end (design acceptance 8 and section 6) and the plan command's error path
 for a configuration it cannot use (Review Focus 3).
 
-The plans here use the production configuration, `load_config()`, at eps scale 4: what the API runs
+The plans here use the production configuration, `load_config()`, at eps scale 2: what the API runs
 (api/settings.py). They are not pinned to `physio_fixtures.PINNED`, so a change to a placeholder in
 physio_v1.yaml moves them; that is the point of a plan-level check.
 """
@@ -22,7 +22,7 @@ from optimiser.profile.prepare import PlanInputs, prepare_inputs
 from optimiser.profile.schema import Profile
 from physio_fixtures import EXAMPLE_PROFILE, REPORTED_PROFILE, fixture_db_path
 
-API_EPS_SCALE = 4.0
+API_EPS_SCALE = 2.0
 
 
 def reported_profile() -> Profile:
@@ -50,7 +50,7 @@ def plan_reported_case(eps_scale: float) -> PlanResult:
 
 @pytest.fixture(scope="module")
 def plan() -> PlanResult:
-    """The reported case at the API's eps scale, planned once for the module (about 1.5 s)."""
+    """The reported case at the API's eps scale, planned once for the module (about 20 s)."""
     return plan_reported_case(API_EPS_SCALE)
 
 
@@ -85,23 +85,23 @@ def test_the_reported_plan_includes_bike_sessions(plan):
 
 
 def test_the_reported_plan_trains_well_beyond_the_reported_fault(plan):
-    """A floor under the scale-4 plan, so a slide back towards the reported fault (one easy 30-minute run a week,
-    and a predicted finish no better than resting) fails here instead of hiding in the expected failure below.
+    """A floor under the plan at the API's scale, so a slide back towards the reported fault (one easy 30-minute
+    run a week, and a predicted finish no better than resting) fails here, not only in the three-sessions check below.
 
-    Measured when this test was written (decision RS-8): 2.93 sessions per full week, 48.5 hours over the block,
-    a predicted 6:12:54 (22374.0 s) against a starting estimate of 6:37:47 (23866.8 s), i.e. 24.9 minutes faster,
-    and sessions in three sports (bike, run, brick).
+    Measured at scale 2 (2026-12-03): 5.64 sessions per full week, 116.75 hours over the block, a predicted 6:03:13
+    (21792.7 s) against a starting estimate of 6:37:47 (23866.8 s), i.e. 34.6 minutes faster, and sessions in four
+    sports (swim, bike, run, brick). At scale 4, when this test was written (decision RS-8): 2.93 sessions, 48.5
+    hours, 6:12:54 (22374.0 s), 24.9 minutes faster, and no swims.
     """
-    assert mean_sessions_per_full_week(plan) >= 2.5
-    assert sum(day.duration_min for day in plan.days) / 60 >= 40
-    assert plan.baseline_finish_seconds - plan.predicted_finish_seconds >= 15 * 60
-    assert len({day.sport for day in plan.days if day.sport != "rest"}) > 1
+    assert mean_sessions_per_full_week(plan) >= 5
+    assert sum(day.duration_min for day in plan.days) / 60 >= 100
+    assert plan.baseline_finish_seconds - plan.predicted_finish_seconds >= 30 * 60
+    assert len({day.sport for day in plan.days if day.sport != "rest"}) >= 3
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="ε-mode under-training at scale 4, decision M3-16")
 def test_the_reported_case_averages_three_sessions_a_week(plan):
-    # acceptance 8, first half. Measured 2.93 at scale 4; at scale 2 the same plan averages 5.64 and at scale 1
-    # 4.50 (decision RS-8). Strict: once the search no longer under-trains here, this passes and must be unmarked.
+    # acceptance 8, first half. Measured 5.64 at scale 2 and 4.50 at scale 1; it failed at scale 4 (2.93, ε-mode
+    # under-training, decision M3-16) and was a strict expected failure until the API's default became 2 (RS-8).
     assert mean_sessions_per_full_week(plan) >= 3
 
 

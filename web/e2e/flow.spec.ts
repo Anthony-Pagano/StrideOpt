@@ -15,6 +15,11 @@ async function expectNoSeriousViolations(page: Page, where: string) {
 test("full flow: onboarding → plan → detail → exports", async ({ page }) => {
   await page.goto("/");
 
+  // In mock mode every page says it is a demo; against the real API none does.
+  const demoNotice = page.getByRole("complementary", { name: "Demo notice" });
+  if (process.env.E2E_REAL === "1") await expect(demoNotice).toHaveCount(0);
+  else await expect(demoNotice).toBeVisible();
+
   // Goal. Keyboard: pick the race, Tab to the goal time, type, Enter.
   await expect(page.getByRole("heading", { level: 1, name: "Your goal" })).toBeVisible();
   const race = page.getByLabel("Goal race");
@@ -91,6 +96,7 @@ test("full flow: onboarding → plan → detail → exports", async ({ page }) =
     page.getByRole("heading", { level: 2, name: /On track|No plan reaches/ }),
   ).toBeVisible();
   await expect(page.getByText("Predictions are approximate")).toBeVisible();
+  if (process.env.E2E_REAL !== "1") await expect(demoNotice).toBeVisible();
   // The race and the field the plan was computed against, without opening anything.
   const planHeader = page.locator("header", { has: page.getByRole("heading", { level: 2 }) });
   await expect(planHeader.getByText("Race: 70.3 triathlon")).toBeVisible();

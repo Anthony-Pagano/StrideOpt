@@ -1,10 +1,11 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
+import { isMockMode } from "./app/mockMode.ts";
 import "./index.css";
 
 async function bootstrap(): Promise<void> {
-  if (import.meta.env.VITE_USE_MOCK === "true") {
+  if (isMockMode()) {
     const { startMockWorker } = await import("./mocks/browser.ts");
     await startMockWorker();
   }

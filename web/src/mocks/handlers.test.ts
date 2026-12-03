@@ -2,7 +2,16 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { apiBaseUrl } from "../api/client";
 import type { JobStatus, PlanResult, Profile } from "../api/types";
 import type { EventSummary } from "../api/types";
-import { MOCK_EVENTS, MOCK_STRATA, SAMPLE_PLAN, SAMPLE_PLAN_NOT_QUALIFIED } from "./data";
+import {
+  MOCK_EVENTS,
+  MOCK_STRATA,
+  RUNNING_PLANS,
+  SAMPLE_PLAN,
+  SAMPLE_PLAN_NOT_QUALIFIED,
+  samplePlansFor,
+  TRIATHLON_PLANS,
+  type SamplePlans,
+} from "./data";
 import { createHandlers, listEvents } from "./handlers";
 import { mockServer } from "./server";
 import { anchorResult, mockOutcome, mockTimeline } from "./timeline";
@@ -25,6 +34,12 @@ function profile(goalSeconds: number): Profile {
     },
     recent_weekly_hours: { swim: 0, bike: 4, run: 3 },
   };
+}
+
+function running(type: string): SamplePlans {
+  const plans = RUNNING_PLANS[type];
+  if (!plans) throw new Error(`no running sample plans for '${type}'`);
+  return plans;
 }
 
 function splitTotal(r: PlanResult): number {
@@ -269,6 +284,79 @@ describe("handlers", () => {
     const res = await fetch(`${BASE}/api/plans/${id}/export.csv`);
     expect(res.status).toBe(409);
   });
+
+  async function doneResult(eventId: string, goal: number): Promise<PlanResult | null> {
+    const res = await post({ ...profile(goal), goal_event_id: eventId });
+    expect(res.status).toBe(202);
+    const id = ((await res.json()) as { job_id: string }).job_id;
+    clock += 6000;
+    const done = await getJob(id);
+    expect(done).toMatchObject({ status: "done", goal_event_id: eventId });
+    return done.result;
+  }
+
+  function sportsOf(result: PlanResult | null): Set<string> {
+    return new Set(result?.days.map((d) => d.sport));
+  }
+
+  it("serves a running-only plan for a marathon goal", async () => {
+    const result = await doneResult("marathon", 12_600);
+    expect(sportsOf(result)).toEqual(new Set(["run", "rest"]));
+    expect(result?.predicted_splits).toEqual({ run: 12_480 });
+    expect(result).toEqual(anchorResult(running("marathon").qualified, 12_600, "qualified"));
+  });
+
+  it("serves the 10 km running plan for a 10 km goal", async () => {
+    const result = await doneResult("10k", 2700);
+    expect(sportsOf(result)).toEqual(new Set(["run", "rest"]));
+    expect(result).toEqual(anchorResult(running("10k").qualified, 2700, "qualified"));
+  });
+
+  it("serves the triathlon plan for a 70.3 goal", async () => {
+    const result = await doneResult("ironman_70_3", 25_200);
+    expect(sportsOf(result)).toEqual(new Set(["swim", "bike", "run", "brick", "rest"]));
+    expect(result).toEqual(anchorResult(SAMPLE_PLAN, 25_200, "qualified"));
+  });
+
+  it("a :01 goal for a running race gives the running plan, not qualified", async () => {
+    const result = await doneResult("half_marathon", 6301);
+    expect(result).toMatchObject({
+      qualified: false,
+      goal_seconds: 6301,
+      predicted_finish_seconds: 6481,
+      miss_seconds: 180,
+      predicted_splits: { run: 6481 },
+    });
+    expect(result).toEqual(
+      anchorResult(running("half_marathon").notQualified, 6301, "not_qualified"),
+    );
+  });
+
+  it("a :02 goal for a running race fails", async () => {
+    const res = await post({ ...profile(10_802), goal_event_id: "marathon" });
+    expect(res.status).toBe(202);
+    const id = ((await res.json()) as { job_id: string }).job_id;
+    clock += 6000;
+    expect(await getJob(id)).toMatchObject({
+      status: "failed",
+      error: "mock: no feasible schedule",
+    });
+  });
+
+  it.each(MOCK_EVENTS.map((e) => [e.id, e] as const))(
+    "%s gets a sample plan of its own sports and distance",
+    async (id, event) => {
+      const plans = samplePlansFor(event);
+      const runningOnly = event.sports.join() === "run";
+      expect(plans).toBe(runningOnly ? running(event.event_type) : TRIATHLON_PLANS);
+      for (const plan of [plans.qualified, plans.notQualified]) {
+        const splitSports = Object.keys(plan.predicted_splits).filter((k) => !/^t\d$/.test(k));
+        expect(splitSports).toEqual(event.sports);
+      }
+      const result = await doneResult(id, 6000);
+      expect(result?.days).toEqual(plans.qualified.days);
+    },
+  );
 
   it("unknown job → 404 {detail}", async () => {
     const res = await fetch(`${BASE}/api/plans/does-not-exist`);

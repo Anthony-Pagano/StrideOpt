@@ -35,7 +35,7 @@ def test_settings_defaults():
         jobs_db=Path("data/jobs.sqlite3"),
         max_workers=2,
         job_timeout_s=600.0,
-        eps_scale=4.0,
+        eps_scale=2.0,
         cors_origins=("http://localhost:5173",),
     )
 
