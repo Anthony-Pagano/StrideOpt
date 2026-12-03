@@ -69,7 +69,7 @@ Two mock-only triggers, keyed on the seconds part of the goal time, show the err
 | `:03` | The request is rejected with 422 "goal_time_seconds: mock validation error". |
 | anything else | Done: the precomputed plan for the race's distance. |
 
-The mock's events mirror a freshly built events fixture, in the same order and with the same fields, each with a synthetic field. By default it lists the four generic races, in order of race distance: `10k` ("10 km"), `half_marathon` ("Half marathon"), `marathon` ("Marathon") and `ironman_70_3` ("70.3 triathlon"). With `?all=true` it also lists the fixture's specific races (`synthetic-10k`, `synthetic-703`, `synthetic-half-marathon`, `synthetic-marathon`), as the API does; a specific race gets the plan of its distance. Mock jobs live in the page, so reloading `/plans/:id` in mock mode shows "Plan not found"; reload-resume can only be shown against the real API.
+The mock's events mirror a freshly built events fixture, in the same order and with the same fields, each with a synthetic field. By default it lists the four generic races, in order of race distance: `10k` ("10 km"), `half_marathon` ("Half marathon"), `marathon` ("Marathon") and `ironman_70_3` ("70.3 triathlon"). With `?all=true` it also lists the fixture's specific races (`synthetic-10k`, `synthetic-703`, `synthetic-half-marathon`, `synthetic-marathon`), as the API does; a specific race gets the plan of its distance. A plan job's id comes from its distance (`demo-10k`, `demo-half_marathon`, `demo-marathon`, `demo-ironman_70_3`), so a plan link survives a reload and can be shared: in a page that did not create the job, `GET /api/plans/demo-<distance>` and its exports answer with that distance's plan as a finished job of the generic race. A failing (`:02`) job gets a random id and lives only in the page, so reloading it shows "Plan not found".
 
 The unit tests that need known round numbers (a 7:00 goal, 2 minutes under or 3 over) use two hand-made 70.3 plans in `src/test/` (`npm run test:fixtures` regenerates them); the mock does not serve them.
 
@@ -124,7 +124,7 @@ npm run api:snapshot && npm run api:types
 
 - **Unit and component tests** (`npm test`): Vitest, React Testing Library and an MSW node server that shares its handlers with the browser mock. They run with `TZ=America/Los_Angeles` to expose local-time bugs.
 - **Contract test:** validates the precomputed plans, the sample athletes, the hand-made test plans and every mock response against the schemas in `openapi.json`. If the snapshot is refreshed and the contract changes, the mock fails loudly.
-- **End-to-end** (`npm run e2e`): one Playwright test of the full flow (onboarding, generating, plan, workout detail, both exports), run at 1280 px and 375 px. It runs axe on each screen and fails on serious or critical violations.
+- **End-to-end** (`npm run e2e`): one Playwright test of the full flow (onboarding, generating, plan, workout detail, both exports, a reload of the plan), run at 1280 px and 375 px. It runs axe on each screen and fails on serious or critical violations. A second test, mock only, opens `/plans/demo-marathon` in a fresh page.
 - **`npm run e2e:real`:** the same test against a running real API, desktop only, with a longer timeout because real plans take about 20 s. Start the API as described above first.
 
 ## Known contract differences

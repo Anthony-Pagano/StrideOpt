@@ -199,10 +199,72 @@ describe("handlers", () => {
     expect(await res.json()).toEqual({ detail: "goal_event_id: unknown event" });
   });
 
-  it("POST returns distinct job ids", async () => {
-    const a = await createJob(25200);
-    const b = await createJob(25200);
+  it("a plan job's id is derived from the race's distance, so a link to it is stable", async () => {
+    expect(await createJob(25200)).toBe("demo-ironman_70_3");
+    for (const [eventId, jobId] of [
+      ["10k", "demo-10k"],
+      ["half_marathon", "demo-half_marathon"],
+      ["marathon", "demo-marathon"],
+      ["synthetic-marathon", "demo-marathon"],
+      ["synthetic-703", "demo-ironman_70_3"],
+    ]) {
+      const res = await post({ ...profile(25200), goal_event_id: eventId });
+      expect(await res.json()).toEqual({ job_id: jobId });
+    }
+  });
+
+  it("a failing (:02) job gets a fresh random id each time", async () => {
+    const a = await createJob(25202);
+    const b = await createJob(25202);
     expect(a).not.toBe(b);
+    expect(a).not.toMatch(/^demo-/);
+  });
+
+  it("a second job for the same distance starts its timeline again", async () => {
+    const id = await createJob(25200);
+    clock += 6000;
+    expect((await getJob(id)).status).toBe("done");
+    expect(await createJob(25200)).toBe(id);
+    expect(await getJob(id)).toMatchObject({ status: "queued", result: null });
+  });
+
+  describe("in a fresh page, with no job created", () => {
+    it.each([
+      ["demo-10k", "10k"],
+      ["demo-half_marathon", "half_marathon"],
+      ["demo-marathon", "marathon"],
+      ["demo-ironman_70_3", "ironman_70_3"],
+    ])("GET /api/plans/%s is the finished precomputed plan of the generic race", async (id, type) => {
+      expect(await getJob(id)).toEqual({
+        job_id: id,
+        goal_event_id: type,
+        status: "done",
+        progress: 1,
+        error: null,
+        result: demoPlan(type),
+      });
+    });
+
+    it("its exports are served", async () => {
+      const csv = await fetch(`${BASE}/api/plans/demo-marathon/export.csv`);
+      expect(csv.status).toBe(200);
+      expect(csv.headers.get("Content-Disposition")).toBe(
+        'attachment; filename="strideopt-plan-demo-marathon.csv"',
+      );
+      const rows = (await csv.text()).trimEnd().split("\n");
+      expect(rows).toHaveLength(demoPlan("marathon").days.length + 1);
+      const ics = await fetch(`${BASE}/api/plans/demo-marathon/export.ics`);
+      expect(ics.status).toBe(200);
+      expect(await ics.text()).toContain("UID:demo-marathon-");
+    });
+
+    it("a demo id for no distance is not found", async () => {
+      for (const path of ["demo-5k", "demo-", "demo-5k/export.csv"]) {
+        const res = await fetch(`${BASE}/api/plans/${path}`);
+        expect(res.status).toBe(404);
+        expect(await res.json()).toEqual({ detail: "plan not found" });
+      }
+    });
   });
 
   it("a job follows the timeline and ends done with the precomputed plan, unaltered", async () => {

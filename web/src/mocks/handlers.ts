@@ -85,16 +85,42 @@ export function listEvents(events: EventSummary[], all: boolean): EventSummary[]
   return generic.length > 0 ? generic : events;
 }
 
+const DEMO_JOB_PREFIX = "demo-";
+
+/** A plan job's id: derived from the race's distance (event type), as in `demo-marathon`. */
+function demoJobId(eventType: string): string {
+  return `${DEMO_JOB_PREFIX}${eventType}`;
+}
+
+/**
+ * The finished job a demo id stands for when this page never created it (a reloaded or shared
+ * link): the distance's precomputed plan, for the generic race of that distance; else undefined.
+ */
+function demoJobFromId(jobId: string): MockJob | undefined {
+  if (!jobId.startsWith(DEMO_JOB_PREFIX)) return undefined;
+  const eventType = jobId.slice(DEMO_JOB_PREFIX.length);
+  const event = MOCK_EVENTS.find((e) => e.generic && e.event_type === eventType);
+  if (!event) return undefined;
+  return { createdAt: Number.NEGATIVE_INFINITY, eventId: event.id, plan: demoPlanFor(event) };
+}
+
 /**
  * The mock API: the real paths under `baseUrl`, with the same status codes and
  * `{"detail": string}` errors. A done job's result is the optimiser's precomputed plan for
- * the race's distance, unaltered: the visitor's profile only picks the race. Jobs live in memory inside this closure, and their
- * status follows `mockTimeline` from `now()` at creation.
+ * the race's distance, unaltered: the visitor's profile only picks the race. Jobs live in memory
+ * inside this closure, and their status follows `mockTimeline` from `now()` at creation. A plan
+ * job's id comes from its distance (`demo-<event type>`), so a link to it survives a reload: in a
+ * page that did not create it, that id is the distance's finished plan. A failing (:02) job gets
+ * a random id and lives only in the page.
  */
 export function createHandlers(opts: { baseUrl: string; now?: () => number }): RequestHandler[] {
   const base = opts.baseUrl.replace(/\/+$/, "");
   const now = opts.now ?? Date.now;
   const jobs = new Map<string, MockJob>();
+
+  function findJob(jobId: string): MockJob | undefined {
+    return jobs.get(jobId) ?? demoJobFromId(jobId);
+  }
 
   function statusOf(jobId: string, job: MockJob): JobStatus {
     const elapsed = now() - job.createdAt;
@@ -123,7 +149,7 @@ export function createHandlers(opts: { baseUrl: string; now?: () => number }): R
     jobId: string,
     kind: "csv" | "ics",
   ): Response {
-    const job = jobs.get(jobId);
+    const job = findJob(jobId);
     if (!job) return detail(404, "plan not found");
     const result = statusOf(jobId, job).result;
     if (!result) return detail(409, "plan is not finished");
@@ -170,11 +196,12 @@ export function createHandlers(opts: { baseUrl: string; now?: () => number }): R
       if (outcome === "invalid") {
         return detail(422, "goal_time_seconds: mock validation error");
       }
-      const jobId = crypto.randomUUID();
+      const failed = outcome === "failed";
+      const jobId = failed ? crypto.randomUUID() : demoJobId(event.event_type);
       jobs.set(jobId, {
         createdAt: now(),
         eventId: event.id,
-        plan: outcome === "failed" ? null : demoPlanFor(event),
+        plan: failed ? null : demoPlanFor(event),
       });
       const created: JobCreated = { job_id: jobId };
       return HttpResponse.json(created, { status: 202 });
@@ -189,7 +216,7 @@ export function createHandlers(opts: { baseUrl: string; now?: () => number }): R
     ),
 
     http.get<{ jobId: string }>(`${base}/api/plans/:jobId`, ({ params }) => {
-      const job = jobs.get(params.jobId);
+      const job = findJob(params.jobId);
       if (!job) return detail(404, "plan not found");
       return HttpResponse.json(statusOf(params.jobId, job));
     }),

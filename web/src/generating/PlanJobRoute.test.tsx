@@ -3,7 +3,7 @@ import { http, HttpResponse } from "msw";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiBaseUrl } from "../api/client";
-import type { PlanResult, Profile } from "../api/types";
+import type { JobStatus, PlanResult, Profile } from "../api/types";
 import { DEMO_PLANS, MOCK_EVENTS } from "../mocks/data";
 import { SAMPLE_PLAN } from "../test/samplePlans";
 import { createHandlers } from "../mocks/handlers";
@@ -118,6 +118,50 @@ describe("PlanJobRoute", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("This plan doesn't exist or has expired.");
     await user.click(screen.getByRole("link", { name: "Start over" }));
     expect(await screen.findByRole("heading", { name: "Your goal" })).toBeInTheDocument();
+  });
+
+  it("a demo plan link opened in a fresh page shows that distance's plan", async () => {
+    vi.stubEnv("VITE_USE_MOCK", "true");
+    renderApp("/plans/demo-marathon");
+    expect(await screen.findByRole("heading", { name: "Your plan" })).toBeInTheDocument();
+    const header = screen.getByRole("heading", { level: 2 }).closest("header");
+    if (!header) throw new Error("no plan header");
+    expect(await within(header).findByText("Race: Marathon")).toBeVisible();
+    expect(
+      within(header).getByText("Sample athlete: goal 4:00:00; 10 km run in 50:00."),
+    ).toBeVisible();
+  });
+
+  it("generating again for the same distance never shows the previous plan of that id", async () => {
+    // A finished plan of this distance is already in the page's cache, as after a first run.
+    const id = "demo-ironman_70_3";
+    const { user, queryClient } = renderApp("/setup/review", { wizard: completeWizard(25200) });
+    queryClient.setQueryData<JobStatus>(["plan", id], {
+      job_id: id,
+      goal_event_id: "ironman_70_3",
+      status: "done",
+      progress: 1,
+      error: null,
+      result: DEMO_PLANS.ironman_70_3 ?? null,
+    });
+    // Hold the new job's first status until the page has been looked at.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    mockServer.use(
+      http.get(`*/api/plans/${id}`, async () => {
+        await held;
+        return undefined; // fall through to the mock's own handler
+      }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Generate plan" }));
+    expect(await screen.findByText("Loading plan…")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Your plan" })).not.toBeInTheDocument();
+    release();
+    expect(
+      await screen.findByRole("heading", { name: "Building your plan" }),
+    ).toBeInTheDocument();
   });
 
   it("Cancel links back to the review step", async () => {

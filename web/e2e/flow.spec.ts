@@ -149,6 +149,11 @@ test("full flow: onboarding → plan → detail → exports", async ({ page }) =
     expect(download.suggestedFilename()).toBe(`strideopt-plan-${jobId}.${ext}`);
   }
 
+  // A plan link survives a reload (in mock mode too: the job id comes from the race's distance).
+  if (process.env.E2E_REAL !== "1") expect(jobId).toBe("demo-ironman_70_3");
+  await page.reload();
+  await expect(planHeader.getByText("Race: 70.3 triathlon")).toBeVisible();
+
   // No horizontal scroll at phone width.
   if ((page.viewportSize()?.width ?? 1280) <= 375) {
     // A string expression: this tsconfig has no DOM types.
@@ -157,4 +162,15 @@ test("full flow: onboarding → plan → detail → exports", async ({ page }) =
     );
     expect(fits).toBe(true);
   }
+});
+
+test("a shared demo plan link opens that distance's plan in a fresh page", async ({ page }) => {
+  test.skip(process.env.E2E_REAL === "1", "demo plan ids exist only in mock mode");
+  await page.goto("/plans/demo-marathon");
+  await expect(page.getByRole("heading", { level: 1, name: "Your plan", exact: true })).toBeVisible();
+  const planHeader = page.locator("header", { has: page.getByRole("heading", { level: 2 }) });
+  await expect(planHeader.getByText("Race: Marathon")).toBeVisible();
+  await expect(
+    planHeader.getByText("Sample athlete: goal 4:00:00; 10 km run in 50:00."),
+  ).toBeVisible();
 });
