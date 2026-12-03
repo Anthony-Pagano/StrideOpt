@@ -4,9 +4,11 @@
 
 An endurance training schedule optimiser: from a goal race, a goal time and a few benchmarks, one search over every day of the block returns a dated plan of workouts with absolute targets.
 
-![The web app's plan view in demo mode: a 70.3 triathlon plan headed "On track: predicted 5:30 vs goal 5:30", with the sample athlete, the race, the synthetic field, the predicted swim, bike and run splits, and a calendar of the first five weeks of swim, bike, run and brick workouts, each with its duration](docs/images/plan-calendar.png)
+![The web app's plan view in demo mode: a 70.3 triathlon plan headed "On track: predicted 5:30 vs goal 5:30", with the demo note, the sample athlete, the race, the synthetic field, the predicted swim, bike and run splits, and the calendar's weeks 5 to 9 (weeks 1 to 4 not shown) of run, bike, brick and swim workouts, each with its duration, ending with a lighter week 9](docs/images/plan-calendar.png)
 
-*The plan view of the web app's demo: the optimiser's own 70.3 plan for a sample athlete, computed in advance.*
+*The plan view of the web app's demo: the optimiser's own 70.3 plan for a sample athlete, computed in advance, with
+weeks 5–9 of its 10-week calendar. Weeks 1–4, not shown, start light and are mostly single-sport: one 30-minute swim
+in week 1, mostly swims in weeks 2–3 and runs in week 4.*
 
 ## Highlights
 
@@ -14,13 +16,15 @@ An endurance training schedule optimiser: from a goal race, a goal time and a fe
   dynamic programming matched brute force on qualification, total cost and predicted time (by a different
   schedule, tied on all three) in 0.0103 s against 17.6 s: about 1,700 times faster
   ([`benchmarks/report.md`](benchmarks/report.md), section 3).
-- **19.8 times faster, same answer.** The NumPy batch ε-search ran 19.8 times faster than the plain reference
-  implementation on a 14-day block with all 41 catalogue entries, with identical schedules (same section).
-- **A 16-week plan in seconds.** At the API's default ε scale of 2, a 16-week 70.3 block took about 7 s, and an
-  under-trained athlete's 15-week block about 16–21 s (single runs on one laptop,
-  [`api/README.md`](api/README.md)); the coarser boxes cost accuracy, as "Status and limits" explains.
-- **1,032 Python tests and 268 web tests**, plus Playwright end-to-end tests with accessibility checks; CI
-  runs them all on every push to `main` and every pull request.
+- **19.8 times faster, same answer.** At ε scale 1, the NumPy batch ε-search ran 19.8 times faster than the plain
+  reference implementation on a 14-day block with all 41 catalogue entries, with identical schedules (same
+  section).
+- **A 16-week plan in seconds.** At the API's default ε scale of 2, the API's contract example (a 16-week 70.3
+  block, goal 7:00) took about 7 s, and an under-trained athlete's 15-week block about 16–21 s (single runs on
+  one laptop, [`api/README.md`](api/README.md)); the coarser boxes cost accuracy, as "Status and limits"
+  explains.
+- **1,032 Python tests and 268 web tests** at the time of writing, plus Playwright end-to-end tests with
+  accessibility checks; CI runs them all on every push to `main` and every pull request.
 
 ## Overview
 

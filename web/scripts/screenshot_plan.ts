@@ -1,6 +1,8 @@
 // Takes the README's screenshot of the plan calendar: the demo's precomputed 70.3 plan,
 // served by the mock API from a Vite dev server on a free port, at 1280 px wide, written to
-// docs/images/plan-calendar.png at the repository root. Run with plain `node` from web/
+// docs/images/plan-calendar.png at the repository root. It shows the plan's header and weeks
+// FIRST_WEEK to LAST_WEEK of the calendar: the earlier weeks are replaced by one row saying
+// they are not shown, and the image ends after LAST_WEEK. Run with plain `node` from web/
 // (`npm run screenshot`; Node 22+ strips types, so keep to erasable syntax). Repeatable: a
 // fixed plan id, viewport, time zone, locale and colour scheme, and no animations; the output
 // can still differ across machines through their fonts.
@@ -12,8 +14,10 @@ import { chromium } from "@playwright/test";
 import { createServer } from "vite";
 
 const PLAN_ID = "demo-ironman_70_3";
-// Tall enough for the header, the predicted splits and the first five weeks of the calendar.
-const VIEWPORT = { width: 1280, height: 1216 };
+const FIRST_WEEK = 5;
+const LAST_WEEK = 9;
+// The image is clipped from the full page, so the viewport's height does not limit it.
+const VIEWPORT = { width: 1280, height: 1000 };
 const WEB_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = resolve(WEB_DIR, "..", "docs", "images", "plan-calendar.png");
 
@@ -56,8 +60,32 @@ async function main(): Promise<void> {
     await page.evaluate("document.fonts.ready");
     // The heading takes focus on arrival; drop it so no focus ring shows.
     await page.evaluate("document.activeElement && document.activeElement.blur()");
+    // Each calendar week is a <tbody> headed by a rowgroup <th>; weeks before FIRST_WEEK give way
+    // to a single row that says so. A string expression: this tsconfig has no DOM types.
+    await page.evaluate(`(() => {
+      const weeks = [...document.querySelectorAll("tbody")].filter((b) =>
+        b.querySelector("th[scope=rowgroup]"));
+      const hidden = weeks.slice(0, ${String(FIRST_WEEK - 1)});
+      const note = document.createElement("tbody");
+      note.className = "border-t border-gray-300";
+      note.innerHTML = '<tr><td colspan="7" class="p-1 text-sm italic text-gray-700">' +
+        "Weeks 1–${String(FIRST_WEEK - 1)} not shown</td></tr>";
+      hidden[0].before(note);
+      for (const week of hidden) week.remove();
+    })()`);
+    const lastWeek = page.locator("tbody", {
+      has: page.getByText(new RegExp(`^Week ${String(LAST_WEEK)} · `)),
+    });
+    const box = await lastWeek.boundingBox();
+    if (box === null) throw new Error(`week ${String(LAST_WEEK)} is not on the page`);
     await mkdir(dirname(OUT), { recursive: true });
-    await page.screenshot({ path: OUT, animations: "disabled", caret: "hide" });
+    await page.screenshot({
+      path: OUT,
+      fullPage: true,
+      clip: { x: 0, y: 0, width: VIEWPORT.width, height: Math.ceil(box.y + box.height) },
+      animations: "disabled",
+      caret: "hide",
+    });
     console.log(`wrote ${OUT}`);
   } finally {
     await browser.close();
