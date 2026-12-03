@@ -7,6 +7,8 @@ from optimiser.config.loader import ConfigError, load_config
 from optimiser.events.quantiles import Z_MAX, QuantileDistribution
 from optimiser.model.physio_v1 import PhysioEps, PhysioModelV1
 from optimiser.planning.plan import build_problem, replay
+from optimiser.search.batch import solve_batch
+from optimiser.search.dp import solve
 from physio_fixtures import (PINNED, marathon_model, physio_config, physio_inputs, reported_inputs, reported_model,
                              tri_model)
 
@@ -246,6 +248,51 @@ def test_a_start_below_the_curve_still_builds_and_predicts():             # Revi
     trained = m.step(m.initial_state(), DAY, CAT.by_id("run_easy_45")).next_state
     assert m.race_performance(trained) <= m.race_performance(m.overnight(m.initial_state()))
     assert all(k >= 0 for k in m.box_key(m.initial_state(), eps))
+
+def test_a_start_below_the_curve_keeps_training_gains_in_separate_boxes():   # Review Focus 1, fix round 1
+    x = physio_inputs(benchmarks={"run": {"ten_k_seconds": 4500}}, recent_weekly_hours={"swim": 0, "bike": 0, "run": 0})
+    m = PhysioModelV1(x, physio_config())
+    starts = [f + g for f, g in zip(m.z_floor, m.initial_state())]
+    assert max(starts) < -Z_MAX - 0.3                                       # every sport starts below the curve
+    fatigue = (0.0,) * len(m.components)
+    # Before the fix every state below the cap shared box 0. At scale 4 a fitness box is 0.35-0.54 z wide, so
+    # 0.3 cannot change a key there whatever the range; 0.3 is checked at scale 1 and 0.6 at scale 4.
+    for scale, gain in ((1.0, 0.3), (4.0, 0.6)):
+        eps = m.default_eps(scale)
+        assert [lo for lo, _, _ in eps.fitness] == pytest.approx(starts)     # the range reaches down to the start
+        rested, trained = m.box_key((0.0,) * 3 + fatigue, eps), m.box_key((gain,) * 3 + fatigue, eps)
+        assert all(a != b for a, b in zip(rested[:3], trained[:3]))
+    eps = m.default_eps(4.0)
+    p = dataclasses.replace(build_problem(x, m), num_days=7)
+    got, ref = solve_batch(p, eps), solve(p, "eps", eps)
+    assert (got.schedule, got.meta.labels_per_layer) == (ref.schedule, ref.meta.labels_per_layer)
+    assert got.total_cost == pytest.approx(ref.total_cost, rel=1e-9, abs=1e-12)
+    assert got.predicted_seconds == pytest.approx(ref.predicted_seconds, rel=1e-12)
+
+def test_the_box_range_starts_at_the_models_own_floor_plus_initial_fitness():
+    # a model whose reference volume differs from the one prepare_inputs used: the range follows the model
+    reference = PINNED["reference_weekly_hours"] | {"ironman_70_3": {"swim": 3, "bike": 6, "run": 4}}
+    x = physio_inputs()
+    m = PhysioModelV1(x, physio_config(reference_weekly_hours=reference))
+    eps = m.default_eps(1.0)
+    for i, (sport, dist, minutes) in enumerate(zip(m.sports, m._sport_curve, (1, 2, 2))):
+        start = m.z_floor[i] + m.initial_state()[i]
+        assert start == pytest.approx(x.baseline.sports[sport].potential_z - m.readiness.deficit()[i], abs=1e-12)
+        assert start < x.baseline.sports[sport].potential_z - x.baseline.sports[sport].deficit_z   # not the inputs' deficit
+        lo, hi, width = eps.fitness[i]
+        assert lo == pytest.approx(dist.time_to_z(dist.z_to_time(start) * 1.05), abs=1e-12)
+        assert width == pytest.approx(minutes / dist.minutes_per_z(start), rel=1e-12)
+
+def test_a_single_sport_athlete_with_no_recent_training():
+    x = physio_inputs(goal_event_id="synthetic-marathon", goal_time_seconds=13000,
+                      recent_weekly_hours={"swim": 0, "bike": 0, "run": 0})
+    m = PhysioModelV1(x, physio_config())
+    assert m.initial_state() == (0.0, 0.0, 0.0)
+    assert m.race_performance(m.initial_state()) == pytest.approx(x.baseline_finish_seconds, abs=1e-6)
+    assert x.baseline.sports["run"].deficit_z == m.readiness.reference[0] > 0
+    ((lo, hi, width),) = m.default_eps(1.0).fitness
+    assert lo <= m.z_floor[0] < hi and width > 0
+    assert m.box_key(m.initial_state(), m.default_eps(1.0))[0] >= 0
 
 def test_marathon_prediction():
     m = marathon_model()

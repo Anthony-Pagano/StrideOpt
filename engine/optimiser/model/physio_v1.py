@@ -202,15 +202,18 @@ class PhysioModelV1:
         self._sport_curve = tuple(segments[event.segment_for(s)] for s in self.sports)
         self._transition_s = {k: float(v) for k, v in inputs.transition_seconds.items()}
         ranges, per_z = [], []
-        for sport, dist in zip(self.sports, self._sport_curve):
+        for sport, dist, deficit in zip(self.sports, self._sport_curve, self.readiness.deficit()):
             # floor + fitness runs from the day-0 ability (before carry-over) up to the potential, so the range
-            # reaches from `slower` below the first to `faster` beyond the second; neither depends on the block
+            # reaches from `slower` below the first to `faster` beyond the second; neither depends on the block.
+            # The deficit is the model's own (its config), so the start is floor + initial fitness.
             base = inputs.baseline.sports[sport]
-            start_z = base.potential_z - base.deficit_z
+            start_z = base.potential_z - deficit
             mpz = dist.minutes_per_z(start_z)
             if not mpz > 0.0:
                 raise ValueError(f"the {sport} time curve is flat at the baseline, so it cannot size a box")
-            lo = dist.time_to_z(dist.z_to_time(start_z) * (1.0 + self._box_slower_pct / 100.0))
+            # the time curve stops at the slowest 1 %: a start below it keeps its own z as the bottom of the
+            # range, or every state between the start and the cap would share box 0
+            lo = min(dist.time_to_z(dist.z_to_time(start_z) * (1.0 + self._box_slower_pct / 100.0)), start_z)
             hi = dist.time_to_z(base.potential_split_s * (1.0 - self._box_faster_pct / 100.0))
             ranges.append((lo, hi))
             per_z.append(mpz)

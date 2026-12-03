@@ -159,7 +159,7 @@ def test_at_or_above_reference_nothing_changes():                       # accept
         assert sum(v.split_s for v in b.sports.values()) == 18601.578420105623
 
 @given(hours=st.tuples(*[st.floats(0, 12)] * 3), extra=st.tuples(*[st.floats(0, 3)] * 3),
-       missing=st.sampled_from([None, "bike", "swim"]))
+       missing=st.sampled_from([None, "bike", "swim", "run"]))
 def test_more_recent_hours_is_never_slower(hours, extra, missing):      # acceptance 3
     anchors = {"bike": 250, "run": REPORTED["anchors"].run_threshold_speed_mps, "swim": REPORTED["anchors"].css_speed_mps}
     if missing is not None:
@@ -177,10 +177,27 @@ def test_no_jump_at_the_reference_volume_or_at_zero_hours():            # accept
     no_bike = REPORTED["anchors"]
     zero = {"swim": 1, "bike": 0, "run": 0}
     assert finish(no_bike, zero | {"bike": 1e-6}) <= finish(no_bike, zero) < finish(no_bike, zero | {"bike": 1e-6}) + 1.0
+    # continuous but steep near 0 hours (design, Known limits): 0.05 h a week moves the finish by 127.7 s today; the
+    # bound guards against a jump, not against the steepness
+    assert finish(no_bike, zero | {"bike": 0.05}) <= finish(no_bike, zero) < finish(no_bike, zero | {"bike": 0.05}) + 150
     # a missing bike benchmark at the bike reference: the potential moves from the beginner side to today's rule
     below = REFERENCE_703 | {"bike": REFERENCE_703["bike"] - 1e-6}
     above = REFERENCE_703 | {"bike": REFERENCE_703["bike"] + 1e-6}
     assert finish(no_bike, above) <= finish(no_bike, below) < finish(no_bike, above) + 1.0
+
+def test_zero_hours_in_one_sport_and_far_above_the_reference_in_another():
+    b = compute_baseline(TRAINED, fixture_distributions("synthetic-703", "M", "18-24"), physio_config(),
+                         RecentWeeklyHours(swim=0, bike=20, run=3))
+    r = b.readiness
+    assert r.sports == ("swim", "bike", "run") and r.now[0] == 0.0          # nothing transfers into swimming
+    assert r.now[1] > r.reference[1] and r.now[2] > r.reference[2]           # 20 h of cycling also lifts the run
+    # deficit = max(0, reference − now): the whole reference fitness in swimming, none where training is above it
+    assert [b.sports[s].deficit_z for s in r.sports] == [r.reference[0], 0.0, 0.0]
+    # carry-over = Σ earlier legs carryover[t][s] × shortfall_t; the swim shortfall is 1, the bike's 0:
+    # bike 0.1 × 1 = 0.1, run 0.0 × 1 + 0.6 × 0 = 0
+    assert [b.sports[s].carryover_z for s in r.sports] == [0.0, 0.1, 0.0]
+    for s in r.sports:
+        assert b.sports[s].z == b.sports[s].potential_z - b.sports[s].deficit_z - b.sports[s].carryover_z
 
 # A missing bike benchmark at or above the reference volume: the code before this branch, captured as literals
 # (sport: z, split_s, anchor, extrapolated, clamped, benchmark_split_s) on fixture M 18-24 with physio_config().
