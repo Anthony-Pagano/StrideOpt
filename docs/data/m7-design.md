@@ -79,7 +79,7 @@ Rows are mapped as follows:
 - A new entry point reads the selected races from the cache, creates their events, writes the normalised CSV and calls `ingest_results` once per event type.
 - `python -m optimiser.events.ingest --sources zenodo_ironman zenodo_marathons --event-types ironman_70_3 marathon --db PATH`.
 
-**Real versus fixture.** They are separate database files. `events build-fixture` is unchanged; the real DB is built by the command above into a gitignored path. Whichever path a command is given is the data it uses.
+**Real versus fixture.** They are separate database files. `events build-fixture` is unchanged; the real DB is built by the command above into a gitignored path. Whichever path a command is given is the data it uses. A real ingest into the fixture database now replaces that distance's synthetic race, so `cli/examples/profile_703*.json` (which name `synthetic-703`) then fail with "unknown event" on that database: use `--db` with a fixture database for the examples, or the generic id `ironman_70_3`.
 
 **Quality report (`docs/data/quality-report.md`, generated, committed).** Counts only. Per race and stratum: n, exclusions by reason, and p10/p50/p90 per segment, with strata under `min_n` flagged as falling back to the pooled curve.
 

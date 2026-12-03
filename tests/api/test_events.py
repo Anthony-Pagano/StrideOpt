@@ -72,6 +72,25 @@ def test_old_database_without_generic_rows_lists_its_events(api_settings, tmp_pa
     assert not any(e.generic for e in events)
 
 
+def test_startup_warns_once_when_the_database_has_no_generic_race(api_settings, tmp_path, caplog):
+    settings = _copy_db_without(tmp_path, api_settings, generic=False)
+    with caplog.at_level(logging.WARNING, logger="api.main"):
+        with TestClient(create_app(settings)) as c:
+            assert c.get("/api/events").status_code == 200
+    warnings = [rec for rec in caplog.records if rec.name == "api.main"]
+    assert [rec.levelno for rec in warnings] == [logging.WARNING]
+    assert warnings[0].getMessage() == (
+        f"events database {settings.events_db} has no generic race (it was built before generic "
+        f"races existed); rebuild it with: uv run optimiser events build-fixture --db {settings.events_db}")
+
+
+def test_startup_does_not_warn_on_a_database_with_generic_races(api_settings, caplog):
+    with caplog.at_level(logging.WARNING, logger="api.main"):
+        with TestClient(create_app(api_settings)):
+            pass
+    assert not [rec for rec in caplog.records if rec.name == "api.main"]
+
+
 def test_event_without_a_field_is_still_listed(api_settings, tmp_path):
     settings = _copy_db_without(tmp_path, api_settings, generic=True, pooled=False)
     with TestClient(create_app(settings)) as c:

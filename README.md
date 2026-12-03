@@ -2,8 +2,9 @@
 
 StrideOpt plans an entire endurance training block in one go. You give it a goal race and time, the dates of the
 block, a weekly hours ceiling and a few fitness benchmarks; it returns one dated plan in which every day is either
-rest or a single workout with its structure, duration and absolute targets (power, pace or swim speed). It handles
-swimming, cycling, running and any combination, with a 70.3 triathlon as the first use case. Behind it are a
+rest or a single workout with its structure, duration and absolute targets (power, pace or swim speed). The model
+covers swimming, cycling and running; the races offered today are a 70.3 triathlon, the first use case, and three
+running distances (10 km, half marathon, marathon). Behind it are a
 physiological model of fitness and fatigue and a dynamic-programming search over every day of the block, with an
 exact mode checked against brute force and benchmarks that report what was measured and nothing more.
 
@@ -62,6 +63,9 @@ mkdir -p data
 uv run optimiser events build-fixture --db data/events.sqlite3
 uv run uvicorn api.main:app --port 8000
 ```
+
+A database built before generic races existed should be rebuilt with
+`uv run optimiser events build-fixture --db data/events.sqlite3`; this keeps existing plans working.
 
 In a second terminal, start the web app on <http://localhost:5173> against that API:
 
@@ -122,8 +126,8 @@ uv run pytest -q
 cd web && npm test
 ```
 
-At the time of writing these run 1,016 Python tests (plus one strict expected failure that records the ε-mode
-limit below) and 208 web tests. The web app also has Playwright end-to-end tests; see
+At the time of writing these run 1,029 Python tests (plus one strict expected failure that records the ε-mode
+limit below) and 217 web tests. The web app also has Playwright end-to-end tests; see
 [`web/README.md`](web/README.md).
 
 [`benchmarks/report.md`](benchmarks/report.md) is generated, never hand-edited. It measures run time and memory

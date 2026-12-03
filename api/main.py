@@ -180,11 +180,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         catalogue = load_catalogue()
         try:
             # Startup check only: routes open their own engine per request (events_session).
-            open_db(settings.events_db, create=False).dispose()
+            with events_session(settings.events_db) as session:
+                has_generic = bool(list_events(session, generic_only=True))
         except NotAnEventsDatabase as exc:
             raise RuntimeError(
                 f"{exc}. Build one with: uv run optimiser events build-fixture --db {settings.events_db}"
             ) from exc
+        if not has_generic:
+            logger.warning(
+                "events database %s has no generic race (it was built before generic races "
+                "existed); rebuild it with: uv run optimiser events build-fixture --db %s",
+                settings.events_db, settings.events_db,
+            )
         store = JobStore(settings.jobs_db)
         store.fail_unfinished(RESTARTED, time.time())
         app.state.config = config
