@@ -45,6 +45,15 @@ def test_contract_example_profile_runs_to_done(client):
     assert result.search_meta.eps_scale == 8
 
 
+def test_strata_and_a_plan_for_a_generic_race(client):
+    strata = client.get("/api/events/ironman_70_3/strata").json()
+    assert strata["genders"] and strata["age_groups"]
+    job_id = post_plan(client, profile_body(goal_event_id="ironman_70_3"))
+    body = wait_for(client, job_id)
+    assert body["status"] == "done", body
+    assert len(PlanResultOut.model_validate(body["result"]).days) == 7
+
+
 def test_status_progression(client):
     job_id = post_plan(client, profile_body())
     seen: list[dict] = []

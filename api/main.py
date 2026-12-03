@@ -12,6 +12,7 @@ from concurrent.futures.process import BrokenProcessPool
 from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -44,7 +45,9 @@ from optimiser.events.db import (
     DistributionNotFound,
     EventNotFound,
     NotAnEventsDatabase,
+    field_info,
     get_event_distributions,
+    is_generic,
     list_events,
     open_db,
 )
@@ -220,18 +223,30 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return HealthOut(status="ok")
 
     @app.get("/api/events", response_model=list[EventOut])
-    def events() -> list[EventOut]:
+    def events(all: Literal["true", "false"] = "false") -> list[EventOut]:
         with events_session(settings.events_db) as session:
-            return [
-                EventOut(
+            listed = list_events(session, generic_only=all == "false")
+            if not listed:  # a database built before generic races: list what it has
+                listed = list_events(session)
+            out = []
+            for e in listed:
+                try:
+                    field = field_info(session, e.id)
+                except DistributionNotFound:
+                    field = None
+                out.append(EventOut(
                     id=e.id,
                     name=e.name,
                     event_type=e.event_type,
                     location=e.location,
                     sports=list(event_type(e.event_type).sports),
-                )
-                for e in list_events(session)
-            ]
+                    generic=is_generic(e),
+                    field_source=field.source if field else "",
+                    field_synthetic=field.synthetic if field else False,
+                    field_races=field.races if field else 0,
+                    field_years=field.years if field else "",
+                ))
+            return out
 
     @app.get("/api/events/{event_id}/strata", response_model=StrataOut)
     def strata(event_id: str, request: Request) -> StrataOut:

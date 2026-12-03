@@ -27,6 +27,11 @@ class EventOut(_Model):
     event_type: str
     location: str
     sports: list[str]
+    generic: bool
+    field_source: str
+    field_synthetic: bool
+    field_races: int
+    field_years: str
 
 
 class StrataOut(_Model):

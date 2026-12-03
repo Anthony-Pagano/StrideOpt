@@ -44,7 +44,7 @@ A non-numeric value or one that is 0 or less stops startup with a message naming
 | Method and path | Result |
 |---|---|
 | `GET /api/health` | `{"status": "ok"}` |
-| `GET /api/events` | Events: `id`, `name`, `event_type`, `location`, `sports`. |
+| `GET /api/events` | The generic races (one per distance), or every event if the database has none. `?all=true` lists every event, generic ones first; `?all=` takes only `true` or `false` (else 422). Fields: `id`, `name`, `event_type`, `location`, `sports`, `generic`, `field_source`, `field_synthetic`, `field_races`, `field_years`. |
 | `GET /api/events/{id}/strata` | `{"genders": [...], "age_groups": [...]}`, only values the events DB can plan for. Unknown id: 404. |
 | `POST /api/plans` | Validates the profile, creates a job, returns `202 {"job_id"}`. |
 | `GET /api/plans/{id}` | Status, `progress` (0 to 1), `error`, and `result` when done. Unknown id: 404. |
@@ -58,6 +58,20 @@ in the server log).
 
 `gender` is `male` or `female` (mapped to the engine's `M`/`F`). `POST` runs the engine's `prepare_inputs` once
 before creating the job, so an unplannable stratum or benchmark gives a 422 now, not a failed job later.
+
+## Generic races
+
+A generic race is one per distance whose id is the event type's name (`10k`, `half_marathon`, `ironman_70_3`,
+`marathon`); it is compared against the pooled curve of every result of that distance in the events DB. Its id
+works as `goal_event_id` like any other. By default `GET /api/events` lists only generic races; if the database
+has none (one built before they existed) it lists every event, each with `generic: false`. Every event carries a
+description of the field behind its type's pooled curve: `field_source` is the source text of the curves (several
+are joined with `; `), `field_synthetic` is true when that source is the synthetic fixture, `field_races` counts
+the specific races of the type that have results, and `field_years` lists the years the curves cover (for example
+`"2025"` or `"2015,2016,2017"`). When the type has no pooled curve the event is still listed, with `field_source`
+empty, `field_synthetic` false, `field_races` 0 and `field_years` empty: those values mean "no field", not
+"real data". A job whose race has been removed from the database since it was queued fails with
+"unknown event 'ID'".
 
 ## Jobs
 

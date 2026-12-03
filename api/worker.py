@@ -12,7 +12,7 @@ from api.jobs import JobStore
 from api.settings import Settings
 from optimiser.catalogue.schema import load_catalogue
 from optimiser.config.loader import load_config
-from optimiser.events.db import open_db
+from optimiser.events.db import EventNotFound, open_db
 from optimiser.planning.plan import make_plan
 from optimiser.profile.schema import Profile
 from optimiser.search.problem import NoFeasibleSchedule
@@ -71,6 +71,8 @@ def run_job(job_id: str, settings: Settings) -> None:
             store.finish_failed(job_id, f"timed out after {settings.job_timeout_s:g} s", time.time())
         except NoFeasibleSchedule as e:
             store.finish_failed(job_id, f"no feasible schedule: {e}", time.time())
+        except EventNotFound as e:  # an ingest can remove a race while its job is queued
+            store.finish_failed(job_id, str(e), time.time())
         except Exception:
             logger.exception("planning job %s failed", job_id)
             store.finish_failed(job_id, "internal error while planning", time.time())
