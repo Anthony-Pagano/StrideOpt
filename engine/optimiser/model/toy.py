@@ -13,6 +13,7 @@ class ToyWorkout:
     duration_min: int
     gain: float
     load: float
+    sport: str = "toy"      # the key of a session cap in the search's week rules (spec §7.2.1)
 
 
 @dataclass(frozen=True)
@@ -32,6 +33,7 @@ class ToyModel:
     race_fatigue_penalty_s: float
     initial_fitness: float
     initial_fatigue: float
+    chronic_minutes_per_fitness: float = 15.0
 
     def initial_state(self, profile: Any, event: Any) -> ToyState:
         return (self.initial_fitness, self.initial_fatigue)
@@ -44,6 +46,11 @@ class ToyModel:
             return StepResult(False, None, 0.0)
         new_fit = min(self.fitness_cap, max(0, fit - self.fitness_decay) + workout.gain)
         return StepResult(True, (new_fit, new_fat), new_fat)
+
+    def chronic_weekly_minutes(self, state: ToyState) -> float:
+        """Weekly minutes the state's fitness stands for: linear in fitness, so non-decreasing in it, as the
+        search's week cap needs (spec §7.2.1). A test rule for checking the week cap, not physiology."""
+        return self.chronic_minutes_per_fitness * state[0]
 
     def overnight(self, state: ToyState) -> ToyState:
         fit, fat = state

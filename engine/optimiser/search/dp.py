@@ -5,9 +5,11 @@ from typing import Any, Literal
 
 import numpy as np
 
-from optimiser.search.labels import Candidate, prune_eps, prune_exact
+from optimiser.search.labels import Candidate, final_pick, prune_eps, prune_exact
 from optimiser.search.problem import (
-    NoFeasibleSchedule, SearchMeta, SearchProblem, SearchResult)
+    NoFeasibleSchedule, SearchMeta, SearchProblem, SearchResult, empty_layer_message, monday_of, rule_text)
+
+_STAGES = ("session_cap", "ceiling", "week_cap", "model")     # the per-workout checks of spec §7.2, in order
 
 
 def solve(problem: SearchProblem,
@@ -35,35 +37,60 @@ def solve(problem: SearchProblem,
     codes: list[np.ndarray] = []
     sizes: list[int] = []
 
+    rules = problem.rules
+    week_capped = False             # the week cap refused a workout earlier this week (for the error message)
+
     for d in range(d_total):
         day = problem.start_date + timedelta(days=d)
+        if day.weekday() == 0:
+            week_capped = False
+        fraction = rules.week_cap_fraction[d] if rules is not None else None
+        session_caps = rules.session_cap_minutes[d] if rules is not None else None
+        too_long = [session_caps is not None and session_caps.get(w.sport) is not None
+                    and w.duration_min > session_caps[w.sport] for w in problem.workouts]
+        passed = [0] * len(_STAGES)
         cands: list[Candidate] = []
         for i, label in enumerate(layer):
+            chronic = None
             for c, w in enumerate(problem.workouts):
-                week_units = label.week_units + units[c]
-                if week_units > ceiling:
+                if too_long[c]:                                     # 1. late long-session cap
                     continue
-                r = model.step(label.state, day, w)
+                passed[0] += 1
+                week_units = label.week_units + units[c]
+                if week_units > ceiling:                            # 2. weekly ceiling
+                    continue
+                passed[1] += 1
+                if fraction is not None and units[c] > 0:           # 3. week cap, from the state before the step
+                    if chronic is None:
+                        chronic = model.chronic_weekly_minutes(label.state)
+                    if not week_units * 15 <= fraction * chronic:
+                        week_capped = True
+                        continue
+                passed[2] += 1
+                r = model.step(label.state, day, w)                 # 4. the model
                 if not r.feasible:
                     continue
+                passed[3] += 1
                 cands.append(Candidate(r.next_state, week_units, label.cost + r.cost, i, c))
+        cause = next((rule for rule, n in zip(_STAGES, passed) if n == 0), None)
 
-        if day.weekday() == 6:              # Sunday closes the calendar week
-            if d >= 6:                      # its Monday is a slot, so the week is full
-                cands = [c for c in cands if c.week_units > 0]
-            cands = [c._replace(week_units=0) for c in cands]
+        if day.weekday() == 6 or d == d_total - 1:              # 5. the week closes (spec §7.2 step 6)
+            minimum = rules.min_week_units.get(monday_of(day), 0) if rules is not None else 0
+            if minimum > 0 and cands:
+                cands = [c for c in cands if c.week_units >= minimum]
+                if not cands:
+                    cause = "minimum"
+            if day.weekday() == 6:
+                if d >= 6 and cands:                            # its Monday is a slot, so the week is full
+                    cands = [c for c in cands if c.week_units > 0]
+                    if not cands:
+                        cause = "one_session"
+                cands = [c._replace(week_units=0) for c in cands]
 
         layer = prune_exact(cands, model) if mode == "exact" else prune_eps(cands, model, eps)
         if not layer:
-            if mode == "eps":
-                raise NoFeasibleSchedule(
-                    f"eps mode found no schedule satisfying the feasibility, weekly-ceiling and "
-                    f"one-session-per-full-week rules up to {day.isoformat()}; eps merging can "
-                    f"discard the only labels able to meet the weekly rules, so exact mode "
-                    f"(or a finer eps) may find one")
-            raise NoFeasibleSchedule(
-                f"no schedule satisfies the feasibility, weekly-ceiling and "
-                f"one-session-per-full-week rules up to {day.isoformat()}")
+            raise NoFeasibleSchedule(empty_layer_message(
+                rule_text(problem, cause, day, week_capped), day, mode == "eps"))
 
         parents.append(np.fromiter((c.parent for c in layer), dtype=np.uint32, count=len(layer)))
         codes.append(np.fromiter((c.code for c in layer), dtype=np.uint8, count=len(layer)))
@@ -71,15 +98,10 @@ def solve(problem: SearchProblem,
         if progress is not None:
             progress(d + 1, d_total)
 
-    best_key: tuple | None = None
-    best = 0
-    best_time = 0.0
-    for i, label in enumerate(layer):
-        time_s = model.race_performance(model.overnight(label.state), problem.event, problem.stratum)
-        key = ((0, label.cost, time_s) if time_s <= problem.goal_seconds
-               else (1, time_s, label.cost))
-        if best_key is None or key < best_key:
-            best_key, best, best_time = key, i, time_s
+    times = [model.race_performance(model.overnight(label.state), problem.event, problem.stratum)
+             for label in layer]
+    best, qualified = final_pick(times, [label.cost for label in layer], problem.goal_seconds,
+                                 rules.pick_tolerance if rules is not None else 0.0)
 
     chosen: list[int] = []
     idx = best
@@ -89,8 +111,8 @@ def solve(problem: SearchProblem,
     chosen.reverse()
 
     return SearchResult(
-        qualified=best_key[0] == 0,
-        predicted_seconds=best_time,
+        qualified=qualified,
+        predicted_seconds=times[best],
         total_cost=layer[best].cost,
         schedule=tuple(problem.workouts[c].id for c in chosen),
         meta=SearchMeta(mode=mode, eps=repr(eps) if mode == "eps" else None, layers=d_total,

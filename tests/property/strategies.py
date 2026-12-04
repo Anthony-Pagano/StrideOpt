@@ -3,8 +3,10 @@ from datetime import date, timedelta
 from hypothesis import strategies as st
 from hypothesis.strategies import SearchStrategy
 
+import dataclasses
+
 from optimiser.model.toy import ToyModel, ToyState, ToyWorkout
-from optimiser.search.problem import SearchProblem
+from optimiser.search.problem import SearchProblem, WeekRules
 
 
 @st.composite
@@ -91,3 +93,41 @@ def full_week_toy_problems(draw) -> SearchProblem:
         goal_seconds=1000 + draw(st.integers(-60, 20)),
         initial_state=model.initial_state(None, None),
     )
+
+
+@st.composite
+def week_rules(draw, start: date, num_days: int, sports: tuple[str, ...], max_min_units: int,
+               fractions: tuple[float, ...]) -> WeekRules:
+    """Random week rules for a block: each slot may carry a week cap and session caps, each week a minimum."""
+    mondays = sorted({start + timedelta(days=d) - timedelta(days=(start + timedelta(days=d)).weekday())
+                      for d in range(num_days)})
+    minimums = {m: draw(st.integers(0, max_min_units)) for m in mondays if draw(st.booleans())}
+    # about one slot in three carries a week cap, and one in three session caps
+    cap_fraction = tuple(draw(st.sampled_from((None, None) + fractions)) if draw(st.booleans()) else None
+                         for _ in range(num_days))
+    session_caps = tuple(
+        draw(st.dictionaries(st.sampled_from(sports), st.integers(0, 8).map(lambda u: u * 15), min_size=1))
+        if draw(st.integers(0, 2)) == 0 else None
+        for _ in range(num_days))
+    return WeekRules(min_week_units=minimums, week_cap_fraction=cap_fraction,
+                     session_cap_minutes=session_caps,
+                     pick_tolerance=draw(st.sampled_from([0.0, 0.0, 0.005, 0.01, 0.05])))
+
+
+@st.composite
+def toy_problems_with_rules(draw, max_days: int, max_k: int) -> SearchProblem:
+    """`toy_problems` with random week rules, tight enough to decide: minimums up to 2 h (never above the
+    ceiling, as the caller caps them), week caps from a fifth to one and a half times the chronic minutes
+    (15 per unit of toy fitness), session caps of 0 to 2 h."""
+    problem = draw(toy_problems(max_days, max_k))
+    rules = draw(week_rules(problem.start_date, problem.num_days, ("toy",),
+                            max_min_units=min(8, problem.ceiling_units), fractions=(0.2, 0.5, 0.8, 1.0, 1.5)))
+    return dataclasses.replace(problem, rules=rules)
+
+
+@st.composite
+def full_week_toy_problems_with_rules(draw) -> SearchProblem:
+    problem = draw(full_week_toy_problems())
+    rules = draw(week_rules(problem.start_date, problem.num_days, ("toy",),
+                            max_min_units=min(6, problem.ceiling_units), fractions=(0.2, 0.5, 0.8, 1.0, 1.5)))
+    return dataclasses.replace(problem, rules=rules)

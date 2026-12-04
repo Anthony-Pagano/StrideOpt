@@ -1,13 +1,78 @@
-from collections.abc import Sequence
+import math
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
-from typing import Any
+from typing import Any, NamedTuple
 
 from optimiser.model.interface import AthleteModel, WorkoutLike
 
 
 class NoFeasibleSchedule(Exception):
-    """No schedule satisfies the feasibility, weekly-ceiling and one-session-per-full-week rules."""
+    """No schedule satisfies the plan rules (spec §7.2); the message names the rule that ended the search."""
+
+
+@dataclass(frozen=True)
+class WeekRules:
+    """The calendar rules of spec §7.2.1, every value precomputed by the caller.
+
+    `min_week_units` maps the Monday of a calendar week to the least total, in 15-min units, the week
+    must reach when it closes (its Sunday, or the block's last day); a week with no entry has none.
+    `week_cap_fraction` and `session_cap_minutes` hold one entry per slot: `None`, or the fraction of
+    the chronic weekly minutes of the state before the step that the week's total may not exceed, or
+    a session cap in minutes per sport (keyed by `workout.sport`; a sport with no key is not capped).
+    `pick_tolerance` is the relative tolerance of the final pick when no plan reaches the goal (§7.5).
+    """
+    min_week_units: Mapping[date, int]
+    week_cap_fraction: tuple[float | None, ...]
+    session_cap_minutes: tuple[Mapping[str, int] | None, ...]
+    pick_tolerance: float
+
+    def __post_init__(self) -> None:
+        for monday, units in self.min_week_units.items():
+            if not isinstance(monday, date) or monday.weekday() != 0:
+                raise ValueError(f"min_week_units must be keyed by Mondays, got {monday!r}")
+            if isinstance(units, bool) or not isinstance(units, int) or units < 0:
+                raise ValueError(f"min_week_units must be non-negative integers, got {units!r} for {monday}")
+        for f in self.week_cap_fraction:
+            if f is not None and (isinstance(f, bool) or not isinstance(f, (int, float))
+                                  or not math.isfinite(f) or f < 0):
+                raise ValueError(f"week_cap_fraction entries must be None or finite and >= 0, got {f!r}")
+        for caps in self.session_cap_minutes:
+            for sport, cap in (caps or {}).items():
+                if isinstance(cap, bool) or not isinstance(cap, int) or cap < 0:
+                    raise ValueError(
+                        f"session_cap_minutes must be non-negative integers, got {cap!r} for {sport!r}")
+        t = self.pick_tolerance
+        if isinstance(t, bool) or not isinstance(t, (int, float)) or not math.isfinite(t) or t < 0:
+            raise ValueError(f"pick_tolerance must be finite and >= 0, got {t!r}")
+
+
+class TaperWeek(NamedTuple):
+    monday: date
+    slots: int              # the week's days in the block before race day
+    race_week: bool         # the last taper week
+
+
+def taper_weeks(start_date: date, race_day: date, taper_days: int) -> tuple[TaperWeek, ...]:
+    """The calendar weeks that intersect the `taper_days` days before race day, in order (spec §7.2.1).
+
+    Only weeks holding a slot (a day in [start_date, race_day)) are listed; the last is race week.
+    """
+    if taper_days < 1:
+        raise ValueError(f"taper_days must be at least 1, got {taper_days}")
+    first = max(start_date, race_day - timedelta(days=taper_days))
+    if first >= race_day:
+        return ()
+    monday = first - timedelta(days=first.weekday())
+    weeks: list[TaperWeek] = []
+    while monday < race_day:
+        days = [monday + timedelta(days=i) for i in range(7)]
+        slots = sum(start_date <= day < race_day for day in days)
+        if slots:
+            weeks.append(TaperWeek(monday, slots, False))
+        monday += timedelta(days=7)
+    weeks[-1] = weeks[-1]._replace(race_week=True)
+    return tuple(weeks)
 
 
 @dataclass(frozen=True)
@@ -21,6 +86,7 @@ class SearchProblem[S, W: WorkoutLike]:
     initial_state: S
     event: Any = None
     stratum: Any = None
+    rules: WeekRules | None = None     # None: no week rules (spec §7.2.1)
 
     def __post_init__(self) -> None:
         if self.num_days < 1:
@@ -39,6 +105,11 @@ class SearchProblem[S, W: WorkoutLike]:
                     f"got {w.duration_min} for workout {w.id!r}")
         if self.ceiling_minutes < 0:
             raise ValueError(f"ceiling_minutes must be non-negative, got {self.ceiling_minutes}")
+        if self.rules is not None:
+            for name in ("week_cap_fraction", "session_cap_minutes"):
+                n = len(getattr(self.rules, name))
+                if n != self.num_days:
+                    raise ValueError(f"rules.{name} must have one entry per slot ({self.num_days}), got {n}")
 
     @property
     def ceiling_units(self) -> int:
@@ -64,12 +135,46 @@ class SearchResult:
     meta: SearchMeta
 
 
+def monday_of(day: date) -> date:
+    """The Monday of the calendar week holding `day`."""
+    return day - timedelta(days=day.weekday())
+
+
 def weekly_minutes(problem: SearchProblem, schedule: Sequence[str]) -> list[tuple[date, int]]:
     """(Monday of the week, minutes used) for each calendar week touched by the block, in order."""
     minutes = {w.id: w.duration_min for w in problem.workouts}
     weeks: dict[date, int] = {}
     for d, wid in enumerate(schedule):
         day = problem.start_date + timedelta(days=d)
-        monday = day - timedelta(days=day.weekday())
+        monday = monday_of(day)
         weeks[monday] = weeks.get(monday, 0) + minutes[wid]
     return list(weeks.items())
+
+
+def rule_text(problem: SearchProblem, rule: str, day: date, capped_week: bool = False) -> str:
+    """The plan rule `rule` as an error message names it, for the week (or slot) of `day`."""
+    week = monday_of(day).isoformat()
+    if rule == "session_cap":
+        return f"the late long-session cap on {day.isoformat()}"
+    if rule == "ceiling":
+        return f"the weekly ceiling of {problem.ceiling_units * 15} min in the week of {week}"
+    if rule == "week_cap":
+        return f"the taper cap for the week of {week}"
+    if rule == "model":
+        return f"the athlete model's feasibility rules on {day.isoformat()}"
+    if rule == "minimum":
+        units = problem.rules.min_week_units.get(monday_of(day), 0) if problem.rules else 0
+        text = f"the weekly minimum of {units * 15} min for the week of {week}"
+        return text + (" (the taper cap refused workouts that week)" if capped_week else "")
+    if rule == "one_session":
+        return f"the one-session-per-full-week rule for the week of {week}"
+    raise ValueError(f"unknown rule {rule!r}")
+
+
+def empty_layer_message(cause: str, day: date, eps_mode: bool) -> str:
+    """The `NoFeasibleSchedule` message of a layer the rule `cause` (from `rule_text`) emptied."""
+    if eps_mode:
+        return (f"eps mode found no schedule satisfying the plan rules up to {day.isoformat()}: "
+                f"{cause} left no partial plan; eps merging can discard the only labels able to meet "
+                f"the weekly rules, so exact mode (or a finer eps) may find one")
+    return f"no schedule satisfies the plan rules up to {day.isoformat()}: {cause} left no partial plan"

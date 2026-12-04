@@ -9,6 +9,7 @@ from optimiser.model.physio_v1 import PhysioModelV1
 from optimiser.search.batch import check_parent_index, solve_batch
 from optimiser.search.dp import solve
 from optimiser.search.problem import NoFeasibleSchedule, SearchProblem
+from strategies import week_rules
 from physio_fixtures import PINNED, marathon_model, physio_config, physio_inputs, reported_inputs, reported_model, tri_model
 from toy_fixtures import tiny_problem
 
@@ -89,6 +90,32 @@ def test_batch_search_reproduces_the_reference_search(case):
     assert got.total_cost == pytest.approx(ref.total_cost, rel=1e-9, abs=1e-12)
     assert got.predicted_seconds == pytest.approx(ref.predicted_seconds, rel=1e-12)
     assert got.meta.eps == ref.meta.eps
+    assert simulate(problem, got.schedule) == pytest.approx((got.total_cost, got.predicted_seconds), rel=1e-9, abs=1e-9)
+
+@st.composite
+def problems_with_rules(draw):
+    """`problems()` with random week rules: week caps from a tenth to the whole of the chronic minutes, session
+    caps per sport, minimums up to 4 h (never above the ceiling) and a pick tolerance."""
+    problem, eps = draw(problems())
+    rules = draw(week_rules(problem.start_date, problem.num_days, ("swim", "bike", "run", "brick"),
+                            max_min_units=min(16, problem.ceiling_units), fractions=(0.1, 0.3, 0.5, 0.8, 1.0)))
+    return dataclasses.replace(problem, rules=rules), eps
+
+@settings(max_examples=120, deadline=None)
+@given(problems_with_rules())
+def test_batch_search_reproduces_the_reference_search_with_week_rules(case):
+    problem, eps = case
+    try:
+        ref = solve(problem, "eps", eps)
+    except NoFeasibleSchedule as exc:
+        with pytest.raises(NoFeasibleSchedule) as raised:
+            solve_batch(problem, eps)
+        assert str(raised.value) == str(exc)                            # the same rule, the same day
+        return
+    got = solve_batch(problem, eps)
+    assert outcome(got) == outcome(ref)
+    assert got.total_cost == pytest.approx(ref.total_cost, rel=1e-9, abs=1e-12)
+    assert got.predicted_seconds == pytest.approx(ref.predicted_seconds, rel=1e-12)
     assert simulate(problem, got.schedule) == pytest.approx((got.total_cost, got.predicted_seconds), rel=1e-9, abs=1e-9)
 
 @pytest.mark.parametrize("scale", [2.0, 4.0])          # 4 is the API's default; 1.0 takes about 8 s

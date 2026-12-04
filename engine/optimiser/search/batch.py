@@ -1,7 +1,9 @@
 """The ε search of `dp.solve`, advancing a whole layer of labels per NumPy call (spec §7.2–7.5).
 
-Same transitions, Sunday rule, pruning rule, final selection and backpointer layout as `dp.solve`
-in ε mode; only the representation changes: a layer is three arrays instead of a list of labels.
+Same transitions, week rules, week-close checks, pruning rule, final selection and backpointer layout
+as `dp.solve` in ε mode; only the representation changes: a layer is three arrays instead of a list
+of labels. The week cap compares the same numbers as `dp.solve` (`chronic_weekly_minutes_batch` is
+`chronic_weekly_minutes` row by row), so the two searches keep the same labels (decision M4-2).
 """
 import time
 from collections.abc import Callable
@@ -11,8 +13,11 @@ from typing import Any
 import numpy as np
 
 from optimiser.model.batch import BatchModel, EpsTooFine  # EpsTooFine is re-exported here
+from optimiser.search.labels import final_pick
 from optimiser.search.problem import (
-    NoFeasibleSchedule, SearchMeta, SearchProblem, SearchResult)
+    NoFeasibleSchedule, SearchMeta, SearchProblem, SearchResult, empty_layer_message, monday_of, rule_text)
+
+_STAGES = ("session_cap", "ceiling", "week_cap", "model")     # the per-workout checks of spec §7.2, in order
 
 _INT64_MAX = int(np.iinfo(np.int64).max)
 _UINT32_ROWS = int(np.iinfo(np.uint32).max) + 1     # a uint32 parent index can address this many rows
@@ -53,8 +58,17 @@ def solve_batch(problem: SearchProblem, eps: Any,
     codes: list[np.ndarray] = []
     sizes: list[int] = []
 
+    rules = problem.rules
+    week_capped = False             # the week cap refused a workout earlier this week (for the error message)
+
     for d in range(d_total):
         day = problem.start_date + timedelta(days=d)
+        if day.weekday() == 0:
+            week_capped = False
+        fraction = rules.week_cap_fraction[d] if rules is not None else None
+        session_caps = rules.session_cap_minutes[d] if rules is not None else None
+        chronic: np.ndarray | None = None
+        passed = [0] * len(_STAGES)
 
         # 1. candidates per workout: (parent row, code, next state, week counter, running cost)
         rec_parent: list[np.ndarray] = []
@@ -63,16 +77,31 @@ def solve_batch(problem: SearchProblem, eps: Any,
         rec_week: list[np.ndarray] = []
         rec_cost: list[np.ndarray] = []
         for c, w in enumerate(workouts):
-            eligible = np.flatnonzero(week + units[c] <= ceiling)
+            if (session_caps is not None and session_caps.get(w.sport) is not None
+                    and w.duration_min > session_caps[w.sport]):        # late long-session cap
+                continue
+            passed[0] += week.size
+            eligible = np.flatnonzero(week + units[c] <= ceiling)       # weekly ceiling
+            passed[1] += eligible.size
+            if fraction is not None and units[c] > 0 and eligible.size:  # week cap, from the state before the step
+                if chronic is None:
+                    chronic = model.chronic_weekly_minutes_batch(states)
+                within = (week[eligible] + units[c]) * 15 <= fraction * chronic[eligible]
+                if not within.all():
+                    week_capped = True
+                eligible = eligible[within]
+            passed[2] += eligible.size
             if eligible.size == 0:
                 continue
-            feasible, next_states, step_costs = model.step_batch(states[eligible], w)
+            feasible, next_states, step_costs = model.step_batch(states[eligible], w)     # the model
             p = eligible[feasible]
+            passed[3] += p.size
             rec_parent.append(p)
             rec_code.append(np.full(p.size, c, dtype=np.int64))
             rec_state.append(next_states)
             rec_week.append(week[p] + units[c])
             rec_cost.append(cost[p] + step_costs)
+        cause = next((rule for rule, n in zip(_STAGES, passed) if n == 0), None)
 
         if rec_parent:
             parent = np.concatenate(rec_parent)
@@ -91,12 +120,21 @@ def solve_batch(problem: SearchProblem, eps: Any,
         order = np.argsort(parent.astype(np.int64) * k + code, kind="stable")
         parent, code, nxt, nweek, ncost = parent[order], code[order], nxt[order], nweek[order], ncost[order]
 
-        # 3. Sunday closes the calendar week
-        if day.weekday() == 6:
-            if d >= 6:                      # its Monday is a slot, so the week is full
-                keep = nweek > 0
+        # 3. the week closes on its Sunday or the block's last day: the minimum, then the one-session rule
+        if day.weekday() == 6 or d == d_total - 1:
+            minimum = rules.min_week_units.get(monday_of(day), 0) if rules is not None else 0
+            if minimum > 0 and parent.size:
+                keep = nweek >= minimum
                 parent, code, nxt, nweek, ncost = parent[keep], code[keep], nxt[keep], nweek[keep], ncost[keep]
-            nweek = np.zeros_like(nweek)
+                if parent.size == 0:
+                    cause = "minimum"
+            if day.weekday() == 6:
+                if d >= 6 and parent.size:          # its Monday is a slot, so the week is full
+                    keep = nweek > 0
+                    parent, code, nxt, nweek, ncost = parent[keep], code[keep], nxt[keep], nweek[keep], ncost[keep]
+                    if parent.size == 0:
+                        cause = "one_session"
+                nweek = np.zeros_like(nweek)
 
         # 4. ε pruning: cheapest per (week counter, box), earliest on a cost tie, survivors in order
         if parent.size:
@@ -112,11 +150,7 @@ def solve_batch(problem: SearchProblem, eps: Any,
 
         # 5. an empty layer ends the search
         if parent.size == 0:
-            raise NoFeasibleSchedule(
-                f"eps mode found no schedule satisfying the feasibility, weekly-ceiling and "
-                f"one-session-per-full-week rules up to {day.isoformat()}; eps merging can "
-                f"discard the only labels able to meet the weekly rules, so exact mode "
-                f"(or a finer eps) may find one")
+            raise NoFeasibleSchedule(empty_layer_message(rule_text(problem, cause, day, week_capped), day, True))
 
         # 6. backpointers (a parent indexes the previous layer, which has states.shape[0] rows)
         check_parent_index(states.shape[0])
@@ -127,16 +161,10 @@ def solve_batch(problem: SearchProblem, eps: Any,
         if progress is not None:
             progress(d + 1, d_total)
 
-    best_key: tuple | None = None
-    best = 0
-    best_time = 0.0
-    for i, row in enumerate(states):
-        label_cost = float(cost[i])
-        time_s = model.race_performance(model.overnight(tuple(row.tolist())), problem.event, problem.stratum)
-        key = ((0, label_cost, time_s) if time_s <= problem.goal_seconds
-               else (1, time_s, label_cost))
-        if best_key is None or key < best_key:
-            best_key, best, best_time = key, i, time_s
+    times = [model.race_performance(model.overnight(tuple(row.tolist())), problem.event, problem.stratum)
+             for row in states]
+    best, qualified = final_pick(times, [float(x) for x in cost], problem.goal_seconds,
+                                 rules.pick_tolerance if rules is not None else 0.0)
 
     chosen: list[int] = []
     idx = best
@@ -146,8 +174,8 @@ def solve_batch(problem: SearchProblem, eps: Any,
     chosen.reverse()
 
     return SearchResult(
-        qualified=best_key[0] == 0,
-        predicted_seconds=best_time,
+        qualified=qualified,
+        predicted_seconds=times[best],
         total_cost=float(cost[best]),
         schedule=tuple(workouts[c].id for c in chosen),
         meta=SearchMeta(mode="eps", eps=repr(eps), layers=d_total,

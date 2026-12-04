@@ -288,7 +288,7 @@ For each label in layer d, for each workout w in the catalogue (filtered to spor
 
 Insert new labels into layer d+1 using the pruning rule of the active mode (§7.3).
 
-If a layer is empty, the search raises `NoFeasibleSchedule` naming the rule that removed the last candidates: the first of steps 1–4 that no (label, workout) pair passed, or else the close check that dropped the last labels (the weekly minimum, noting when the week cap refused a workout earlier in that week, or the one-session rule), with the week's Monday. ε-mode adds that ε merging may have caused it (§7.3). Brute force names every rule that refused some schedule.
+If a layer is empty, the search raises `NoFeasibleSchedule` naming the rule that removed the last candidates: the first of steps 1–4 that no (label, workout) pair passed, or else the close check that dropped the last labels (the weekly minimum, noting when the week cap refused a workout in that week, or the one-session rule), with the week's Monday. ε-mode adds that ε merging may have caused it (§7.3). Brute force names every rule that refused some schedule.
 
 #### 7.2.1 Week rules [PROPOSED; design `docs/superpowers/specs/2026-12-04-training-load-rules-design.md`, rules 1, 3, 4 and 5]
 
