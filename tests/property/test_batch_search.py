@@ -81,9 +81,10 @@ def test_batch_search_reproduces_the_reference_search(case):
     problem, eps = case
     try:
         ref = solve(problem, "eps", eps)
-    except NoFeasibleSchedule:
-        with pytest.raises(NoFeasibleSchedule, match="exact mode"):
+    except NoFeasibleSchedule as exc:
+        with pytest.raises(NoFeasibleSchedule) as raised:
             solve_batch(problem, eps)
+        assert str(raised.value) == str(exc)                            # the same rule, the same day
         return
     got = solve_batch(problem, eps)
     assert outcome(got) == outcome(ref)                              # same schedule, same labels in every layer
