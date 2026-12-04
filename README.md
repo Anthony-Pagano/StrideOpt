@@ -192,10 +192,10 @@ Without `--quick` and `--out`, the same command measures at full size and rewrit
   [`docs/decisions.md`](docs/decisions.md)).
 - **Training-load rules shape every plan, and their numbers are placeholders too** (spec §7.2.1, decisions TL-6 to
   TL-9). Every full week outside the taper trains at least 67 % of the athlete's recent weekly hours in the race's
-  sports (capped at the ceiling; none under 2 hours), the taper's calendar weeks (two before a 70.3 or marathon, one
-  before shorter races) are capped against the athlete's modelled chronic load, no session in the final 10 days is
-  longer than a per-sport cap, and when the goal is out of reach the cheapest plan within 1 % of the fastest is
-  picked. Measured side effects: ε-mode's plans often sit at the weekly minimum for weeks, and the cheaper pick can
+  sports (capped at the ceiling and at what the athlete can train from their starting fatigue; none under 2 hours),
+  the taper's calendar weeks (two before a 70.3 or marathon, one before shorter races) are capped against the
+  athlete's modelled chronic load, no session in the final 10 days is longer than a per-sport cap, and when the goal
+  is out of reach the cheapest plan within 1 % of the fastest is picked. Measured side effects: ε-mode's plans often sit at the weekly minimum for weeks, and the cheaper pick can
   leave a 70.3 plan almost all cycling for weeks, or without swims (decision TL-8); per-sport rules are the next step.
 - **A 16-week plan at the spec's box sizes took 210 s** in one run, against the spec's target of about one minute
   ([`benchmarks/report.md`](benchmarks/report.md), section 5). At the API's default scale of 2 a 16-week 70.3

@@ -39,7 +39,7 @@ def build_problem(inputs: PlanInputs, model: PhysioModelV1, config: Config) -> S
     return SearchProblem(model=model, workouts=inputs.workouts, start_date=profile.block_start_date,
                          num_days=profile.num_days, ceiling_minutes=profile.ceiling_minutes,
                          goal_seconds=profile.goal_time_seconds, initial_state=model.initial_state(),
-                         rules=week_rules(inputs, config))
+                         rules=week_rules(inputs, config, model))
 
 
 @dataclass(frozen=True)
@@ -55,14 +55,16 @@ class _RuleParameters:
     tolerance: float                    # pick_tolerance
 
 
-def week_rules(inputs: PlanInputs, config: Config) -> WeekRules:
-    """The week rules of spec §7.2.1 for this athlete and block, from config and the profile.
+def week_rules(inputs: PlanInputs, config: Config, model: PhysioModelV1) -> WeekRules:
+    """The week rules of spec §7.2.1 for this athlete and block, from config, the profile and the
+    model's starting state.
 
     The athlete's recent weekly minutes count only the event's sports. Every minimum is the smallest
     weekly total the week's days can make from the catalogue's durations (after the late session caps)
     at or above the computed value, never above the ceiling pro rata to the week's block days (if
     nothing reaches the value within it, the largest total that fits); below the beginner floor there
-    is none. The caps apply to every athlete.
+    is none. The first weeks' minimums are then lowered to what the athlete can train from the
+    starting state (`_within_reach_of_the_start`). The caps apply to every athlete.
     """
     profile, event = inputs.profile, inputs.event_type
     p = _rule_parameters(config, event.name)
@@ -94,8 +96,66 @@ def week_rules(inputs: PlanInputs, config: Config) -> WeekRules:
                                         for d in _slots_of(monday, start, days)])
             if units > 0:
                 minimums[monday] = units
+    if minimums:
+        minimums = _within_reach_of_the_start(model, inputs.workouts, start, days, profile.ceiling_minutes // 15,
+                                              caps, tapered, minimums)
     return WeekRules(min_week_units=minimums, week_cap_fraction=tuple(fractions),
                      session_cap_minutes=caps, pick_tolerance=p.tolerance)
+
+
+def _within_reach_of_the_start(model: PhysioModelV1, workouts: Sequence[Any], start: date, days: int,
+                               ceiling_units: int, caps: Sequence[Mapping[str, int] | None],
+                               tapered: set[date], minimums: dict[date, int]) -> dict[date, int]:
+    """The minimums, each of the first weeks' lowered to a total the athlete can train from the starting state.
+
+    An athlete whose recent training puts the starting fatigue near the model's caps may have to rest
+    first and cannot reach a minimum set from their recent hours (decision TL-9). A forward pass from
+    the initial state builds one feasible schedule, a week at a time: each day it steps every
+    workout the day's session cap and the ceiling allow from the cheapest partial week of each total
+    so far, keeping what the model finds feasible. Every total it reaches is the total of a real
+    feasible schedule; a week whose minimum it cannot reach gets the largest total it did reach below
+    it (in a taper week, where the week cap may refuse more, a total equal to the minimum). The pass
+    continues from the cheapest partial week meeting the (possibly lowered) minimum, and stops after
+    the first week with a minimum it met as it stood, so for most athletes it runs one week.
+
+    Exactness is kept: the result depends only on the profile (through the initial state), the
+    calendar and the catalogue, so it is one constant per problem, the same for every label, as the
+    other lower limits are (design, "the principle that keeps the search exact").
+    """
+    out = dict(minimums)
+    state = model.initial_state()
+    monday = monday_of(start)
+    while (monday - start).days < days:
+        slots = _slots_of(monday, start, days)
+        labels: dict[int, tuple[Any, float]] = {0: (state, 0.0)}      # weekly total in units -> (state, cost)
+        for d in slots:
+            day = start + timedelta(days=d)
+            reached: dict[int, tuple[Any, float]] = {}
+            for units, (s, cost) in labels.items():
+                for w in workouts:
+                    total = units + w.duration_min // 15
+                    capped = caps[d] is not None and w.duration_min > caps[d].get(w.sport, w.duration_min)
+                    if total > ceiling_units or capped:
+                        continue
+                    r = model.step(s, day, w)
+                    if r.feasible and (total not in reached or cost + r.cost < reached[total][1]):
+                        reached[total] = (r.next_state, cost + r.cost)
+            labels = reached
+        minimum = out.get(monday, 0)
+        exact = monday in tapered
+        meeting = [u for u in labels if (u == minimum if exact and minimum > 0 else u >= minimum)]
+        if not meeting:
+            minimum = max(u for u in labels if u <= minimum)          # rest is always feasible: 0 is reached
+            if minimum > 0:
+                out[monday] = minimum
+            else:
+                out.pop(monday, None)
+            meeting = [minimum]
+        state = min((labels[u] for u in meeting), key=lambda label: label[1])[0]
+        if monday in minimums and out.get(monday) == minimums[monday]:
+            break
+        monday += timedelta(days=7)
+    return out
 
 
 def _slots_of(monday: date, start: date, days: int) -> list[int]:

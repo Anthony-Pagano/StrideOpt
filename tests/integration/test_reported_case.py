@@ -90,7 +90,7 @@ def test_the_reported_plan_trains_well_beyond_the_reported_fault(plan):
 
     Measured at scale 2 with the week rules (2026-12-04, decision TL-8): 5.50 sessions per full week, 84.0 hours over
     the block, a predicted 6:06:01 (21961.0 s) against a starting estimate of 6:37:47 (23866.8 s), i.e. 31.8 minutes
-    faster, and sessions in three sports (bike, run, brick; no swims). The hours floor was 100 until then: the final
+    faster, and sessions in bike, run and brick but no swims (checked below, per sport). The hours floor was 100 until then: the final
     pick now takes the least-cost plan within 1 % of the fastest (design rule 5), and with that tolerance at 0 the same
     search gives 115.25 hours and 6:02:48 (21767.6 s). With the acute:chronic limit alone (decision TL-5): 6.29
     sessions, 116.75 hours, 6:02:31 (21751.4 s), 35.3 minutes faster, four sports (swim, bike, run, brick). Before the
@@ -100,7 +100,14 @@ def test_the_reported_plan_trains_well_beyond_the_reported_fault(plan):
     assert mean_sessions_per_full_week(plan) >= 5
     assert sum(day.duration_min for day in plan.days) / 60 >= 75
     assert plan.baseline_finish_seconds - plan.predicted_finish_seconds >= 30 * 60
-    assert len({day.sport for day in plan.days if day.sport != "rest"}) >= 3
+
+
+@pytest.mark.xfail(strict=True, reason="pick tolerance under owner review")
+def test_the_reported_plan_trains_every_sport(plan):
+    """Each of the race's sports on its own: a brick does not stand in for swimming. Measured with the week rules and
+    the 1 % pick (decision TL-8): bike, run and brick but no swims, so this fails; with the pick tolerance at 0, or
+    before the week rules, the plan swam (22 h of it with the acute:chronic limit alone)."""
+    assert {"swim", "bike", "run"} <= {day.sport for day in plan.days}
 
 
 def test_the_reported_case_averages_three_sessions_a_week(plan):

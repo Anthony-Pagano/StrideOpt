@@ -7,7 +7,8 @@ import pytest
 from optimiser.catalogue.schema import load_catalogue
 from optimiser.config.loader import ConfigError, load_config
 from optimiser.model.physio_v1 import PhysioModelV1
-from optimiser.planning.plan import build_problem, week_rules
+from optimiser.planning.plan import build_problem
+from optimiser.planning.plan import week_rules as engine_week_rules
 from physio_fixtures import physio_inputs
 
 CAT = load_catalogue()
@@ -21,6 +22,10 @@ def mondays(first: str, last: str) -> list[date]:
 
 def with_workouts(inputs, *ids):
     return dataclasses.replace(inputs, workouts=tuple(CAT.by_id(i) for i in ("rest",) + ids))
+
+
+def week_rules(inputs, config):
+    return engine_week_rules(inputs, config, PhysioModelV1(inputs, config))
 
 
 def recent(swim=0.0, bike=0.0, run=0.0):
@@ -96,13 +101,14 @@ def test_rounding_up_never_passes_the_ceiling():
 
 
 def test_the_late_session_caps_shape_the_taper_minimums():
-    # only 150-minute runs before a Sunday marathon: the last 10 days (from Thursday of the step-down week) allow
+    # only 2-hour runs before a Sunday marathon: the last 10 days (from Thursday of the step-down week) allow
     # none, so the step-down week's minimum (0.40 x 240 = 96) is one run on Monday to Wednesday, and the race step,
     # which can only rest, has none
     inputs = with_workouts(physio_inputs(goal_event_id="synthetic-marathon", goal_time_seconds=13000,
-                                         **recent(run=4)), "run_long_150")
+                                         **recent(run=4)), "run_long_120")
     rules = week_rules(inputs, load_config())
-    assert rules.min_week_units[date(2027, 4, 12)] == 10
+    assert rules.min_week_units[date(2027, 1, 4)] == 16                # 0.67 x 240 = 160.8 -> two runs
+    assert rules.min_week_units[date(2027, 4, 12)] == 8
     assert date(2027, 4, 19) not in rules.min_week_units
 
 

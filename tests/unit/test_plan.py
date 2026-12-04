@@ -26,9 +26,8 @@ SMALL = Catalogue(version="small", provenance=CAT.provenance,
 def plan(days, catalogue=CAT, start="2027-01-04", **kwargs):
     race = (date.fromisoformat(start) + timedelta(days=days)).isoformat()
     profile = Profile.model_validate(EXAMPLE | {"block_start_date": start, "race_date": race} | kwargs.pop("profile", {}))
-    config = kwargs.pop("config", None) or physio_config()
     with Session(open_db(fixture_db_path(), create=False)) as s:
-        return make_plan(profile, s, config, catalogue, **kwargs)
+        return make_plan(profile, s, physio_config(), catalogue, **kwargs)
 
 def test_exact_plan_on_a_tiny_problem_matches_the_prototype():
     r = plan(4, SMALL, mode="exact")
@@ -222,13 +221,12 @@ def test_athlete_who_starts_above_the_fatigue_caps_is_told_to_rest():
     with Session(open_db(fixture_db_path(), create=False)) as s:
         model = PhysioModelV1(prepare_inputs(profile, s, physio_config(), CAT), physio_config())
     assert model.initial_state()[3] > 900                          # overall fatigue starts above its cap
-    # without a taper minimum the first day is rest
-    r = plan(3, SMALL, mode="exact", profile=heavy, config=physio_config(taper_min_fraction=0))
+    r = plan(3, SMALL, mode="exact", profile=heavy)
     assert r.days[0].workout_id == "rest" and len(r.days) == 3
-    # with it, the race step's minimum (0.40 x 28 h x 3/7, capped at 3/7 of the 10-hour ceiling and at what three of
-    # this catalogue's sessions make: 180 min) cannot be met after a day of rest; the search says which rule failed
-    with pytest.raises(NoFeasibleSchedule, match="weekly minimum of 180 min"):
-        plan(3, SMALL, mode="exact", profile=heavy)
+    # the race step's minimum (0.40 x 28 h x 3/7, capped at 3/7 of the 10-hour ceiling and at what three of this
+    # catalogue's sessions make: 180 min) is lowered to what the athlete can train from the starting state, which
+    # forces two days of rest: one 60-minute ride (decision TL-9; before that lowering there was no plan)
+    assert [d.workout_id for d in r.days] == ["rest", "rest", "bike_easy_60"]
 
 def _engine_spy(monkeypatch, fail_first_batch=False):
     """Record which search ran each attempt ("batch", "batch refused", "reference")."""

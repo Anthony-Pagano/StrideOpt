@@ -190,16 +190,29 @@ def test_final_pick_ties_on_cost_go_to_the_faster():
 
 # ---- the rule that emptied a layer -----------------------------------------------------------
 
-def raises_naming(p, text):
+def raises_naming(p, text, eps_note=True):
     for name, run in SEARCHES.items():
         with pytest.raises(NoFeasibleSchedule, match=text):
             run(p)
-    with pytest.raises(NoFeasibleSchedule, match="exact mode"):
+    with pytest.raises(NoFeasibleSchedule) as error:
         SEARCHES["eps"](p)
+    assert ("exact mode" in str(error.value)) == eps_note
 
 def test_message_names_the_weekly_minimum():
     p = with_rules(tiny_problem(2000, num_days=7), minimums={MON: 12})    # 180 min under a 120-min ceiling
-    raises_naming(p, r"the weekly minimum of 180 min for the week of 2026-01-05")
+    raises_naming(p, r"the weekly minimum of 180 min for the week of 2026-01-05", eps_note=False)
+
+def test_a_weekly_minimum_message_says_what_changes_it():
+    # the minimum comes from the profile: the message names it and its week, says what changes it, and does not
+    # suggest a finer eps or exact mode, in any search
+    p = with_rules(tiny_problem(2000, num_days=7), minimums={MON: 12})
+    for run in (SEARCHES["exact"], SEARCHES["eps"]):       # the array search: test_array_search_names_the_same_rule
+        with pytest.raises(NoFeasibleSchedule) as error:
+            run(p)
+        text = str(error.value)
+        assert text.startswith("no schedule meets the weekly minimum of 180 min for the week of 2026-01-05")
+        assert "a lower recent-training figure or a higher ceiling changes it" in text
+        assert "eps" not in text.replace("eps_", "") and "exact mode" not in text
 
 def test_the_week_cap_never_falls_below_the_weeks_minimum():
     # fitness 0: 0 chronic minutes, so 0.5 of them caps the week at 0, below its 60-min minimum. The cap
@@ -271,6 +284,7 @@ def test_array_search_names_the_same_rule():
         solve_batch(p, eps)
     assert str(got.value) == str(ref.value)
     assert "weekly minimum of 45 min for the week of 2027-01-04 (the taper cap refused" in str(got.value)
+    assert "a higher ceiling changes it" in str(got.value) and "exact mode" not in str(got.value)
 
 def test_a_detrained_state_can_still_meet_a_taper_weeks_minimum():
     # no fitness: 0 chronic minutes, so 0.5 of them would cap the week at 0, under its 180-min minimum;

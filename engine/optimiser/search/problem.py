@@ -172,8 +172,15 @@ def rule_text(problem: SearchProblem, rule: str, day: date, capped_week: bool = 
     raise ValueError(f"unknown rule {rule!r}")
 
 
-def empty_layer_message(cause: str, day: date, eps_mode: bool) -> str:
-    """The `NoFeasibleSchedule` message of a layer the rule `cause` (from `rule_text`) emptied."""
+def empty_layer_message(cause: str, day: date, eps_mode: bool, rule: str | None = None) -> str:
+    """The `NoFeasibleSchedule` message of a layer the rule `rule` emptied; `cause` is its `rule_text`.
+
+    A weekly minimum comes from the profile (spec §7.2.1), so its message says what changes it and does
+    not suggest another eps or exact mode."""
+    if rule == "minimum":
+        return (f"no schedule meets {cause} (the plan rules up to {day.isoformat()} left no partial plan); "
+                f"the minimum comes from the recent weekly training and the weekly ceiling, so a lower "
+                f"recent-training figure or a higher ceiling changes it")
     if eps_mode:
         return (f"eps mode found no schedule satisfying the plan rules up to {day.isoformat()}: "
                 f"{cause} left no partial plan; eps merging can discard the only labels able to meet "

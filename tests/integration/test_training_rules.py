@@ -42,6 +42,9 @@ IMPOSSIBLE = {"goal_event_id": "synthetic-half-marathon", "goal_time_seconds": 4
               "benchmarks": {"run": {"ten_k_seconds": 3000}}, "recent_weekly_hours": {"swim": 0, "bike": 0, "run": 3.5}}
 # A high-volume athlete: 16 recent hours against the example's 10-hour ceiling (0.67 x 16 h = 10.7 h).
 HIGH_VOLUME = EXAMPLE | {"recent_weekly_hours": {"swim": 3, "bike": 9, "run": 4}}
+# Athletes whose starting fatigue is too high to train their minimum in week 1, at the live site's 20-hour cap.
+TRIATHLETE_28H = EXAMPLE | {"recent_weekly_hours": {"swim": 5, "bike": 15, "run": 8}, "weekly_hours_ceiling": 20}
+RUNNER_24H = MARATHON | {"recent_weekly_hours": {"swim": 0, "bike": 0, "run": 24}, "weekly_hours_ceiling": 20}
 
 
 def _plan(body: dict, config: Config | None = None) -> tuple[PlanResult, object, PhysioModelV1]:
@@ -125,6 +128,9 @@ def test_the_marathon_keeps_its_weeks_tapers_in_two_steps_and_runs_short_late(pl
     weekly = hours(result)
     taper = taper_weeks(problem.start_date, date(2027, 4, 25), 2)
     assert [(w.monday, w.race_step) for w in taper] == [(date(2027, 4, 12), False), (date(2027, 4, 19), True)]
+    fractions = problem.rules.week_cap_fraction                 # the plan's own caps: step-down, then race step
+    assert fractions[-13:-6] == (0.8,) * 7
+    assert fractions[-6:] == pytest.approx((0.5 * 6 / 7,) * 6) and fractions[-14] is None
     assert min(weekly[:-2]) >= 2.75
     assert weekly[-1] < weekly[-2] < max(weekly[:-2])
     assert max(d.duration_min for d in result.days[-10:] if d.sport == "run") <= 90
@@ -163,8 +169,9 @@ def test_an_impossible_goal_picks_a_cheaper_plan_within_one_percent(plans):
     assert not result.qualified and not fastest.qualified
     assert fastest.predicted_finish_seconds <= result.predicted_finish_seconds
     assert result.predicted_finish_seconds <= fastest.predicted_finish_seconds * 1.01
-    if [d.workout_id for d in result.days] != [d.workout_id for d in fastest.days]:
-        assert result.total_fatigue_cost < fastest.total_fatigue_cost
+    # the pick is not the strictly fastest plan: it gives up a little time for a lower cost
+    assert result.predicted_finish_seconds > fastest.predicted_finish_seconds
+    assert result.total_fatigue_cost < fastest.total_fatigue_cost
     assert max(max_ratios(problem, model, result)) <= 1.5
 
 
@@ -178,3 +185,20 @@ def test_a_high_volume_athlete_meets_the_capped_minimum_and_the_ratio_in_week_on
     assert problem.rules.min_week_units[date(2027, 1, 4)] == ceiling_units
     assert weekly_minutes(result)[date(2027, 1, 4)] == 600
     assert max(max_ratios(problem, model, result)[:7]) <= 1.5
+
+
+@pytest.mark.parametrize("body, first, minimum, hours", [
+    (TRIATHLETE_28H, 1080, 1140, 286.0),
+    (RUNNER_24H, 960, 975, 245.25),
+], ids=["70.3 at 28 h", "marathon at 24 h"])
+def test_a_minimum_the_start_cannot_reach_is_lowered_in_week_one(body, first, minimum, hours):
+    """Starting fatigue near the model's caps (the triathlete's overall 1175 against 900; the runner's legs 905
+    against 800) forces rest on the first days, so week 1 cannot reach 0.67 x the recent hours (1140 and 975 min).
+    Week 1's minimum is lowered to what a feasible schedule from the start reaches (decision TL-9); before that there
+    was no plan. Measured: 286 h (18, then 19 h a week, predicted 5:47:56, 20876.3 s) and 245.25 h (16, then 16.25 h
+    a week, 4:15:22, 15322.0 s), at about 3 s and 0.5 s."""
+    result, problem, model = _plan(body)
+    check_rules(result, problem, model)
+    assert problem.rules.min_week_units[date(2027, 1, 4)] * 15 == first
+    assert problem.rules.min_week_units[date(2027, 1, 11)] * 15 == minimum
+    assert sum(d.duration_min for d in result.days) / 60 == hours
