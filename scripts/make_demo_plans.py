@@ -12,7 +12,8 @@ JSON as the job store does, and mapped by `api.mapping.to_http_result`. It write
 
 - `plans/<race id>.json`: the plan, as `GET /api/plans/{id}` returns it in `result`;
 - `athletes.json`: each sample athlete's request body, by race id, for the plan page's line
-  about the sample athlete.
+  about the sample athlete;
+- `rules.json`: the engine's `taper_steps` by event type, which the demo plans' checks read.
 
 The output is deterministic. The one value that differs from run to run, the search's
 wall-clock time (`search_meta.runtime_s`), is written as 0; the web app does not show it, and
@@ -204,6 +205,8 @@ def main() -> None:
         finally:
             engine.dispose()
     write_json(OUT_DIR / "athletes.json", athletes)
+    # the config the demo's own checks read (demoPlans.test.ts), so they follow the engine's values
+    write_json(OUT_DIR / "rules.json", {"taper_steps": config.value("taper_steps")})
 
 
 if __name__ == "__main__":

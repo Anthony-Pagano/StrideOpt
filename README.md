@@ -191,10 +191,12 @@ Without `--quick` and `--out`, the same command measures at full size and rewrit
   averaged 2.93 sessions a week with no swims, against 5.64 at scale 2 (decisions M3-16 and RS-8 in
   [`docs/decisions.md`](docs/decisions.md)).
 - **Training-load rules shape every plan, and their numbers are placeholders too** (spec §7.2.1, decisions TL-6 to
-  TL-10). Every full week outside the taper trains at least 67 % of the athlete's recent weekly hours in the race's
-  sports (capped at the ceiling and at what the athlete can train from their starting fatigue; none under 2 hours),
-  the taper's calendar weeks (two before a 70.3 or marathon, one before shorter races) are capped against the
-  athlete's modelled chronic load, no session in the final 10 days is longer than a per-sport cap, and when the goal
+  TL-14). Every full week outside the taper trains at least 67 % of the athlete's recent weekly hours in the race's
+  sports (capped at the ceiling and at what the athlete can train from their starting fatigue; an athlete with under
+  2 recent hours a week has no minimum), the taper's steps (two calendar weeks before a 70.3 or marathon, one before
+  shorter races; before a Tuesday to Thursday race the last step also takes in the race week's first days, so a
+  taper lasts 4 to 17 days by race and weekday) are capped against the athlete's modelled chronic load but always
+  leave room for one session, no session in the final 10 days is longer than a per-sport cap, and when the goal
   is out of reach the fastest plan is picked, as before the rules. A cheaper pick within 1 % of the fastest is built
   but off: it left a 70.3 plan without swims (decisions TL-8, TL-10), and returns with per-sport rules, the next
   step. Measured side effects: ε-mode's plans often sit at the weekly minimum for weeks, and a 70.3 plan can still
