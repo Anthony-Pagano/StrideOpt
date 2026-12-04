@@ -172,13 +172,18 @@ describe("generating in sync mode", () => {
     expect(alert.parentElement).toHaveFocus();
   });
 
+  const BLOCK_CAP = "blocks longer than 24 weeks are not available on this deployment";
+  const HOURS_CAP = "weekly hours above 20 are not available on this deployment";
   it.each([
-    ["blocks longer than 24 weeks are not available on this deployment", "Training block"],
-    ["weekly hours above 20 are not available on this deployment", "Weekly hours"],
-  ])("the cap refusal %j is shown on the %s step", async (message, title) => {
-    mockServer.use(
-      http.post("*/api/plans/run", () => HttpResponse.json({ detail: message }, { status: 422 })),
-    );
+    [{ detail: BLOCK_CAP, field: "block_weeks" }, "Training block"],
+    [{ detail: HOURS_CAP, field: "weekly_hours" }, "Weekly hours"],
+    // Routed by `field`, not by the sentence.
+    [{ detail: "this deployment plans at most 12 weeks", field: "block_weeks" }, "Training block"],
+    // Without `field`, by the sentence.
+    [{ detail: HOURS_CAP }, "Weekly hours"],
+  ])("the cap refusal %j is shown on the %s step", async (body, title) => {
+    const message = body.detail;
+    mockServer.use(http.post("*/api/plans/run", () => HttpResponse.json(body, { status: 422 })));
     await generate();
     expect(await screen.findByRole("heading", { level: 1, name: title })).toBeInTheDocument();
     const alert = screen.getByRole("alert");

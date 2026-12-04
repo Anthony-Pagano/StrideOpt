@@ -68,6 +68,18 @@ describe("apiFetch", () => {
     expect(e.message).toBe("weekly_hours_ceiling: too low");
     expect(e.status).toBe(422);
   });
+  it("keeps a cap refusal's field, and only a known one", async () => {
+    fetchMock.mockResolvedValueOnce(
+      json({ detail: "blocks longer than 24 weeks are not available", field: "block_weeks" }, 422),
+    );
+    expect((await failure(apiFetch("/api/x"))).field).toBe("block_weeks");
+    fetchMock.mockResolvedValueOnce(json({ detail: "too much", field: "weekly_hours" }, 422));
+    expect((await failure(apiFetch("/api/x"))).field).toBe("weekly_hours");
+    fetchMock.mockResolvedValueOnce(json({ detail: "too much", field: "elsewhere" }, 422));
+    expect((await failure(apiFetch("/api/x"))).field).toBeUndefined();
+    fetchMock.mockResolvedValueOnce(json({ detail: "goal_time_seconds: too fast" }, 422));
+    expect((await failure(apiFetch("/api/x"))).field).toBeUndefined();
+  });
   it("uses notFoundMessage on 404", async () => {
     fetchMock.mockResolvedValue(json({ detail: "Not Found" }, 404));
     const e = await failure(

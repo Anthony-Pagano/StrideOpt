@@ -1,4 +1,4 @@
-import type { PlanResult } from "./types";
+import type { CapField, PlanResult } from "./types";
 
 export function apiBaseUrl(): string {
   const raw: unknown = import.meta.env.VITE_API_BASE_URL;
@@ -8,12 +8,21 @@ export function apiBaseUrl(): string {
 
 export class ApiError extends Error {
   readonly status: number | null;
+  /** The input a deployment's cap refused (a `POST /api/plans/run` 422 names it). */
+  readonly field: CapField | undefined;
 
-  constructor(message: string, status: number | null) {
+  constructor(message: string, status: number | null, field?: CapField) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.field = field;
   }
+}
+
+const CAP_FIELDS: readonly string[] = ["block_weeks", "weekly_hours"] satisfies CapField[];
+
+function isCapField(value: unknown): value is CapField {
+  return typeof value === "string" && CAP_FIELDS.includes(value);
 }
 
 const EXPORT_NOT_FOUND = "This plan doesn't exist or has expired.";
@@ -39,15 +48,19 @@ async function errorFromResponse(res: Response, notFoundMessage?: string): Promi
     return new ApiError(notFoundMessage, status);
   }
   let detail: unknown;
+  let field: unknown;
   try {
     const body: unknown = await res.json();
     if (typeof body === "object" && body !== null && "detail" in body) {
       detail = body.detail;
+      if ("field" in body) field = body.field;
     }
   } catch {
     // Non-JSON body: fall through to the HTTP-status message.
   }
-  if (typeof detail === "string") return new ApiError(detail, status);
+  if (typeof detail === "string") {
+    return new ApiError(detail, status, isCapField(field) ? field : undefined);
+  }
   return new ApiError(`Unexpected response from the server (HTTP ${String(status)}).`, status);
 }
 

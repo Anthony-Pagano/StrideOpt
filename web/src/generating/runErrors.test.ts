@@ -16,6 +16,25 @@ describe("classifyRunError", () => {
       { kind: "step", step: "hours" },
     ],
     [
+      "a block-length cap by its field, whatever its wording",
+      new ApiError("this deployment plans at most 12 weeks", 422, "block_weeks"),
+      { kind: "step", step: "dates" },
+    ],
+    [
+      "a weekly-hours cap by its field, whatever its wording",
+      new ApiError("this deployment plans at most 10 hours a week", 422, "weekly_hours"),
+      { kind: "step", step: "hours" },
+    ],
+    [
+      "the field over the sentence",
+      new ApiError(
+        "weekly hours above 20 are not available on this deployment",
+        422,
+        "block_weeks",
+      ),
+      { kind: "step", step: "dates" },
+    ],
+    [
       "a cap at any value",
       new ApiError("weekly hours above 12.5 are not available on this deployment", 422),
       { kind: "step", step: "hours" },
