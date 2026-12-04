@@ -19,16 +19,16 @@ minimum of 5.5 hours and are almost all cycling (one run in week 2); week 9 is t
 
 - **Exact search checked against brute force.** On the search's simple test model (7 days, 9 workouts), exact
   dynamic programming matched brute force on qualification, total cost and predicted time (by a different
-  schedule, tied on all three) in 0.0103 s against 17.6 s: about 1,700 times faster
+  schedule, tied on all three) in 0.00579 s against 4.53 s: about 780 times faster
   ([`benchmarks/report.md`](benchmarks/report.md), section 3).
-- **19.8 times faster, same answer.** At ε scale 1, the NumPy batch ε-search ran 19.8 times faster than the plain
+- **13.4 times faster, same answer.** At ε scale 1, the NumPy batch ε-search ran 13.4 times faster than the plain
   reference implementation on a 14-day block with all 41 catalogue entries, with identical schedules (same
   section).
 - **A 16-week plan in seconds.** At the API's default ε scale of 2, the API's contract example (a 16-week 70.3
   block, goal 7:00) took about 7 s, and an under-trained athlete's 15-week block about 16–21 s (single runs on
   one laptop, [`api/README.md`](api/README.md)); the coarser boxes cost accuracy, as "Status and limits"
   explains.
-- **1,032 Python tests and 268 web tests** at the time of writing, plus Playwright end-to-end tests with
+- **1,274 Python tests and 362 web tests** at the time of writing, plus Playwright end-to-end tests with
   accessibility checks; CI runs them all on every push to `main` and every pull request.
 
 ## Overview
@@ -74,9 +74,9 @@ caps the number of labels per day, so by design the work grows linearly with the
 assumptions. The web app shows it as a calendar with workout detail and CSV and ICS exports.
 
 Measured, from [`benchmarks/report.md`](benchmarks/report.md) (single runs on one laptop; the speed-ups are in the
-Highlights above): ε-mode search time at scale 1 grew close to linearly over the measured range, 63.3 s for 56
-days to 403 s for 168 days, about 6.4 times the time for 3 times the days (linear fit R² = 0.998, intercept
-−109 s).
+Highlights above): ε-mode search time at scale 1 grew from 17.0 s for 56 days to 168 s for 168 days, about 9.9 times the
+time for 3 times the days (linear fit R² = 0.998, intercept −61.4 s): over the measured range it grew faster than in
+proportion to block length.
 
 ## Run it
 
@@ -185,8 +185,8 @@ Without `--quick` and `--out`, the same command measures at full size and rewrit
   marathon, from openly licensed research datasets (CC BY 4.0), can be ingested;
   [`docs/data/`](docs/data) has the design and the data quality report.
 - **ε-mode under-trains.** Keeping only the cheapest label per box can merge a schedule that trained with one that
-  rested, and the rested one wins. Against brute force on 8-day blocks it lost 33 s to 67.5 s of predicted time on
-  out-of-reach goals at the spec's box sizes and up to 201.8 s at scale 2, the API's default, so the API's plans
+  rested, and the rested one wins. Against brute force on 8-day blocks it lost 0 s to 48.6 s of predicted time on
+  out-of-reach goals at the spec's box sizes and up to 112.8 s at scale 2, the API's default, so the API's plans
   still under-train relative to scale 1. The default was 4 until 2026-12-03; there an under-trained athlete's 70.3 plan
   averaged 2.93 sessions a week with no swims, against 5.64 at scale 2 (decisions M3-16 and RS-8 in
   [`docs/decisions.md`](docs/decisions.md)). With the taper caps it gave athletes under 2 recent hours a week plans of
@@ -211,7 +211,7 @@ Without `--quick` and `--out`, the same command measures at full size and rewrit
   returns with per-sport rules, the next step. Measured side effects: ε-mode's plans often sit at the weekly minimum
   for weeks, and a 70.3 plan can still be almost all cycling for its first weeks. How many of the regression plans
   reach the 1.5 acute:chronic cap is in [`benchmarks/report.md`](benchmarks/report.md), section 6.
-- **A 16-week plan at the spec's box sizes took 210 s** in one run, against the spec's target of about one minute
+- **A 16-week plan at the spec's box sizes took 85.3 s** in one run, against the spec's target of about one minute
   ([`benchmarks/report.md`](benchmarks/report.md), section 5). At the API's default scale of 2 a 16-week 70.3
   block took about 7 s ([`api/README.md`](api/README.md)), at the cost above.
 - **Exact mode is only practical on very small blocks.** With continuous states, dominance prunes little: on a
