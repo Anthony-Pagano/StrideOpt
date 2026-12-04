@@ -5,8 +5,9 @@
 An endurance training schedule optimiser: from a goal race, a goal time and a few benchmarks, one search over every day of the block returns a dated plan of workouts with absolute targets.
 
 **Live demo: [stride-opt.vercel.app](https://stride-opt.vercel.app)** — the web app, running the real optimiser on
-your own answers. A plan takes up to about 30 seconds (most are much faster: on a laptop, a 16-week marathon plan
-took 0.3 s and a 16-week 70.3 plan about 5 s), and it is kept only in your browser.
+your own answers. Most plans take a few seconds; the longest the live site's caps allow (a 24-week 70.3 block at
+20 hours a week) took about 30–50 s on a laptop and may take longer on Vercel's single vCPU
+([`api/README.md`](api/README.md), "eps_scale and speed"). A plan is kept only in your browser.
 
 ![The web app's plan view in demo mode: a 70.3 triathlon plan headed "On track: predicted 5:30 vs goal 5:30", with the demo note, the sample athlete, the race, the synthetic field, the predicted swim, bike and run splits, and the calendar's weeks 5 to 9 (weeks 1 to 4 not shown) of run, bike, brick and swim workouts, each with its duration, ending with a lighter week 9](docs/images/plan-calendar.png)
 

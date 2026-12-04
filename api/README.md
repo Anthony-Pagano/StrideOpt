@@ -15,8 +15,8 @@ stays in `engine/`; `api/` only validates, schedules jobs and maps the engine re
   lifespan. `POST /api/plans/run` plans inside the request and returns the plan; the browser keeps it and posts
   it back to `POST /api/exports/plan.csv` or `.ics`. The job endpoints answer 404
   `{"detail": "this deployment plans synchronously: use POST /api/plans/run"}`. If `STRIDEOPT_EVENTS_DB` does
-  not exist, the synthetic fixture is built there on first use (about 1–3 s, once per instance; concurrent
-  first requests wait for one build).
+  not exist, the synthetic fixture is built there on first use (about 0.4 s on the development laptop, up to
+  about 1 s with nothing cached; once per instance; concurrent first requests wait for one build).
 
 `POST /api/plans/run` and the two `POST /api/exports/...` endpoints work in both modes.
 
@@ -173,8 +173,9 @@ builds the app in serverless mode whatever `STRIDEOPT_MODE` says. `vercel.json` 
 `maxDuration` 300 s and keeps `web/`, `tests/`, `benchmarks/`, `docs/`, `data/`, `scripts/`, `cli/` and `.github/`
 out of its bundle; `engine/` (with its YAML config, catalogue JSON and fixture parameters) and `api/` stay in.
 
-The owner's steps, in order (the API project, its rate-limit rule, then the web project), what success looks like
-at each, and what to do when a check fails, are in [`docs/deploying.md`](../docs/deploying.md).
+The owner's steps, in order (merge, the API project and its variables, its rate-limit rule of 10 plan requests
+per IP address in 10 minutes, then the web project), what success looks like at each, and what to do when a check
+fails, are in [`docs/deploying.md`](../docs/deploying.md). Vercel and CI use Python 3.12 (`.python-version`).
 `scripts/check_live_stack.sh` runs this entrypoint locally with a live build of the web app, end to end.
 
 ## Dependencies
