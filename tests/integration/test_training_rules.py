@@ -250,3 +250,29 @@ def test_a_low_volume_athlete_trains_in_every_taper_week_of_a_short_block(name):
         if block_days[monday] >= 2:
             assert problem.rules.min_week_units[monday] == floor
             assert weekly_minutes(result)[monday] > 0
+
+
+# Athletes at or above the beginner floor racing on a Tuesday (the owner's decision of 2026-12-05, TL-13): race eve
+# is race week's 1-day fragment and has no minimum, though the cap floor still allows a session there if the
+# optimiser predicts a gain. Measured 2026-12-05 (production, ε scale 2), before -> after the decision: the 10 km at
+# 3 h 3074.4 -> 3073.4 s (a 30-min run on race eve dropped; exact mode 3066.8 -> 3062.6 s), the 70.3 at 5 h
+# 20340.5 -> 20321.4 s, the marathon at 2 h 14552.4 -> 14537.9 s; each had a forced race-eve session before.
+TUESDAY_RACES = {
+    "10 km at 3 h": TEN_K | {"race_date": "2027-04-20", "block_start_date": "2027-04-13",
+                             "recent_weekly_hours": {"swim": 0, "bike": 0, "run": 3}},
+    "70.3 at 5 h": CASES["70.3"] | {"race_date": "2027-04-20", "block_start_date": "2027-04-13",
+                                    "recent_weekly_hours": {"swim": 1, "bike": 2.5, "run": 1.5}},
+    "marathon at 2 h": MARATHON | {"race_date": "2027-04-20", "block_start_date": "2027-04-13",
+                                   "recent_weekly_hours": {"swim": 0, "bike": 0, "run": 2}},
+}
+
+
+@pytest.mark.parametrize("name", list(TUESDAY_RACES))
+def test_race_eve_has_no_minimum_at_or_above_the_beginner_floor(name):
+    result, problem, model = _plan(TUESDAY_RACES[name])
+    check_rules(result, problem, model)
+    race_eve = date(2027, 4, 19)                                       # race week's Monday, its only block day
+    assert problem.rules.min_week_units.get(race_eve, 0) == 0
+    assert problem.rules.week_cap_floor_units[race_eve] > 0           # a session there stays allowed
+    assert problem.rules.min_week_units[date(2027, 4, 12)] > 0        # the race step's full week keeps its minimum
+    assert any(d.duration_min > 0 for d in result.days)

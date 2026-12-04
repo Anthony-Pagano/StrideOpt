@@ -85,21 +85,32 @@ def test_below_the_beginner_floor_only_the_taper_has_a_minimum_and_the_caps_stay
     assert at_floor.min_week_units[date(2027, 1, 4)] == 6
 
 
-def test_a_below_floor_taper_minimum_is_never_a_lone_race_eve():
-    # a 10 km (one taper step) on Tuesday 2027-04-20 at 1 h of running: the race step is the week of 12 April and
-    # race week's Monday, a 1-day fragment that is race eve alone, so it gets no minimum; its cap floor stays
-    def rules(race_date):
+def test_a_lone_race_eve_never_has_a_minimum():
+    # a 10 km (one taper step) on Tuesday 2027-04-20: the race step is the week of 12 April and race week's Monday, a
+    # 1-day fragment that is race eve alone, so it gets no minimum, below the floor (1 h) or at it (2 h: the 40 %
+    # minimum would be 0.40 x 120 x 1/7 = 6.9 min, one session); its cap floor stays, so a session there is allowed
+    # (the owner's decision of 2026-12-05, TL-13)
+    def rules(race_date, hours):
         return week_rules(physio_inputs(goal_event_id="synthetic-10k", goal_time_seconds=2700, race_date=race_date,
-                                        **recent(run=1)), load_config())
-    tuesday = rules("2027-04-20")
+                                        **recent(run=hours)), load_config())
+    tuesday = rules("2027-04-20", 1)
     assert tuesday.min_week_units == {date(2027, 4, 12): 2}
     assert tuesday.week_cap_floor_units == {date(2027, 4, 12): 2, date(2027, 4, 19): 2}
-    # on Wednesday the fragment has 2 block days (Monday and Tuesday) and gets its session
-    assert rules("2027-04-21").min_week_units == {date(2027, 4, 12): 2, date(2027, 4, 19): 2}
-    # at the floor (2 h) the fraction applies instead: 0.40 x 120 x 1/7 = 6.9 min, one session on race eve (TL-13)
-    at_floor = week_rules(physio_inputs(goal_event_id="synthetic-10k", goal_time_seconds=2700, race_date="2027-04-20",
-                                        **recent(run=2)), load_config())
-    assert at_floor.min_week_units[date(2027, 4, 19)] == 2
+    at_floor = rules("2027-04-20", 2)
+    assert at_floor.min_week_units.get(date(2027, 4, 19), 0) == 0
+    assert at_floor.min_week_units[date(2027, 4, 12)] == 4                    # 0.40 x 120 x 6/7 = 41.1 -> 45 min
+    assert at_floor.week_cap_floor_units[date(2027, 4, 19)] == 2
+    # on Wednesday the fragment has 2 block days (Monday and Tuesday) and gets its minimum, below the floor or at it
+    assert rules("2027-04-21", 1).min_week_units == {date(2027, 4, 12): 2, date(2027, 4, 19): 2}
+    assert rules("2027-04-21", 2).min_week_units[date(2027, 4, 19)] == 2      # 0.40 x 120 x 2/7 = 13.7 -> 30
+
+
+def test_a_1_day_step_down_week_has_no_minimum():
+    # a 70.3 (two taper steps) from Sunday 2027-04-18 at the example's 8 h: the step-down week is that Sunday alone,
+    # so it has no minimum (TL-15's list); the race step keeps 0.40 x 480 x 6/7 = 164.6 -> 165 min
+    rules = week_rules(physio_inputs(block_start_date="2027-04-18"), load_config())
+    assert rules.min_week_units == {date(2027, 4, 19): 11}
+    assert rules.week_cap_floor_units == {date(2027, 4, 12): 2, date(2027, 4, 19): 2}
 
 
 def test_a_below_floor_taper_minimum_is_capped_at_the_ceiling_pro_rata():

@@ -1748,7 +1748,7 @@
       "parameter": "taper_min_fraction",
       "value": 0.4,
       "status": "assumption",
-      "source": "week rule (spec §7.2.1): every taper week trains at least this fraction of the athlete's recent weekly hours in the event's sports, pro rata to its days before race day and capped at the ceiling; the owner's addition (training-load rules design, rule 3), the lower end of the meta-analysis's 41-60 % cut taken as a floor; not validated"
+      "source": "week rule (spec §7.2.1): every taper week trains at least this fraction of the athlete's recent weekly hours in the event's sports, pro rata to its days before race day and capped at the ceiling, except a taper week of 1 day before race day (race eve alone before a Tuesday race, or a block's 1-day first week), which has no minimum (the owner's decision of 2026-12-05, decision TL-13); the owner's addition (training-load rules design, rule 3), the lower end of the meta-analysis's 41-60 % cut taken as a floor; not validated"
     },
     {
       "parameter": "taper_steps",

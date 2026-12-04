@@ -63,9 +63,11 @@ def week_rules(inputs: PlanInputs, config: Config, model: PhysioModelV1) -> Week
     The athlete's recent weekly minutes count only the event's sports. Every minimum is the smallest
     weekly total the week's days can make from the catalogue's durations (after the late session caps)
     at or above the computed value, never above the ceiling pro rata to the week's block days (if
-    nothing reaches the value within it, the largest total that fits). Below the beginner floor there
-    is no minimum outside the taper, and each taper week with at least 2 block days asks for its cap
-    floor, one shortest session (so a lone race eve is never forced; decision TL-15). The first weeks'
+    nothing reaches the value within it, the largest total that fits). A taper week with fewer than 2
+    block days (race eve alone before a Tuesday race, or a block's 1-day first week) has no minimum, for
+    every athlete: race eve is never forced, though the search may still train there (decision TL-13).
+    Below the beginner floor there is no minimum outside the taper, and each taper week with at least 2
+    block days asks for its cap floor, one shortest session (decision TL-15). The first weeks'
     minimums are then lowered to what the athlete can train from the starting state
     (`_within_reach_of_the_start`). The caps apply to every athlete. Every taper week's
     cap has a floor of the shortest non-rest session the catalogue offers on one of its days (after the
@@ -84,7 +86,8 @@ def week_rules(inputs: PlanInputs, config: Config, model: PhysioModelV1) -> Week
         share = week.slots / 7
         for d in _slots_of(week.monday, start, days):
             fractions[d] = (p.race_step_cap if week.race_step else p.step_down_cap) * share
-        targets[week.monday] = (p.taper_min * recent * share, week.slots)
+        if week.slots >= 2:                             # a 1-day taper week has none: race eve is never forced
+            targets[week.monday] = (p.taper_min * recent * share, week.slots)
     tapered = {week.monday for week in taper}
     monday = monday_of(start)
     while monday < profile.race_date:
