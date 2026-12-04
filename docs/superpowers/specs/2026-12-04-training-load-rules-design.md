@@ -1,6 +1,6 @@
 # Training-load rules (phase 1) — design
 
-Date: 2026-12-04. The owner set the rules, their sources and the phasing in conversation; the calls marked *mine* are open to correction.
+Date: 2026-12-04. The owner set the rules, their sources and the phasing in conversation, and approved this design with the two departures below (profile-based minimums; taper lower bounds and frequency rules moved to phase 2) and three additions (a taper-week minimum, a relative tolerance for the final pick, a high-volume regression case). Calls marked *mine* are open to correction.
 
 ## Why
 
@@ -12,7 +12,7 @@ Rules that need no new search state, plus one change to the final pick. Phase 2 
 
 ## The principle that keeps the search exact *(mine)*
 
-Exact mode discards a partial plan when another one is at least as fit, no more fatigued, no more expensive and in the same week position (spec §7.3, property P3). That is only sound if being fitter or less fatigued never makes a rule harder to satisfy. So:
+Exact mode discards a partial plan when another one is at least as fit, no more fatigued, no more expensive and has used exactly the same minutes this week (spec §7.3, property P3; `search/labels.py` groups candidates by `week_units` before comparing them, and ε-mode groups by minutes this week and box). That is only sound if being fitter or less fatigued never makes a rule harder to satisfy. So:
 
 - **upper limits** may depend on the state through fitness (a fitter athlete may do more) and fatigue (a more fatigued athlete may do less): monotone, exact-safe;
 - **lower limits** (minimum weekly volume) depend only on the profile, never on the state: a fitter partial plan must never face a higher minimum.
@@ -32,9 +32,9 @@ All numbers in `physio_v1.yaml` (or a new rules section of config), each with `s
 
 1. **Consistency (lower limit, profile-based).** Outside the taper, every full week's total minutes ≥ 67 % of the athlete's recent weekly total from the questionnaire, capped at the weekly ceiling. Below a beginner floor of recent volume the minimum is 0 (the existing one-session rule still applies). Source: the minimum-dose review (performance kept with volume cut by up to a third for long efforts). *Mine:* profile-based rather than a moving 4-week average, by the principle above; it stops near-empty weeks for anyone who trains now, and later weeks are kept up by the taper and ratio rules.
 2. **Acute:chronic ratio (upper limit, state-based).** For each fatigue component (legs, upper body, overall): fatigue ÷ max(steady-state fatigue at the chronic load, floor) ≤ 1.5. A soft cost from 1.3 (weight in config). The grouping of sports into body parts is a modelling choice; the studies measured sports. Run and bike already load the legs with different weights (run 1.3, bike 1.0, placeholders); revisited, not changed, in phase 1.
-3. **Taper (by calendar).** Length by event type: 14 days for marathon and 70.3, 10 for half marathon, 7 for 10 km (config). Upper limits on total minutes relative to the chronic volume at the start of the taper (pre-taper volume): the second-to-last week ≤ 80 %, race week ≤ 50 % pro rata to its days before race day. *Mine:* the lower ends of the owner's ranges (70 %, 40 %) and the "≥ 80 % of normal sessions, keep race-pace work" rules need state and move to phase 2; the upper limits prevent race-week overload, which is the observed problem. Sources: the taper meta-analysis (two weeks; volume cut 41–60 %) and the endurance-specific review.
+3. **Taper (by calendar).** Length by event type: 14 days for marathon and 70.3, 10 for half marathon, 7 for 10 km (config). Upper limits on total minutes relative to the state's chronic volume (*mine:* the current state's, which changes slowly during a taper, since the value at the taper's first day is not kept): the second-to-last week ≤ 80 %, race week ≤ 50 % pro rata to its days before race day. **Lower limit (owner's addition, profile-based):** every taper week's total minutes ≥ 40 % of the athlete's recent weekly hours from the questionnaire, pro rata to the days before race day and excluding the race, capped at the ceiling and never above the same week's upper limit; below the beginner floor it is 0. *Mine:* the lower ends of the owner's ranges (70 %, 40 %) and the "≥ 80 % of normal sessions, keep race-pace work" rules need state and move to phase 2; the upper limits prevent race-week overload, which is the observed problem. Sources: the taper meta-analysis (two weeks; volume cut 41–60 %) and the endurance-specific review.
 4. **No long sessions late.** In the final 10 days, no session over a per-event, per-sport cap (for example 90 min of running before a marathon). Labelled coaching convention.
-5. **Final pick when no plan reaches the goal.** Among the surviving plans within 60 s (config) of the fastest, pick the one with the least cost (fatigue plus the ratio's soft cost); a plan that reaches the goal is still picked as today. Applied identically by all three searches.
+5. **Final pick when no plan reaches the goal.** Among the surviving plans whose predicted finish is within 1 % (config) of the fastest plan's predicted finish (owner's change from a fixed 60 s), pick the one with the least cost (fatigue plus the ratio's soft cost); a plan that reaches the goal is still picked as today. Applied identically by all three searches.
 
 ## Where each rule lives
 
@@ -49,7 +49,11 @@ Four profiles, planned at the API's ε scale 2, become regression tests with the
 1. the owner's 3:30 marathon test: no week under the consistency minimum, a two-step taper, no run over the late cap in the final 10 days;
 2. a beginner (0 recent hours): plans normally (floor), no crash, no impossible minimum;
 3. the 16-week 70.3 (`cli/examples/profile_703.json`): no near-empty early weeks; report whether bike and swim are still crammed (the phase 2 trigger);
-4. an impossible goal: the pick within 60 s of fastest has a lower cost than the strictly fastest when they differ, and the share of weeks at the 1.5 limit is reported.
+4. an impossible goal: the pick within 1 % of the fastest has a lower cost than the strictly fastest when they differ, and the share of weeks at the 1.5 limit is reported.
+
+5. a high-volume athlete near the ceiling (recent weekly hours at or above the ceiling): in week 1 the 67 % minimum and the 1.5 ratio limit never conflict (the plan exists and week 1 satisfies both), and the minimum is capped at the ceiling.
+
+The minimum and the ratio limit cannot conflict in week 1 by construction: the chronic load starts at the steady state of the athlete's recent hours, so their recent volume sits at a ratio of about 1.0, and 67 % of it (capped at the ceiling) is well inside 1.5; the test checks it.
 
 Plus: the exact search still matches brute force on random small instances with the rules on; the batch search still matches the reference search; search time and partial plans per day before and after for the 16-week 70.3 and the 24-week caps (must stay well inside the live site's 240 s); the benchmark report regenerated.
 
