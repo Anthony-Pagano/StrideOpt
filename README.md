@@ -189,19 +189,24 @@ Without `--quick` and `--out`, the same command measures at full size and rewrit
   out-of-reach goals at the spec's box sizes and up to 201.8 s at scale 2, the API's default, so the API's plans
   still under-train relative to scale 1. The default was 4 until 2026-12-03; there an under-trained athlete's 70.3 plan
   averaged 2.93 sessions a week with no swims, against 5.64 at scale 2 (decisions M3-16 and RS-8 in
-  [`docs/decisions.md`](docs/decisions.md)).
+  [`docs/decisions.md`](docs/decisions.md)). With the taper caps it gave athletes under 2 recent hours a week plans of
+  rest days only on blocks of about 2–11 days; a one-session minimum in each taper week now makes them train (TL-11,
+  TL-15), but ε-mode usually puts that session on race eve, where the model rates it slower than resting, while exact
+  mode trains earlier and beats rest. A plan can still be all rest only when no taper week can hold a session: a
+  1-day block (race eve alone, which is never forced) or a weekly ceiling too low for one 30-minute session in the
+  week's share of it (for example a 1-hour ceiling and a block of 2–3 days).
 - **Training-load rules shape every plan, and their numbers are placeholders too** (spec §7.2.1, decisions TL-6 to
-  TL-14). Every full week outside the taper trains at least 67 % of the athlete's recent weekly hours in the race's
-  sports (capped at the ceiling and at what the athlete can train from their starting fatigue; an athlete with under
-  2 recent hours a week has no minimum), the taper's steps (two calendar weeks before a 70.3 or marathon, one before
-  shorter races; before a Tuesday to Thursday race the last step also takes in the race week's first days, so a
-  taper lasts 4 to 17 days by race and weekday) are capped against the athlete's modelled chronic load but always
-  leave room for one session, no session in the final 10 days is longer than a per-sport cap, and when the goal
-  is out of reach the fastest plan is picked, as before the rules. A cheaper pick within 1 % of the fastest is built
-  but off: it left a 70.3 plan without swims (decisions TL-8, TL-10), and returns with per-sport rules, the next
-  step. Measured side effects: ε-mode's plans often sit at the weekly minimum for weeks, and a 70.3 plan can still
-  be almost all cycling for its first weeks. How many of the regression plans reach the 1.5 acute:chronic cap is
-  in [`benchmarks/report.md`](benchmarks/report.md), section 6.
+  TL-15). Every full week outside the taper trains at least 67 % of the athlete's recent weekly hours in the race's
+  sports (capped at the ceiling and at what the athlete can train from their starting fatigue; an athlete with under 2
+  recent hours a week has no minimum there, only one session in each taper week of 2 days or more), the taper's steps
+  (two calendar weeks before a 70.3 or marathon, one before shorter races; before a Tuesday to Thursday race the last
+  step also takes in the race week's first days, so a taper lasts 4 to 17 days by race and weekday) are capped against
+  the athlete's modelled chronic load but always leave room for one session, no session in the final 10 days is longer
+  than a per-sport cap, and when the goal is out of reach the fastest plan is picked, as before the rules. A cheaper
+  pick within 1 % of the fastest is built but off: it left a 70.3 plan without swims (decisions TL-8, TL-10), and
+  returns with per-sport rules, the next step. Measured side effects: ε-mode's plans often sit at the weekly minimum
+  for weeks, and a 70.3 plan can still be almost all cycling for its first weeks. How many of the regression plans
+  reach the 1.5 acute:chronic cap is in [`benchmarks/report.md`](benchmarks/report.md), section 6.
 - **A 16-week plan at the spec's box sizes took 210 s** in one run, against the spec's target of about one minute
   ([`benchmarks/report.md`](benchmarks/report.md), section 5). At the API's default scale of 2 a 16-week 70.3
   block took about 7 s ([`api/README.md`](api/README.md)), at the cost above.
