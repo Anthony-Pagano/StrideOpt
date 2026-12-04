@@ -969,7 +969,7 @@
       "parameter": "beginner_floor_weekly_hours",
       "value": 2,
       "status": "assumption",
-      "source": "placeholder: below this many recent weekly hours in the event's sports there is no weekly or taper minimum (the one-session rule still applies), so a beginner is not held to a routine they do not have yet (training-load rules design, rules 1 and 3); not validated"
+      "source": "placeholder: below this many recent weekly hours in the event's sports there is no weekly minimum outside the taper and no taper minimum from the recent hours (the one-session rule still applies), so a beginner is not held to a routine they do not have yet (training-load rules design, rules 1 and 3); instead each taper week with at least 2 block days asks for one shortest session, its cap floor (the owner's decision of 2026-12-05, decision TL-15); not validated"
     },
     {
       "parameter": "beginner_z",
@@ -1037,7 +1037,7 @@
       "parameter": "consistency_min_fraction",
       "value": 0.67,
       "status": "assumption",
-      "source": "week rule (spec §7.2.1): every full calendar week outside the taper trains at least this fraction of the athlete's recent weekly hours in the event's sports, capped at the ceiling. From the minimum-dose review the owner cited (training-load rules design, rule 1: performance kept with volume cut by up to a third for long efforts); profile-based so the search stays exact (design, the principle that keeps the search exact)"
+      "source": "week rule (spec §7.2.1): every full calendar week outside the taper trains at least this fraction of the athlete's recent weekly hours in the event's sports, capped at the ceiling. Source, as the training-load rules design states it (rule 1): the owner's minimum-dose review, which found performance kept with volume cut by up to a third for long efforts (the design names no author or year; the owner is to supply the full citation); profile-based so the search stays exact (design, the principle that keeps the search exact)"
     },
     {
       "parameter": "diminishing_returns",
@@ -1382,7 +1382,7 @@
         "step_down": 0.8
       },
       "status": "assumption",
-      "source": "week rule (spec §7.2.1): a taper week's minutes may not exceed this fraction of the chronic weekly minutes of the state (decision TL-1), pro rata to its days before race day; race_step for the race's own step, step_down for the week before it. The volume cut of 41-60 % of the taper meta-analysis (Bosquet et al. 2007, Med Sci Sports Exerc 39:1358-1365) and the endurance-specific review the owner cited (training-load rules design, rule 3)"
+      "source": "week rule (spec §7.2.1): a taper week's minutes may not exceed this fraction of the chronic weekly minutes of the state (decision TL-1), pro rata to its days before race day; race_step for the race's own step, step_down for the week before it. The volume cut of 41-60 % of the taper meta-analysis (Bosquet et al. 2007, Med Sci Sports Exerc 39:1358-1365) and the owner's endurance-specific taper review, as the design names it with no author or year (training-load rules design, rule 3; the owner is to supply the full citation)"
     },
     {
       "parameter": "taper_min_fraction",
@@ -1399,7 +1399,7 @@
         "10k": 1
       },
       "status": "assumption",
-      "source": "calendar weeks of the taper (spec §7.2.1: a race step, then step-down weeks before it), standing for the design's taper lengths of 14 days for the marathon and 70.3, 10 for the half marathon and 7 for 10 km (training-load rules design, rule 3). The lengths by event type are the owner's (sources: the taper meta-analysis, Bosquet et al. 2007, Med Sci Sports Exerc 39:1358-1365, whose best taper lasted two weeks, and the endurance-specific review the owner cited); counting them in calendar weeks is spec §7.2.1's; not validated for this model"
+      "source": "calendar weeks of the taper (spec §7.2.1: a race step, then step-down weeks before it), standing for the design's taper lengths of 14 days for the marathon and 70.3, 10 for the half marathon and 7 for 10 km (training-load rules design, rule 3). The lengths by event type are the owner's (sources: the taper meta-analysis, Bosquet et al. 2007, Med Sci Sports Exerc 39:1358-1365, whose best taper lasted two weeks, and the owner's endurance-specific taper review, as the design names it, with no author or year: the owner is to supply the full citation); counting them in calendar weeks is spec §7.2.1's; not validated for this model"
     },
     {
       "parameter": "transfer",

@@ -174,7 +174,7 @@ consistency_min_fraction:
 beginner_floor_weekly_hours:
   value: 2
   status: assumption
-  source: "placeholder: below this many recent weekly hours in the event's sports there is no weekly or taper minimum (the one-session rule still applies), so a beginner is not held to a routine they do not have yet (training-load rules design, rules 1 and 3); not validated"
+  source: "placeholder: below this many recent weekly hours in the event's sports there is no weekly minimum outside the taper and no taper minimum from the recent hours (the one-session rule still applies), so a beginner is not held to a routine they do not have yet (training-load rules design, rules 1 and 3); instead each taper week with at least 2 block days asks for one shortest session, its cap floor (the owner's decision of 2026-12-05, decision TL-15); not validated"
 taper_steps:
   value: {ironman_70_3: 2, marathon: 2, half_marathon: 1, 10k: 1}
   status: assumption

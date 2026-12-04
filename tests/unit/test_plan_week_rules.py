@@ -74,14 +74,48 @@ def test_recent_hours_count_only_the_events_sports():
     assert rules.session_cap_minutes[-1] == {"run": 90}
 
 
-def test_below_the_beginner_floor_there_is_no_minimum_but_the_caps_stay():
+def test_below_the_beginner_floor_only_the_taper_has_a_minimum_and_the_caps_stay():
     beginner = week_rules(physio_inputs(**recent(swim=0.5, bike=1, run=0.25)), load_config())   # 1.75 h < 2 h
     example = week_rules(physio_inputs(), load_config())
-    assert beginner.min_week_units == {}
+    # no minimum outside the taper; each taper week asks for its cap floor, one 30-min session (decision TL-15)
+    assert beginner.min_week_units == beginner.week_cap_floor_units == {date(2027, 4, 12): 2, date(2027, 4, 19): 2}
     assert beginner.week_cap_fraction == example.week_cap_fraction
     assert beginner.session_cap_minutes == example.session_cap_minutes
     at_floor = week_rules(physio_inputs(**recent(bike=2)), load_config())                     # 2 h: 0.67 x 120 -> 90
     assert at_floor.min_week_units[date(2027, 1, 4)] == 6
+
+
+def test_a_below_floor_taper_minimum_is_never_a_lone_race_eve():
+    # a 10 km (one taper step) on Tuesday 2027-04-20 at 1 h of running: the race step is the week of 12 April and
+    # race week's Monday, a 1-day fragment that is race eve alone, so it gets no minimum; its cap floor stays
+    def rules(race_date):
+        return week_rules(physio_inputs(goal_event_id="synthetic-10k", goal_time_seconds=2700, race_date=race_date,
+                                        **recent(run=1)), load_config())
+    tuesday = rules("2027-04-20")
+    assert tuesday.min_week_units == {date(2027, 4, 12): 2}
+    assert tuesday.week_cap_floor_units == {date(2027, 4, 12): 2, date(2027, 4, 19): 2}
+    # on Wednesday the fragment has 2 block days (Monday and Tuesday) and gets its session
+    assert rules("2027-04-21").min_week_units == {date(2027, 4, 12): 2, date(2027, 4, 19): 2}
+    # at the floor (2 h) the fraction applies instead: 0.40 x 120 x 1/7 = 6.9 min, one session on race eve (TL-13)
+    at_floor = week_rules(physio_inputs(goal_event_id="synthetic-10k", goal_time_seconds=2700, race_date="2027-04-20",
+                                        **recent(run=2)), load_config())
+    assert at_floor.min_week_units[date(2027, 4, 19)] == 2
+
+
+def test_a_below_floor_taper_minimum_is_capped_at_the_ceiling_pro_rata():
+    # a 1-hour ceiling and a Wednesday 10 km: the 2-day fragment's share of the ceiling is 60 x 2/7 = 17 min, below
+    # one 30-min session, so it has no minimum (and no session can fit it); the full race-step week keeps 30 min
+    inputs = physio_inputs(goal_event_id="synthetic-10k", goal_time_seconds=2700, race_date="2027-04-21",
+                           weekly_hours_ceiling=1, **recent(run=1))
+    assert week_rules(inputs, load_config()).min_week_units == {date(2027, 4, 12): 2}
+
+
+def test_at_the_beginner_floor_the_taper_minimum_is_the_fraction_of_recent_hours():
+    # 2 h of running before a marathon: 0.40 x 120 = 48 -> 60 min in the step-down week, 0.40 x 120 x 6/7 = 41.1
+    # -> 45 in the race step, not the below-floor 30
+    inputs = physio_inputs(goal_event_id="synthetic-marathon", goal_time_seconds=13000, **recent(run=2))
+    rules = week_rules(inputs, load_config())
+    assert rules.min_week_units[date(2027, 4, 12)] == 4 and rules.min_week_units[date(2027, 4, 19)] == 3
 
 
 def test_minimums_are_capped_at_the_ceiling():

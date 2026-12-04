@@ -8,6 +8,7 @@ TL-10; "with the 1 % pick" and "without the rules", `rules=None`, are the 2026-1
 move with any placeholder in physio_v1.yaml, so they are reported, not pinned, except where a case asserts them.
 The profiles and the ratio replay live in `benchmarks/load_rules.py`, shared with the benchmark report's section 6.
 """
+from collections import Counter
 from datetime import date
 
 import pytest
@@ -94,7 +95,7 @@ def test_the_marathon_keeps_its_weeks_tapers_in_two_steps_and_runs_short_late(pl
     assert max((d.duration_min for d in result.days[-10:] if d.sport == "run"), default=0) <= 90
 
 
-def test_a_beginner_plans_without_a_minimum(plans):
+def test_a_beginner_has_a_minimum_only_in_the_taper(plans):
     """Measured with the rules: 0.75, 3, 3.5, 6.5, 5.75, 6.75, 5, 5, 9, 8.75, 9.25, 8.5, 10, 9.25, 7 and 4 hours;
     102 hours, every sport (swim 26.75 h, bike 32.75, run 31, brick 11.5), the longest session of the final 10 days
     a 120-min ride; predicted 7:15:42 (26142.4 s) against a starting estimate of 7:51:02; largest ratio 1.496, two
@@ -102,7 +103,9 @@ def test_a_beginner_plans_without_a_minimum(plans):
     89.75 hours, the race week 0.75 h after a 9.75 h week with a 150-min brick and a 180-min ride in the final 10
     days, predicted 7:16:30 (26189.9 s)."""
     result, problem, _ = plans["beginner"]
-    assert problem.rules.min_week_units == {}
+    # no minimum outside the taper; each taper week asks for one shortest session (decision TL-15)
+    assert problem.rules.min_week_units == problem.rules.week_cap_floor_units == {date(2027, 4, 12): 2,
+                                                                                  date(2027, 4, 19): 2}
     assert sum(d.duration_min for d in result.days) > 0
     assert result.predicted_finish_seconds < result.baseline_finish_seconds
 
@@ -174,11 +177,14 @@ def test_a_minimum_the_start_cannot_reach_is_lowered_in_week_one(body, first, mi
 # fraction of chronic minutes that are near 0 here, so before the cap floor (decision TL-11) no session fit under it:
 # the first three had no plan, the 10 km ones a plan of rest days only. Measured 2026-12-05 with the floor, production
 # configuration, ε scale 2 (without the rules, from the review: 10 h and 5.25 h; 7 h and 1.5 h; eight 30-min weeks;
-# 3.5 to 5.5 h).
+# 3.5 to 5.5 h). The below-floor taper minimum (TL-15) changed only the first plan; the 1-hour ceiling's 2-day
+# fragment before the Wednesday race has no minimum (one session is above its 17-min share of the ceiling).
 TEN_K = {"goal_event_id": "synthetic-10k", "goal_time_seconds": 2700, "gender": "F", "age_group": "35-39",
          "benchmarks": {"run": {"ten_k_seconds": 3000}}, "weekly_hours_ceiling": 8, "race_date": "2027-04-25"}
 TAPER_ONLY = {
-    # 0 recent hours, a 70.3 two weeks away: one 30-min session (week 1), 28264.2 s
+    # 0 recent hours, a 70.3 two weeks away: a 30-min run in each taper week (the step-down week's Sunday and race
+    # eve), 28269.8 s; one 30-min run (28264.2 s) before the below-floor taper minimum (TL-15), two 30-min swims in
+    # exact mode (28233.5 s, final re-review)
     "70.3 beginner, 2 weeks": BEGINNER | {"block_start_date": "2027-04-12", "race_date": "2027-04-25"},
     # bike 6 h, run 0 h, a marathon two weeks away: 30 min a week, 15305.2 s
     "cyclist, marathon in 2 weeks": MARATHON | {"block_start_date": "2027-04-12", "race_date": "2027-04-25",
@@ -205,14 +211,42 @@ def test_a_capped_taper_week_always_has_room_for_a_session(name):
     assert floors and all(15 * units == shortest for units in floors.values())       # one shortest session (30 min)
 
 
-@pytest.mark.parametrize("start", ["2027-04-18", "2027-04-19"])
-def test_a_10_km_in_a_week_at_1_hour_trains_in_exact_mode(start):
-    """At 1 h of running the cap floor lets a session in (the exact search's plan: a 30-min run on the first day of
-    the race step, 3169.0 s from Monday; from Sunday a 60-min threshold run and a 30-min run, 3156.5 s), but ε scale
-    2 still returns rest only (3173.8 and 3175.4 s): with one session allowed, the cheapest label of each box is the
-    latest session, which is slower than resting. That is ε-mode under-training (decision M3-16), not the cap."""
-    result, problem, model = _plan(TEN_K | {"block_start_date": start,
-                                            "recent_weekly_hours": {"swim": 0, "bike": 0, "run": 1}})
-    exact = solve(problem, "exact")
-    assert any(w != "rest" for w in exact.schedule)
-    assert exact.predicted_seconds < result.predicted_finish_seconds
+# Low-volume athletes on short blocks, under the beginner floor (decision TL-15): before the below-floor taper
+# minimum each of these production plans was rest only, though the same ε search without the rules trained, and so
+# does exact mode. One case per event or more; the half marathon has an unreached 1:40 goal (with the marathon's 3:30,
+# as in the final re-review's sweep, every plan reaches the goal and the cheapest, rest, is the right pick, §7.5).
+# Measured 2026-12-05 (production, ε scale 2), before -> after, predicted finish: 10 km 7 days out 3175.4 -> 3176.5 s
+# and 6 days out 3173.8 -> 3175.0 s (exact mode 3156.5 and 3169.0 s); half marathon 6861.6 -> 6863.9 s; marathon
+# 14825.7 -> 14830.6 s (exact 14777.6 s) and on a Wednesday 14662.0 -> 14667.5 s (two 30-min runs, the Sunday and
+# race eve, one per calendar week of the race step); 70.3 beginner 28261.9 -> 28267.7 s (exact 28234.2 s, two 30-min
+# swims). Each other plan is one 30-min run on race eve, which by the model is slower than resting: exact mode
+# trains earlier in the week and is faster than rest, but ε merging keeps the latest session (M3-16, TL-15).
+SHORT_BLOCKS = {
+    "10 km in 7 days at 1 h": TEN_K | {"block_start_date": "2027-04-18",
+                                       "recent_weekly_hours": {"swim": 0, "bike": 0, "run": 1}},
+    "10 km in 6 days at 1 h": TEN_K | {"block_start_date": "2027-04-19",
+                                       "recent_weekly_hours": {"swim": 0, "bike": 0, "run": 1}},
+    "half marathon in 7 days at 1 h": MARATHON | {
+        "goal_event_id": "synthetic-half-marathon", "goal_time_seconds": 6000, "block_start_date": "2027-04-18",
+        "race_date": "2027-04-25", "recent_weekly_hours": {"swim": 0, "bike": 0, "run": 1}},
+    "marathon in 7 days at 1 h": MARATHON | {"block_start_date": "2027-04-18", "race_date": "2027-04-25",
+                                             "recent_weekly_hours": {"swim": 0, "bike": 0, "run": 1}},
+    "marathon on a Wednesday in 7 days at 1.5 h": MARATHON | {
+        "block_start_date": "2027-04-14", "race_date": "2027-04-21",
+        "recent_weekly_hours": {"swim": 0, "bike": 0, "run": 1.5}},
+    "70.3 beginner in 7 days": BEGINNER | {"block_start_date": "2027-04-18", "race_date": "2027-04-25"},
+}
+
+
+@pytest.mark.parametrize("name", list(SHORT_BLOCKS))
+def test_a_low_volume_athlete_trains_in_every_taper_week_of_a_short_block(name):
+    """Every taper week with at least 2 block days asks for one shortest session below the beginner floor, so the
+    production plan (ε scale 2) is not all rest and each such week trains."""
+    result, problem, model = _plan(SHORT_BLOCKS[name])
+    check_rules(result, problem, model)
+    assert any(d.duration_min > 0 for d in result.days)
+    block_days = Counter(monday_of(d.date) for d in result.days)
+    for monday, floor in problem.rules.week_cap_floor_units.items():           # the taper weeks
+        if block_days[monday] >= 2:
+            assert problem.rules.min_week_units[monday] == floor
+            assert weekly_minutes(result)[monday] > 0

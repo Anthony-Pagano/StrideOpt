@@ -63,9 +63,11 @@ def week_rules(inputs: PlanInputs, config: Config, model: PhysioModelV1) -> Week
     The athlete's recent weekly minutes count only the event's sports. Every minimum is the smallest
     weekly total the week's days can make from the catalogue's durations (after the late session caps)
     at or above the computed value, never above the ceiling pro rata to the week's block days (if
-    nothing reaches the value within it, the largest total that fits); below the beginner floor there
-    is none. The first weeks' minimums are then lowered to what the athlete can train from the
-    starting state (`_within_reach_of_the_start`). The caps apply to every athlete. Every taper week's
+    nothing reaches the value within it, the largest total that fits). Below the beginner floor there
+    is no minimum outside the taper, and each taper week with at least 2 block days asks for its cap
+    floor, one shortest session (so a lone race eve is never forced; decision TL-15). The first weeks'
+    minimums are then lowered to what the athlete can train from the starting state
+    (`_within_reach_of_the_start`). The caps apply to every athlete. Every taper week's
     cap has a floor of the shortest non-rest session the catalogue offers on one of its days (after the
     late session caps), whatever the athlete's fitness, so a taper week always has room for one session
     (decision TL-11).
@@ -98,14 +100,15 @@ def week_rules(inputs: PlanInputs, config: Config, model: PhysioModelV1) -> Week
                         for u in _durations(inputs.workouts, caps[d]) if u > 0), default=0)
         if shortest > 0:
             floors[week.monday] = shortest
+    if recent < p.beginner_minutes:                     # below the beginner floor: one session per taper week
+        targets = {week.monday: (15.0 * floors[week.monday], week.slots) for week in taper
+                   if week.slots >= 2 and week.monday in floors}
     minimums: dict[date, int] = {}
-    if recent >= p.beginner_minutes:
-        for monday, (target, slots) in targets.items():
-            units = _reachable_minimum(target, profile.ceiling_minutes * slots / 7,
-                                       [_durations(inputs.workouts, caps[d])
-                                        for d in _slots_of(monday, start, days)])
-            if units > 0:
-                minimums[monday] = units
+    for monday, (target, slots) in targets.items():
+        units = _reachable_minimum(target, profile.ceiling_minutes * slots / 7,
+                                   [_durations(inputs.workouts, caps[d]) for d in _slots_of(monday, start, days)])
+        if units > 0:
+            minimums[monday] = units
     if minimums:
         minimums = _within_reach_of_the_start(model, inputs.workouts, start, days, profile.ceiling_minutes // 15,
                                               caps, tapered, minimums)
