@@ -64,7 +64,13 @@ function renderView(
         <Route
           path="/plans/:jobId"
           element={
-            <PlanView jobId="job1" result={result} raceName={raceName} eventType={eventType} />
+            <PlanView
+              planId="job1"
+              result={result}
+              raceName={raceName}
+              eventType={eventType}
+              download={() => Promise.resolve()}
+            />
           }
         >
           <Route path="days/:date" element={<p>child</p>} />

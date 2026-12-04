@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import { ApiError } from "../api/client";
+import { classifyRunError } from "./runErrors";
+
+describe("classifyRunError", () => {
+  it.each([
+    ["a validation 422", new ApiError("goal_time_seconds: too fast", 422), { kind: "form" }],
+    [
+      "the block-length cap",
+      new ApiError("blocks longer than 24 weeks are not available on this deployment", 422),
+      { kind: "step", step: "dates" },
+    ],
+    [
+      "the weekly-hours cap",
+      new ApiError("weekly hours above 20 are not available on this deployment", 422),
+      { kind: "step", step: "hours" },
+    ],
+    [
+      "a cap at any value",
+      new ApiError("weekly hours above 12.5 are not available on this deployment", 422),
+      { kind: "step", step: "hours" },
+    ],
+    [
+      "no feasible schedule",
+      new ApiError("no feasible schedule: nothing fits", 422),
+      { kind: "failed" },
+    ],
+    ["busy", new ApiError("the planner is busy; try again in a minute", 503), { kind: "failed" }],
+    ["a timeout", new ApiError("planning took longer than 240 s", 504), { kind: "failed" }],
+    [
+      "a server error",
+      new ApiError("The server had a problem. Please try again.", 500),
+      { kind: "failed" },
+    ],
+    ["a network error", new ApiError("Can't reach the StrideOpt API", null), { kind: "failed" }],
+    ["anything else", new Error("boom"), { kind: "failed" }],
+  ])("%s", (_name, error, expected) => {
+    expect(classifyRunError(error)).toEqual(expected);
+  });
+});

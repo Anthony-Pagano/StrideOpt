@@ -406,4 +406,78 @@ describe("handlers", () => {
     const firstWorkout = workouts[0]?.date.replace(/-/g, "") ?? "";
     expect(text).toContain(`DTSTART;VALUE=DATE:${firstWorkout}\r\n`);
   });
+
+  describe("sync mode: POST /api/plans/run and the posted exports", () => {
+    async function run(body: unknown): Promise<Response> {
+      return fetch(`${BASE}/api/plans/run`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    }
+
+    async function postExport(kind: "csv" | "ics", body: unknown): Promise<Response> {
+      return fetch(`${BASE}/api/exports/plan.${kind}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    }
+
+    it.each(MOCK_EVENTS.map((e) => [e.id, e] as const))(
+      "%s gets the precomputed plan for its distance at once, unaltered",
+      async (id, event) => {
+        const res = await run({ ...profile(6000), goal_event_id: id });
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({
+          goal_event_id: id,
+          result: demoPlan(event.event_type),
+        });
+      },
+    );
+
+    it("a :02 goal is 422 'no feasible schedule: …'", async () => {
+      const res = await run(profile(25202));
+      expect(res.status).toBe(422);
+      expect(await res.json()).toEqual({ detail: "no feasible schedule: mock" });
+    });
+
+    it("a :03 goal and an unknown event are validation 422s, as for a job", async () => {
+      const bad = await run(profile(25203));
+      expect(bad.status).toBe(422);
+      expect(await bad.json()).toEqual({ detail: "goal_time_seconds: mock validation error" });
+      const unknown = await run({ ...profile(25200), goal_event_id: "nope" });
+      expect(unknown.status).toBe(422);
+      expect(await unknown.json()).toEqual({ detail: "goal_event_id: unknown event" });
+    });
+
+    it("answers after runDelayMs when one is given", async () => {
+      mockServer.use(...createHandlers({ baseUrl: BASE, runDelayMs: 200 }));
+      const start = performance.now();
+      expect((await run(profile(25200))).status).toBe(200);
+      expect(performance.now() - start).toBeGreaterThanOrEqual(150);
+    });
+
+    it("a posted plan's exports are the job exports' files, named strideopt-plan.<ext>", async () => {
+      const id = await createJob(25200);
+      clock += 6000;
+      for (const kind of ["csv", "ics"] as const) {
+        const posted = await postExport(kind, TRIATHLON_PLAN);
+        expect(posted.status).toBe(200);
+        expect(posted.headers.get("Content-Disposition")).toBe(
+          `attachment; filename="strideopt-plan.${kind}"`,
+        );
+        const job = await fetch(`${BASE}/api/plans/${id}/export.${kind}`);
+        expect(posted.headers.get("Content-Type")).toBe(job.headers.get("Content-Type"));
+        const strip = (text: string) => text.replace(/^UID:.*$/gm, "UID");
+        expect(strip(await posted.text())).toBe(strip(await job.text()));
+      }
+    });
+
+    it("an export of something that is not a plan is a 422", async () => {
+      const res = await postExport("csv", { nope: true });
+      expect(res.status).toBe(422);
+      expect(await res.json()).toEqual({ detail: "body: mock could not read the plan" });
+    });
+  });
 });

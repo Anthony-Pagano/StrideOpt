@@ -1,15 +1,48 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { useCreatePlan } from "../api/queries";
 import { buildProfile } from "../onboarding/profile";
 import { firstIncompleteStep, isComplete, useWizard } from "../onboarding/state";
 import { ErrorAlert } from "../ui/ErrorAlert";
 
-export function FailedScreen({ error }: { error: string | null }) {
+/** "We couldn't build a plan": the reason, anything else to say, and "Try again". */
+export function FailedView({
+  error,
+  onTryAgain,
+  busy = false,
+  children,
+}: {
+  error: string | null;
+  onTryAgain: () => void;
+  busy?: boolean;
+  children?: ReactNode;
+}) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     headingRef.current?.focus();
   }, []);
+
+  return (
+    <section className="space-y-4">
+      <h1 ref={headingRef} tabIndex={-1} className="text-xl font-semibold">
+        We couldn't build a plan
+      </h1>
+      {error !== null && <p>{error}</p>}
+      {children}
+      <button
+        type="button"
+        onClick={onTryAgain}
+        disabled={busy}
+        className="rounded bg-blue-700 px-4 py-2 text-white disabled:opacity-50"
+      >
+        Try again
+      </button>
+    </section>
+  );
+}
+
+/** A failed job (jobs mode): "Try again" creates a new job from the wizard's answers. */
+export function FailedScreen({ error }: { error: string | null }) {
   const navigate = useNavigate();
   const { data } = useWizard();
   const create = useCreatePlan();
@@ -27,20 +60,8 @@ export function FailedScreen({ error }: { error: string | null }) {
   }
 
   return (
-    <section className="space-y-4">
-      <h1 ref={headingRef} tabIndex={-1} className="text-xl font-semibold">
-        We couldn't build a plan
-      </h1>
-      {error !== null && <p>{error}</p>}
+    <FailedView error={error} onTryAgain={tryAgain} busy={create.isPending}>
       {create.isError && <ErrorAlert error={create.error} />}
-      <button
-        type="button"
-        onClick={tryAgain}
-        disabled={create.isPending}
-        className="rounded bg-blue-700 px-4 py-2 text-white disabled:opacity-50"
-      >
-        Try again
-      </button>
-    </section>
+    </FailedView>
   );
 }

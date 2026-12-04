@@ -23,11 +23,12 @@ npm run dev
 | `npm run dev` | App on 5173 against the mock (`.env.development` sets `VITE_USE_MOCK=true`). |
 | `npm run dev:real` | App against the real API at `VITE_API_BASE_URL`. |
 | `npm run build` | Type-check and build to `dist/`. |
-| `npm run build:demo` | The same build with the mock API on (`VITE_USE_MOCK=true`): the static demo Vercel serves. |
+| `npm run build:demo` | The same build with the mock API on (`VITE_USE_MOCK=true`): the static demo of precomputed plans, for local use. |
+| `npm run build:live` | The live site's build: sync mode against the real API (`VITE_API_MODE=sync`, `VITE_USE_MOCK=false`). Needs `VITE_API_BASE_URL`; without it the build fails with a message saying so. |
 | `npm run typecheck` | `tsc -b`. |
 | `npm run lint` | ESLint (typescript-eslint strict, react-hooks, jsx-a11y). |
 | `npm test` | Vitest unit, component and contract tests. |
-| `npm run e2e` | Playwright against the mock, desktop (1280 px) and mobile (375 px). |
+| `npm run e2e` | Playwright against the mock, desktop (1280 px) and mobile (375 px), plus the sync-mode test (desktop). |
 | `npm run e2e:real` | The same Playwright test against an already-running real API (desktop only). |
 | `npm run api:snapshot` | Refresh `openapi.json` from a running API. |
 | `npm run api:types` | Regenerate `src/api/schema.d.ts` from `openapi.json`. |
@@ -42,6 +43,16 @@ The first time you run Playwright, install its browser with `npx playwright inst
 |---|---|---|
 | `VITE_API_BASE_URL` | `http://localhost:8000` | API origin. A trailing slash is removed. |
 | `VITE_USE_MOCK` | `true` in `.env.development` | `true` starts the mock API (MSW service worker) before the app renders and shows the demo banner. |
+| `VITE_API_MODE` | `jobs` | How the app plans: `jobs` or `sync` (see "Two API modes"). Any other value means `jobs`. |
+
+## Two API modes
+
+- **`jobs`** (the default): "Generate plan" posts the profile to `POST /api/plans`, which starts a job, and the plan page `/plans/<job id>` polls `GET /api/plans/<job id>` with a progress bar until the plan is done; exports are downloaded by job id. This is how `npm run dev:real` works against a local API in server mode (`uv run uvicorn api.main:app`), and how `npm run dev` works against the mock.
+- **`sync`** (`VITE_API_MODE=sync`, the live site): "Generate plan" sends one request, `POST /api/plans/run`, which plans inside the request and returns the finished plan. While it is in flight the generating screen says "Planning your block… this can take up to a minute." (no percentage: the request reports no progress), adding "Still planning — long blocks take longer." after 90 s; Cancel returns to the review step. The plan is kept in this browser's `localStorage` (key `strideopt.plans`) under a new random id, with the 10 most recent plans kept and the oldest dropped, and shown at `/plans/<id>`, which reads it from there: a reload works, while a link opened in another browser shows "Plan not found" and says plans are kept only in the browser that made them. If the browser cannot store the plan (storage unavailable or full), the plan is kept in the page's memory and a line under its header says it will not survive a reload. The exports post the plan to `POST /api/exports/plan.csv` or `.ics`, and the files get the same names as a job's (`strideopt-plan-<id>.csv`).
+
+In sync mode a validation 422 returns to the review step with its message, as in jobs mode. A deployment's caps (the API's serverless mode refuses blocks over 24 weeks and weekly hours over 20; the app reads only the API's message, not the numbers) open the step that sets the answer, "Training block" or "Weekly hours", with the API's sentence. Anything else (no feasible schedule, the planner busy (503), a timeout (504), a server or network error) shows "We couldn't build a plan" with the message and "Try again", which sends the same profile again.
+
+The mock serves both modes, so `VITE_API_MODE=sync npm run dev` runs sync mode against it. Against a real API, sync mode works with either API mode, since `POST /api/plans/run` exists in both: for example `VITE_API_MODE=sync npm run dev:real` against `uv run uvicorn api.vercel_app:app` (serverless mode, as on Vercel).
 
 ## The mock and its precomputed plans
 
@@ -72,22 +83,30 @@ Two mock-only triggers, keyed on the seconds part of the goal time, show the err
 | `:03` | The request is rejected with 422 "goal_time_seconds: mock validation error". |
 | anything else | Done: the precomputed plan for the race's distance. |
 
+For sync mode the mock also answers `POST /api/plans/run` with the same precomputed plan (`{goal_event_id, result}`), after 3 s in the browser so the planning screen shows (at once in unit tests); `:02` is a 422 "no feasible schedule: mock" and `:03` the same 422 as for a job. `POST /api/exports/plan.csv` and `.ics` turn the posted plan into the same files as a job's exports, named `strideopt-plan.csv` and `.ics`.
+
 The mock's events mirror a freshly built events fixture, in the same order and with the same fields, each with a synthetic field. By default it lists the four generic races, in order of race distance: `10k` ("10 km"), `half_marathon` ("Half marathon"), `marathon` ("Marathon") and `ironman_70_3` ("70.3 triathlon"). With `?all=true` it also lists the fixture's specific races (`synthetic-10k`, `synthetic-703`, `synthetic-half-marathon`, `synthetic-marathon`), as the API does; a specific race gets the plan of its distance. A plan job's id comes from its distance (`demo-10k`, `demo-half_marathon`, `demo-marathon`, `demo-ironman_70_3`), so a plan link survives a reload and can be shared: in a page that did not create the job, `GET /api/plans/demo-<distance>` and its exports answer with that distance's plan as a finished job of the generic race. A failing (`:02`) job gets a random id and lives only in the page, so reloading it shows "Plan not found".
 
 The unit tests that need known round numbers (a 7:00 goal, 2 minutes under or 3 over) use two hand-made 70.3 plans in `src/test/` (`npm run test:fixtures` regenerates them); the mock does not serve them.
 
-## Deploying the demo on Vercel
+## Deploying on Vercel
 
-`vercel.json` in this folder builds and serves the demo as a static single-page app: `npm ci`, then `npm run build:demo`, serving `dist/`, with a rewrite that sends every path except `/assets/…` and `/mockServiceWorker.js` to `index.html`, so a deep link such as `/plans/<id>` loads the app. To deploy, import the repository in Vercel and set the project's **Root Directory** to `web`; nothing else is needed (no environment variables, no server). The demo is live at <https://stride-opt.vercel.app>.
+The site is two Vercel projects from this repository: this web app and the API (its own steps are in `api/README.md`, "Deploying the API on Vercel"). Deploy the API project first, since the web build needs its URL.
 
-To check the build locally:
+`vercel.json` in this folder builds the live site as a static single-page app: `npm ci`, then `npm run build:live` (sync mode; neither the mock nor its precomputed plans are in the bundle, and the demo banner never shows), serving `dist/`, with a rewrite that sends every path except `/assets/…` and `/mockServiceWorker.js` to `index.html`, so a deep link such as `/plans/<id>` loads the app (the exception for the mock's service worker is no longer needed and does no harm). Settings in the web project:
+
+1. **Root Directory**: `web`.
+2. **Environment Variables**: `VITE_API_BASE_URL` = the API project's URL, such as `https://<api-project>.vercel.app` (no trailing slash needed). It is read at build time, so after setting or changing it, **redeploy** the web project. If it is unset, the build fails with "VITE_API_BASE_URL is not set…" rather than shipping a site that calls `localhost`.
+3. The API project must allow the web app's origin: its `STRIDEOPT_CORS_ORIGINS` is the web project's URL (`https://stride-opt.vercel.app`).
+
+To check the live build locally (any URL works for the build itself):
 
 ```sh
-npm run build:demo
+VITE_API_BASE_URL=http://localhost:8000 npm run build:live
 npx vite preview --port 4173
 ```
 
-`vite preview` falls back to `index.html` for unknown paths as the rewrite does.
+with the API running on port 8000 and allowing that origin (`STRIDEOPT_CORS_ORIGINS=http://localhost:4173`). `vite preview` falls back to `index.html` for unknown paths as the rewrite does. `npm run build:demo` still builds the demo of precomputed plans, for local use.
 
 ## The race's field
 
@@ -126,8 +145,8 @@ npm run api:snapshot && npm run api:types
 ## Tests
 
 - **Unit and component tests** (`npm test`): Vitest, React Testing Library and an MSW node server that shares its handlers with the browser mock. They run with `TZ=America/Los_Angeles` to expose local-time bugs.
-- **Contract test:** validates the precomputed plans, the sample athletes, the hand-made test plans and every mock response against the schemas in `openapi.json`. If the snapshot is refreshed and the contract changes, the mock fails loudly.
-- **End-to-end** (`npm run e2e`): one Playwright test of the full flow (onboarding, generating, plan, workout detail, both exports, a reload of the plan), run at 1280 px and 375 px. It runs axe on each screen and fails on serious or critical violations. A second test, mock only, opens `/plans/demo-marathon` in a fresh page.
+- **Contract test:** validates the precomputed plans, the sample athletes, the hand-made test plans and every mock response, the sync mode's run and export endpoints included, against the schemas in `openapi.json`. If the snapshot is refreshed and the contract changes, the mock fails loudly.
+- **End-to-end** (`npm run e2e`): one Playwright test of the full flow (onboarding, generating, plan, workout detail, both exports, a reload of the plan), run at 1280 px and 375 px. It runs axe on each screen and fails on serious or critical violations. A second test, mock only, opens `/plans/demo-marathon` in a fresh page. The `sync` project (desktop only) runs `e2e/sync.spec.ts` against a sync-mode build with the mock (`VITE_API_MODE=sync`, built to `dist-e2e-sync/` and served by `vite preview` on port 5174, since Vite allows one dev server per project): questionnaire, planning screen, plan, reload, CSV export, and the "Plan not found" sentence for an unknown id.
 - **`npm run e2e:real`:** the same test against a running real API, desktop only, with a longer timeout because real plans take about 20 s. Start the API as described above first.
 
 ## Known contract differences

@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { afterEach, expect, expectTypeOf, it, vi } from "vitest";
 import App from "./App";
-import type { Profile, Sport } from "./api/types";
+import type { PlanResult, PlanRun, Profile, Sport } from "./api/types";
 
 it("shows the app name and subtitle", () => {
   render(<App />);
@@ -37,7 +37,16 @@ it.each([["false"], [""]])("shows no demo notice when VITE_USE_MOCK is %j", (val
   expect(screen.getByText("StrideOpt")).toBeInTheDocument();
 });
 
+it("shows no demo notice in sync mode without the mock", () => {
+  vi.stubEnv("VITE_API_MODE", "sync");
+  vi.stubEnv("VITE_USE_MOCK", "false");
+  render(<App />);
+  expect(screen.queryByRole("complementary", { name: "Demo notice" })).not.toBeInTheDocument();
+  expect(screen.queryByText(/^Demo:/)).not.toBeInTheDocument();
+});
+
 it("types.ts exposes the generated shapes", () => {
   expectTypeOf<Profile["gender"]>().toEqualTypeOf<"male" | "female">();
   expectTypeOf<Sport>().toEqualTypeOf<"swim" | "bike" | "run" | "brick" | "rest">();
+  expectTypeOf<PlanRun>().toEqualTypeOf<{ goal_event_id: string; result: PlanResult }>();
 });

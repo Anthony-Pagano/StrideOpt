@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, apiBaseUrl, apiFetch, downloadExport } from "./client";
+import { SAMPLE_PLAN } from "../test/samplePlans";
+import { ApiError, apiBaseUrl, apiFetch, downloadExport, downloadPlanExport } from "./client";
 
 const fetchMock = vi.fn();
 
@@ -127,5 +128,52 @@ describe("downloadExport", () => {
     fetchMock.mockResolvedValue(json({ detail: "Not Found" }, 404));
     const e = await failure(downloadExport("abc", "csv"));
     expect(e.message).toBe("This plan doesn't exist or has expired.");
+  });
+});
+
+describe("downloadPlanExport", () => {
+  function captureClicks(): HTMLAnchorElement[] {
+    vi.stubGlobal(
+      "URL",
+      Object.assign(URL, { createObjectURL: vi.fn(() => "blob:fake"), revokeObjectURL: vi.fn() }),
+    );
+    const clicked: HTMLAnchorElement[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      clicked.push(this);
+    });
+    return clicked;
+  }
+
+  it.each(["csv", "ics"] as const)(
+    "posts the plan to /api/exports/plan.%s and saves strideopt-plan-{id}.%s",
+    async (kind) => {
+      fetchMock.mockResolvedValue(new Response("file", { status: 200 }));
+      const clicked = captureClicks();
+      await downloadPlanExport("p1", SAMPLE_PLAN, kind);
+      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(url).toBe(`${apiBaseUrl()}/api/exports/plan.${kind}`);
+      expect(init.method).toBe("POST");
+      expect(new Headers(init.headers).get("Content-Type")).toBe("application/json");
+      expect(JSON.parse(init.body as string)).toEqual(SAMPLE_PLAN);
+      expect(clicked.map((a) => a.download)).toEqual([`strideopt-plan-p1.${kind}`]);
+    },
+  );
+
+  it("surfaces the API's detail as ApiError and saves nothing", async () => {
+    fetchMock.mockResolvedValue(json({ detail: "days: field required" }, 422));
+    const clicked = captureClicks();
+    const e = await failure(downloadPlanExport("p1", SAMPLE_PLAN, "csv"));
+    expect(e.message).toBe("days: field required");
+    expect(e.status).toBe(422);
+    expect(clicked).toEqual([]);
+  });
+
+  it("says the API can't be reached on a network error", async () => {
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+    const e = await failure(downloadPlanExport("p1", SAMPLE_PLAN, "ics"));
+    expect(e.status).toBeNull();
+    expect(e.message).toMatch(/Can't reach the StrideOpt API/);
   });
 });

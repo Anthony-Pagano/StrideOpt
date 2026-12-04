@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useId, useRef } from "react";
 import { useNavigate, useParams } from "react-router";
-import { usePlanJob } from "../api/queries";
 import type { Segment } from "../api/types";
 import { formatDay, isIsoDate } from "../lib/dates";
 import { formatMinutes, formatSegmentDuration } from "../lib/format";
 import { SportBadge } from "../ui/SportBadge";
+import { usePlanOutlet } from "./planOutlet";
 
 function segmentSize(s: Segment): string {
   if (s.duration_s !== null) return formatSegmentDuration(s.duration_s);
@@ -13,12 +13,12 @@ function segmentSize(s: Segment): string {
 }
 
 export function WorkoutDetail() {
-  const { jobId = "", date = "" } = useParams();
+  const { date = "" } = useParams();
+  const { planId, result } = usePlanOutlet();
   const navigate = useNavigate();
-  const { data } = usePlanJob(jobId);
   const ref = useRef<HTMLDialogElement>(null);
   const headingId = useId();
-  const day = data?.result?.days.find((d) => d.date === date && d.sport !== "rest");
+  const day = result.days.find((d) => d.date === date && d.sport !== "rest");
 
   const close = useCallback(() => {
     // Close the modal first: while it is open the rest of the page is inert,
@@ -27,13 +27,13 @@ export function WorkoutDetail() {
     void navigate("..");
     // Focus the opening day link once the plan view has re-rendered.
     requestAnimationFrame(() => {
-      const href = `/plans/${jobId}/days/${date}`;
+      const href = `/plans/${planId}/days/${date}`;
       const link = Array.from(document.querySelectorAll<HTMLAnchorElement>("a")).find(
         (a) => a.getAttribute("href") === href,
       );
       link?.focus();
     });
-  }, [navigate, jobId, date]);
+  }, [navigate, planId, date]);
 
   useEffect(() => {
     const dialog = ref.current;

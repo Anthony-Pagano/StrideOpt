@@ -1,3 +1,5 @@
+import type { PlanResult } from "./types";
+
 export function apiBaseUrl(): string {
   const raw: unknown = import.meta.env.VITE_API_BASE_URL;
   const base = typeof raw === "string" && raw !== "" ? raw : "http://localhost:8000";
@@ -68,19 +70,45 @@ export async function apiFetch<T>(
   }
 }
 
-export async function downloadExport(jobId: string, kind: "csv" | "ics"): Promise<void> {
+export type ExportKind = "csv" | "ics";
+
+/** Saves a response body as a file named `name`. */
+async function saveResponse(res: Response, name: string): Promise<void> {
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+/** Downloads a finished job's export (`GET /api/plans/{id}/export.{kind}`). */
+export async function downloadExport(jobId: string, kind: ExportKind): Promise<void> {
   const res = await request(
     `${apiBaseUrl()}/api/plans/${encodeURIComponent(jobId)}/export.${kind}`,
     {},
   );
   if (!res.ok) throw await errorFromResponse(res, EXPORT_NOT_FOUND);
-  const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `strideopt-plan-${jobId}.${kind}`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
+  await saveResponse(res, `strideopt-plan-${jobId}.${kind}`);
+}
+
+/**
+ * Downloads the export of a plan the browser keeps, by posting the plan to
+ * `POST /api/exports/plan.{kind}`; the file is named after the plan's id, as a job's is.
+ */
+export async function downloadPlanExport(
+  planId: string,
+  result: PlanResult,
+  kind: ExportKind,
+): Promise<void> {
+  const res = await request(`${apiBaseUrl()}/api/exports/plan.${kind}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(result),
+  });
+  if (!res.ok) throw await errorFromResponse(res);
+  await saveResponse(res, `strideopt-plan-${planId}.${kind}`);
 }

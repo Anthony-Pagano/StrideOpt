@@ -1,44 +1,15 @@
-import { useEffect, useRef } from "react";
-import { Link, Outlet, useParams } from "react-router";
-import { ApiError } from "../api/client";
-import { useAllEvents, usePlanJob } from "../api/queries";
+import { Outlet, useParams } from "react-router";
+import { ApiError, downloadExport, type ExportKind } from "../api/client";
+import { usePlanJob } from "../api/queries";
+import { PlanNotFound } from "../plan/PlanNotFound";
+import type { PlanOutletContext } from "../plan/planOutlet";
 import { PlanView } from "../plan/PlanView";
+import { useRace } from "../plan/useRace";
 import { ErrorAlert } from "../ui/ErrorAlert";
 import { FailedScreen } from "./FailedScreen";
 import { GeneratingScreen } from "./GeneratingScreen";
 
-function NotFoundScreen({ message }: { message: string }) {
-  const headingRef = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    headingRef.current?.focus();
-  }, []);
-  return (
-    <section className="space-y-4">
-      <h1 ref={headingRef} tabIndex={-1} className="text-xl font-semibold">
-        Plan not found
-      </h1>
-      <p role="alert">{message}</p>
-      <Link to="/setup/goal" className="text-blue-800 underline">
-        Start over
-      </Link>
-    </section>
-  );
-}
-
-/**
- * The race a plan was requested for, looked up among every event (a plan may be for a
- * specific race): its display name, or its id when the list failed or no longer has it, and
- * its event type, or null then; both null while loading. The field itself comes from the
- * plan's result, not from this list.
- */
-function useRace(eventId: string | undefined): { name: string | null; eventType: string | null } {
-  const events = useAllEvents();
-  if (eventId === undefined) return { name: null, eventType: null };
-  if (events.data === undefined) return { name: events.isError ? eventId : null, eventType: null };
-  const event = events.data.find((e) => e.id === eventId);
-  return { name: event?.name ?? eventId, eventType: event?.event_type ?? null };
-}
-
+/** `/plans/:jobId` in jobs mode: polls the job, then shows its plan. */
 export function PlanJobRoute() {
   const { jobId = "" } = useParams();
   const { data, error } = usePlanJob(jobId);
@@ -46,7 +17,7 @@ export function PlanJobRoute() {
 
   if (data === undefined) {
     if (error instanceof ApiError && error.status === 404) {
-      return <NotFoundScreen message={error.message} />;
+      return <PlanNotFound message={error.message} />;
     }
     if (error) return <ErrorAlert error={error} />;
     return <p>Loading plan…</p>;
@@ -63,16 +34,18 @@ export function PlanJobRoute() {
     );
   }
   if (data.status === "done" && data.result) {
+    const context: PlanOutletContext = { planId: jobId, result: data.result };
     return (
       <>
         {alert}
         <PlanView
-          jobId={jobId}
+          planId={jobId}
           result={data.result}
           raceName={race.name}
           eventType={race.eventType}
+          download={(kind: ExportKind) => downloadExport(jobId, kind)}
         />
-        <Outlet />
+        <Outlet context={context} />
       </>
     );
   }

@@ -8,6 +8,7 @@
     "dev:real": "VITE_USE_MOCK=false vite",
     "build": "tsc -b && vite build",
     "build:demo": "VITE_USE_MOCK=true npm run build",
+    "build:live": "VITE_API_MODE=sync VITE_USE_MOCK=false npm run build",
     "typecheck": "tsc -b",
     "lint": "eslint .",
     "test": "vitest run",

@@ -8,6 +8,7 @@ export type Day = Schemas["DayOut"];
 export type Segment = Schemas["SegmentOut"];
 export type JobStatus = Schemas["JobStatusOut"];
 export type JobCreated = Schemas["JobCreated"];
+export type PlanRun = Schemas["PlanRunOut"];
 export type EventSummary = Schemas["EventOut"];
 export type Strata = Schemas["StrataOut"];
 export type WeekSummary = Schemas["WeekOut"];

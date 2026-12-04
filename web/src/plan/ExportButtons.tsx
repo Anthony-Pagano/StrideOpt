@@ -1,15 +1,14 @@
 import { useState } from "react";
-import { downloadExport } from "../api/client";
+import type { ExportKind as Kind } from "../api/client";
 import { ErrorAlert } from "../ui/ErrorAlert";
-
-type Kind = "csv" | "ics";
 
 const BUTTONS: { kind: Kind; label: string }[] = [
   { kind: "csv", label: "Download CSV" },
   { kind: "ics", label: "Download calendar (.ics)" },
 ];
 
-export function ExportButtons({ jobId }: { jobId: string }) {
+/** The CSV and calendar downloads; `download` fetches and saves one. */
+export function ExportButtons({ download }: { download: (kind: Kind) => Promise<void> }) {
   const [busy, setBusy] = useState<Record<Kind, boolean>>({ csv: false, ics: false });
   const [error, setError] = useState<unknown>(null);
 
@@ -17,7 +16,7 @@ export function ExportButtons({ jobId }: { jobId: string }) {
     setBusy((b) => ({ ...b, [kind]: true }));
     setError(null);
     try {
-      await downloadExport(jobId, kind);
+      await download(kind);
     } catch (e) {
       setError(e);
     } finally {
