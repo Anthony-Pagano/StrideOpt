@@ -192,15 +192,15 @@ Without `--quick` and `--out`, the same command measures at full size and rewrit
   [`docs/decisions.md`](docs/decisions.md)). With the taper caps it gave athletes under 2 recent hours a week plans of
   rest days only on blocks of about 2–11 days; a one-session minimum in each taper week now makes them train (TL-11,
   TL-15), but ε-mode usually puts that session on race eve, where the model rates it slower than resting, while exact
-  mode trains earlier and beats rest. The minimum also made 98 of the 297 below-floor plans that already trained
-  slower (a net +0.35 s a plan over the 396 it touched, median 0, worst +0.84 %; the large ones come from ε merging
-  in earlier weeks). A plan can still be all rest only when no taper week can hold a session: a 1-day block (race eve
-  alone, which is never forced) or a weekly ceiling too low for one 30-minute session in the week's share of it (for
-  example a 1-hour ceiling and a block of 2–3 days).
+  mode trains earlier and beats rest. The minimum also made 95 of the 297 below-floor plans that already trained
+  slower and 78 faster (net −0.38 s a plan over the 396 it touched, median 0, worst +0.84 %; the large ones come from
+  ε merging in earlier weeks). A plan can still be all rest only when no taper week can hold a session: a 1-day block
+  (race eve alone, which is never forced) or a weekly ceiling too low for one 30-minute session in the week's share of
+  it (for example a 1-hour ceiling and a block of 2–3 days).
 - **Training-load rules shape every plan, and their numbers are placeholders too** (spec §7.2.1, decisions TL-6 to
   TL-15). Every full week outside the taper trains at least 67 % of the athlete's recent weekly hours in the race's
   sports (capped at the ceiling and at what the athlete can train from their starting fatigue; an athlete with under 2
-  recent hours a week has no minimum there, only one session in each taper week of 2 days or more), the taper's steps
+  recent hours a week has no minimum there, only one session in each taper week), the taper's steps
   (two calendar weeks before a 70.3 or marathon, one before shorter races; before a Tuesday to Thursday race the last
   step also takes in the race week's first days, so a taper lasts 4 to 17 days by race and weekday) are capped against
   the athlete's modelled chronic load but always leave room for one session (race eve alone, before a Tuesday race,
