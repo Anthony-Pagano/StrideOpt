@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import openapi from "../../openapi.json";
 import type { PlanResult, PlanRun } from "../api/types";
 import { SAMPLE_PLAN } from "../test/samplePlans";
 import {
@@ -7,6 +8,7 @@ import {
   MAX_STORED_PLANS,
   savePlan,
   STORAGE_KEY,
+  STORED_PLAN_SCHEMA_SHA256,
   STORED_PLAN_VERSION,
 } from "./planStore";
 
@@ -162,5 +164,45 @@ describe("planStore", () => {
       expect(findPlan("x")).toBeUndefined();
       expect(localStorage.getItem(STORAGE_KEY)).toBe("[]");
     });
+  });
+});
+
+/** `value` as JSON with every object's keys sorted, so the text does not depend on key order. */
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (typeof value === "object" && value !== null) {
+    const entries = Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+/** `PlanResultOut` and every schema it refers to, directly or not, by name. */
+function planResultSchemas(): Record<string, unknown> {
+  const all: Record<string, unknown> = openapi.components.schemas;
+  const found: Record<string, unknown> = {};
+  const visit = (name: string) => {
+    if (name in found) return;
+    const schema = all[name];
+    if (schema === undefined) throw new Error(`openapi.json has no schema ${name}`);
+    found[name] = schema;
+    for (const [, ref] of JSON.stringify(schema).matchAll(/"#\/components\/schemas\/([^"]+)"/g)) {
+      if (ref !== undefined) visit(ref);
+    }
+  };
+  visit("PlanResultOut");
+  return found;
+}
+
+describe("stored plans and the API's plan schema", () => {
+  it("STORED_PLAN_VERSION was bumped when PlanResultOut's schema changed", async () => {
+    // A plan stored by an older deploy is shown by the newer one only while the schema is the
+    // same. If this fails after `npm run api:snapshot`, bump STORED_PLAN_VERSION and set
+    // STORED_PLAN_SCHEMA_SHA256 to the hash received here (both in planStore.ts).
+    const text = canonicalJson(planResultSchemas());
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+    const bytes = Array.from(new Uint8Array(digest));
+    const hash = bytes.map((b) => b.toString(16).padStart(2, "0")).join("");
+    expect(hash).toBe(STORED_PLAN_SCHEMA_SHA256);
   });
 });

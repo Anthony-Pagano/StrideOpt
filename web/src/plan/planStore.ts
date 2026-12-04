@@ -21,6 +21,13 @@ export const MAX_STORED_PLANS = 10;
  * another version (made by an older or newer deploy) is treated as absent and removed.
  */
 export const STORED_PLAN_VERSION = 1;
+/**
+ * The SHA-256 of `PlanResultOut`'s schema (with the schemas it refers to) in `web/openapi.json`
+ * when STORED_PLAN_VERSION was last set. Bump both together: a test fails when the schema
+ * changes and this hash does not (planStore.test.ts).
+ */
+export const STORED_PLAN_SCHEMA_SHA256 =
+  "7f57e784ea2b1ac9f0f32c377343bb96c78611d9072f22adaeebb5d5d87163a4";
 
 interface Entry {
   id: string;

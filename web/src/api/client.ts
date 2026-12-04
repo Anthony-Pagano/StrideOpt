@@ -1,3 +1,4 @@
+import { isSyncMode } from "../app/apiMode";
 import type { CapField, PlanResult } from "./types";
 
 export function apiBaseUrl(): string {
@@ -26,15 +27,25 @@ function isCapField(value: unknown): value is CapField {
 }
 
 const EXPORT_NOT_FOUND = "This plan doesn't exist or has expired.";
-// Vercel's rate limit answers 429 with a body of its own, not `{"detail": ...}`.
+// Vercel's rate limit (10 plan requests per IP address in 10 minutes, docs/deploying.md) answers
+// 429 with a body of its own, not `{"detail": ...}`.
 export const TOO_MANY_REQUESTS =
-  "Too many plans have been requested just now. Please wait a minute and try again.";
+  "Too many plans have been requested from your connection recently. The limit resets within " +
+  "10 minutes; please try again then.";
+// Sync mode is the live site, whose visitors cannot start the API. Vercel's 429 carries no CORS
+// headers, so a rate-limited browser sees a network error: the message names that cause too.
+export const PLANNER_UNREACHABLE =
+  "Couldn't reach the planner. It may be busy, or too many plans were requested from your " +
+  "connection recently (the limit resets within 10 minutes). Please try again shortly.";
 
 async function request(url: string, init: RequestInit): Promise<Response> {
   try {
     return await fetch(url, init);
   } catch {
-    throw new ApiError(`Can't reach the StrideOpt API at ${apiBaseUrl()}. Is it running?`, null);
+    const message = isSyncMode()
+      ? PLANNER_UNREACHABLE
+      : `Can't reach the StrideOpt API at ${apiBaseUrl()}. Is it running?`;
+    throw new ApiError(message, null);
   }
 }
 

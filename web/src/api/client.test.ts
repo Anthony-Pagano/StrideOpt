@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SAMPLE_PLAN } from "../test/samplePlans";
-import { ApiError, apiBaseUrl, apiFetch, downloadExport, downloadPlanExport } from "./client";
+import {
+  ApiError,
+  apiBaseUrl,
+  apiFetch,
+  downloadExport,
+  downloadPlanExport,
+  PLANNER_UNREACHABLE,
+} from "./client";
 
 const fetchMock = vi.fn();
 
@@ -26,6 +33,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
 });
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -93,11 +101,24 @@ describe("apiFetch", () => {
     const e = await failure(apiFetch("/api/x"));
     expect(e.message).toBe("The server had a problem. Please try again.");
   });
-  it("maps a fetch rejection to the can't-reach message", async () => {
+  it("maps a fetch rejection to the can't-reach message (jobs mode: a local API)", async () => {
     fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
     const e = await failure(apiFetch("/api/x"));
     expect(e.status).toBeNull();
     expect(e.message).toBe(`Can't reach the StrideOpt API at ${apiBaseUrl()}. Is it running?`);
+  });
+  it("in sync mode, maps a fetch rejection to a message for the live site's visitors", async () => {
+    // A 429 from Vercel's firewall carries no CORS headers, so the browser reports it as a
+    // network error: the message names the rate limit as a possible cause.
+    vi.stubEnv("VITE_API_MODE", "sync");
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+    const e = await failure(apiFetch("/api/plans/run", { method: "POST", body: "{}" }));
+    expect(e.status).toBeNull();
+    expect(e.message).toBe(PLANNER_UNREACHABLE);
+    expect(e.message).toBe(
+      "Couldn't reach the planner. It may be busy, or too many plans were requested from your " +
+        "connection recently (the limit resets within 10 minutes). Please try again shortly.",
+    );
   });
   it("maps a non-JSON or detail-less error to the HTTP n message", async () => {
     fetchMock.mockResolvedValueOnce(new Response("<html>", { status: 502 }));
@@ -115,12 +136,13 @@ describe("rate limiting", () => {
   it.each([
     ["a non-JSON body", () => new Response("<html>Too Many Requests</html>", { status: 429 })],
     ["a JSON detail", () => json({ detail: "slow down" }, 429)],
-  ])("any 429 (%s) asks the visitor to wait a minute", async (_name, reply) => {
+  ])("any 429 (%s) says when the limit resets", async (_name, reply) => {
     fetchMock.mockResolvedValue(reply());
     const e = await failure(apiFetch("/api/plans/run", { method: "POST", body: "{}" }));
     expect(e.status).toBe(429);
     expect(e.message).toBe(
-      "Too many plans have been requested just now. Please wait a minute and try again.",
+      "Too many plans have been requested from your connection recently. The limit resets " +
+        "within 10 minutes; please try again then.",
     );
   });
 });

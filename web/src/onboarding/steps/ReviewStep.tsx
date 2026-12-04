@@ -106,32 +106,38 @@ export function ReviewStep() {
       />
     );
   }
-  if (sync && (runFailure === "failed" || runFailure === "infeasible")) {
+  const onFailedScreen =
+    runFailure === "failed" || runFailure === "infeasible" || runFailure === "timeout";
+  if (sync && onFailedScreen) {
     const profile = run.variables;
     const message = run.error instanceof ApiError ? run.error.message : "Something went wrong.";
-    // The same answers cannot give a schedule: offer a way back to them instead of a retry.
-    if (runFailure === "infeasible") {
-      return (
-        <FailedView error={message}>
-          <button
-            type="button"
-            onClick={() => {
-              run.reset();
-            }}
-            className="rounded bg-blue-700 px-4 py-2 text-white"
-          >
-            Change my answers
-          </button>
-        </FailedView>
+    // The same answers cannot give a schedule (infeasible), or will likely time out again
+    // (timeout): offer a way back to them, the only way out for the former.
+    const changeAnswers =
+      runFailure === "failed" ? null : (
+        <button
+          type="button"
+          onClick={() => {
+            run.reset();
+          }}
+          className="rounded bg-blue-700 px-4 py-2 text-white"
+        >
+          Change my answers
+        </button>
       );
-    }
     return (
       <FailedView
         error={message}
-        onTryAgain={() => {
-          if (profile) runPlan(profile);
-        }}
-      />
+        onTryAgain={
+          runFailure === "infeasible"
+            ? undefined
+            : () => {
+                if (profile) runPlan(profile);
+              }
+        }
+      >
+        {changeAnswers}
+      </FailedView>
     );
   }
 

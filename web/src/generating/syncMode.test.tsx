@@ -206,11 +206,12 @@ describe("generating in sync mode", () => {
       () => HttpResponse.json({ detail: "planning took longer than 240 s" }, { status: 504 }),
       "planning took longer than 240 s",
     ],
-    ["a network error", () => HttpResponse.error(), /Can't reach the StrideOpt API/],
+    ["a network error", () => HttpResponse.error(), /^Couldn't reach the planner\. It may be busy/],
     [
       "Vercel's rate limit (429, not JSON)",
       () => new HttpResponse("Too Many Requests", { status: 429 }),
-      "Too many plans have been requested just now. Please wait a minute and try again.",
+      "Too many plans have been requested from your connection recently. The limit resets " +
+        "within 10 minutes; please try again then.",
     ],
   ])("%s shows the failed screen; Try again re-sends the same profile", async (_name, reply, text) => {
     mockServer.use(http.post("*/api/plans/run", reply, { once: true }));
@@ -224,6 +225,41 @@ describe("generating in sync mode", () => {
     expect(await screen.findByRole("heading", { name: "Your plan" }, PLAN_WAIT)).toBeInTheDocument();
     expect(bodies).toHaveLength(2);
     expect(bodies[1]).toEqual(bodies[0]);
+  });
+
+  it("a timeout (504) also offers a way back to the answers, kept", async () => {
+    mockServer.use(
+      http.post(
+        "*/api/plans/run",
+        () => HttpResponse.json({ detail: "planning took longer than 240 s" }, { status: 504 }),
+        { once: true },
+      ),
+    );
+    const { user } = await generate();
+    expect(
+      await screen.findByRole("heading", { name: "We couldn't build a plan" }),
+    ).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Change my answers" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Review" })).toBeInTheDocument();
+    expect(screen.getByText("7:00:00")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Generate plan" })).toBeEnabled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["busy (503)", 503, "the planner is busy; try again in a minute"],
+    ["a server error (500)", 500, "internal server error"],
+  ])("%s offers only Try again", async (_name, status, detail) => {
+    mockServer.use(
+      http.post("*/api/plans/run", () => HttpResponse.json({ detail }, { status }), { once: true }),
+    );
+    await generate();
+    expect(
+      await screen.findByRole("heading", { name: "We couldn't build a plan" }),
+    ).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Change my answers" })).not.toBeInTheDocument();
   });
 
   it("no feasible schedule (422) offers no retry, only a way back to the answers, kept", async () => {
