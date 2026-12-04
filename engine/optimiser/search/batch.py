@@ -153,7 +153,8 @@ def solve_batch(problem: SearchProblem, eps: Any,
         # 5. an empty layer ends the search
         if parent.size == 0:
             raise NoFeasibleSchedule(
-                empty_layer_message(rule_text(problem, cause, day, week_capped), day, True, cause), cause)
+                empty_layer_message(rule_text(problem, cause, day, week_capped), day, True, cause,
+                                    first_week=monday_of(day) <= problem.start_date), cause)
 
         # 6. backpointers (a parent indexes the previous layer, which has states.shape[0] rows)
         check_parent_index(states.shape[0])

@@ -145,9 +145,15 @@ def test_full_week_forces_a_session_and_matches_the_reference():
     got, ref = solve_batch(p, eps), solve(p, "eps", eps)
     assert outcome(got) == outcome(ref) and sum(w != "rest" for w in got.schedule) >= 1
 
-def test_no_feasible_schedule_names_exact_mode():
-    with pytest.raises(NoFeasibleSchedule, match="exact mode"):
-        solve_batch(week_problem(10), tri_model().default_eps())
+def test_no_feasible_schedule_in_the_first_week_says_no_mode_helps():
+    # the one-session rule in the block's first week: every mode has only the plan that rests from the start, so the
+    # message does not suggest exact mode (final re-review N2), and it is the reference search's message
+    p, eps = week_problem(10), tri_model().default_eps()
+    with pytest.raises(NoFeasibleSchedule, match="no eps or mode changes it") as got:
+        solve_batch(p, eps)
+    with pytest.raises(NoFeasibleSchedule) as ref:
+        solve(p, "eps", eps)
+    assert "exact mode" not in str(got.value) and str(got.value) == str(ref.value)
 
 def test_progress_and_meta():
     seen = []

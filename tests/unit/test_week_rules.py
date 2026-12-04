@@ -7,7 +7,8 @@ from optimiser.model.toy import ToyEps, ToyWorkout
 from optimiser.search.batch import solve_batch
 from optimiser.search.brute_force import brute_force
 from optimiser.search.dp import solve
-from optimiser.search.problem import NoFeasibleSchedule, SearchProblem, TaperWeek, WeekRules, taper_weeks
+from optimiser.search.problem import (
+    NoFeasibleSchedule, SearchProblem, TaperWeek, WeekRules, empty_layer_message, taper_weeks)
 
 MON = date(2026, 1, 5)
 
@@ -267,8 +268,9 @@ def test_one_session_message_names_the_taper_cap():
     capped_p = with_rules(p, fractions=capped)
     for name in ("exact", "eps"):
         with pytest.raises(NoFeasibleSchedule, match=r"one-session-per-full-week rule for the week of 2026-01-05 "
-                                                     r"\(the taper cap refused workouts that week\)"):
+                                                     r"\(the taper cap refused workouts that week\)") as error:
             SEARCHES[name](capped_p)
+        assert "exact mode" not in str(error.value)          # the first week: exact mode fails too (final review N2)
     with pytest.raises(NoFeasibleSchedule, match="one-session-per-full-week rule.*the taper cap for the week of"):
         brute_force(capped_p)                                 # brute force lists every rule that refused a schedule
     assert each_search(with_rules(p, fractions=capped, floors={MON: 4}))[1].count("hard") == 1
@@ -282,8 +284,16 @@ def test_message_names_the_model():
     raises_naming(dataclasses.replace(tiny_problem(2000), workouts=(heavy,)), "the athlete model's feasibility")
 
 def test_message_names_the_one_session_rule():
+    # the block's first week: every mode has only the partial plan that rests from the start, so no mode can help
     raises_naming(tiny_problem(2000, ceiling_minutes=45, num_days=7),
-                  "the one-session-per-full-week rule for the week of 2026-01-05")
+                  "the one-session-per-full-week rule for the week of 2026-01-05", eps_note=False)
+
+def test_the_one_session_message_suggests_exact_mode_only_after_the_first_week():
+    # after the first week, eps merging may have dropped a fitter partial plan whose cap or state let it train
+    cause, day = "the one-session-per-full-week rule for the week of 2026-01-12", date(2026, 1, 18)
+    assert "exact mode" in empty_layer_message(cause, day, True, "one_session")
+    first = empty_layer_message(cause, day, True, "one_session", first_week=True)
+    assert "exact mode" not in first and "no eps or mode changes it" in first
 
 # ---- the array search on the physio model ------------------------------------------------------
 

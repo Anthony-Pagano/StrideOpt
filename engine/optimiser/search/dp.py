@@ -91,7 +91,8 @@ def solve(problem: SearchProblem,
         layer = prune_exact(cands, model) if mode == "exact" else prune_eps(cands, model, eps)
         if not layer:
             raise NoFeasibleSchedule(empty_layer_message(
-                rule_text(problem, cause, day, week_capped), day, mode == "eps", cause), cause)
+                rule_text(problem, cause, day, week_capped), day, mode == "eps", cause,
+                first_week=monday_of(day) <= problem.start_date), cause)
 
         parents.append(np.fromiter((c.parent for c in layer), dtype=np.uint32, count=len(layer)))
         codes.append(np.fromiter((c.code for c in layer), dtype=np.uint8, count=len(layer)))

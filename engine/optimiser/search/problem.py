@@ -194,14 +194,18 @@ def rule_text(problem: SearchProblem, rule: str, day: date, capped_week: bool = 
 STATE_FREE_RULES = frozenset({"session_cap"})
 
 
-def empty_layer_message(cause: str, day: date, eps_mode: bool, rule: str | None = None) -> str:
+def empty_layer_message(cause: str, day: date, eps_mode: bool, rule: str | None = None,
+                        first_week: bool = False) -> str:
     """The `NoFeasibleSchedule` message of a layer the rule `rule` emptied; `cause` is its `rule_text`.
 
     A weekly minimum comes from the profile (spec §7.2.1), so its message says what changes it. In eps
     mode the message adds that eps merging may be the cause (it can discard the only partial plans able
-    to meet a weekly rule, and `make_plan` retries at a finer eps), except for a rule whose refusals do not
-    depend on the state, where no mode can help."""
-    hint = eps_mode and rule not in STATE_FREE_RULES
+    to meet a weekly rule, and `make_plan` retries at a finer eps), except where no mode can help: a rule
+    whose refusals do not depend on the state, or the one-session rule in the block's first week
+    (`first_week`: the week holds the block's first day). That rule empties a layer only when no partial
+    plan trained that week, and in the first week every mode has the one partial plan that rests from
+    the start, so exact mode and every eps refuse alike."""
+    hint = eps_mode and rule not in STATE_FREE_RULES and not (rule == "one_session" and first_week)
     if rule == "minimum":
         return (f"no schedule meets {cause} (the plan rules up to {day.isoformat()} left no partial plan); "
                 f"the minimum comes from the recent weekly training and the weekly ceiling, so a lower "
@@ -212,6 +216,10 @@ def empty_layer_message(cause: str, day: date, eps_mode: bool, rule: str | None 
         return (f"eps mode found no schedule satisfying the plan rules up to {day.isoformat()}: "
                 f"{cause} left no partial plan; eps merging can discard the only labels able to meet "
                 f"the weekly rules, so exact mode (or a finer eps) may find one")
+    if eps_mode and rule == "one_session" and first_week:
+        return (f"eps mode found no schedule satisfying the plan rules up to {day.isoformat()}: "
+                f"{cause} left no partial plan; in the block's first week every mode starts from the same "
+                f"state, so no eps or mode changes it")
     if eps_mode:
         return (f"eps mode found no schedule satisfying the plan rules up to {day.isoformat()}: "
                 f"{cause} left no partial plan; it does not depend on the state, so no eps or mode changes it")
