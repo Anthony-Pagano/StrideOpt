@@ -66,6 +66,7 @@ def solve_batch(problem: SearchProblem, eps: Any,
         if day.weekday() == 0:
             week_capped = False
         fraction = rules.week_cap_fraction[d] if rules is not None else None
+        floor = rules.min_week_units.get(monday_of(day), 0) * 15.0 if rules is not None else 0.0
         session_caps = rules.session_cap_minutes[d] if rules is not None else None
         chronic: np.ndarray | None = None
         passed = [0] * len(_STAGES)
@@ -83,10 +84,11 @@ def solve_batch(problem: SearchProblem, eps: Any,
             passed[0] += week.size
             eligible = np.flatnonzero(week + units[c] <= ceiling)       # weekly ceiling
             passed[1] += eligible.size
-            if fraction is not None and units[c] > 0 and eligible.size:  # week cap, from the state before the step
+            # week cap, from the state before the step and never below the week's minimum
+            if fraction is not None and units[c] > 0 and eligible.size:
                 if chronic is None:
                     chronic = model.chronic_weekly_minutes_batch(states)
-                within = (week[eligible] + units[c]) * 15 <= fraction * chronic[eligible]
+                within = (week[eligible] + units[c]) * 15 <= np.maximum(fraction * chronic[eligible], floor)
                 if not within.all():
                     week_capped = True
                 eligible = eligible[within]

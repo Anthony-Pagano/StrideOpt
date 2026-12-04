@@ -86,7 +86,7 @@ def brute_force(problem: SearchProblem, max_schedules: int = 10_000_000) -> Sear
             if fraction[d] is not None and durations[c] > 0:
                 if chronic is None:
                     chronic = model.chronic_weekly_minutes(state)
-                if not total <= fraction[d] * chronic:
+                if not total <= max(fraction[d] * chronic, float(minimum[g])):     # never below the minimum
                     broken.add(("week_cap", day))
                     continue
             step = model.step(state, day, w)

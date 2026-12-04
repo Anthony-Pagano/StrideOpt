@@ -20,7 +20,7 @@ def rules_for(p, minimums=None, fractions=None, caps=None, tolerance=0.0):
     return WeekRules(min_week_units=minimums or {},
                      week_cap_fraction=tuple(fractions.get(d) for d in range(p.num_days)),
                      session_cap_minutes=tuple(caps.get(d) for d in range(p.num_days)),
-                     pick_tolerance=tolerance)
+                     taper_steps=2, pick_tolerance=tolerance)
 
 def with_rules(p, **kw):
     return dataclasses.replace(p, rules=rules_for(p, **kw))
@@ -45,6 +45,7 @@ def each_search(p):
     ({"week_cap_fraction": (-0.5, None, None)}, "week_cap_fraction"),
     ({"week_cap_fraction": (float("inf"), None, None)}, "week_cap_fraction"),
     ({"session_cap_minutes": ({"run": -15}, None, None)}, "session_cap_minutes"),
+    ({"taper_steps": 0}, "taper_steps"),
     ({"pick_tolerance": -0.01}, "pick_tolerance"),
     ({"pick_tolerance": float("nan")}, "pick_tolerance"),
 ])
@@ -62,29 +63,41 @@ def test_per_slot_rules_must_cover_every_slot(field):
 
 # ---- taper weeks (spec §7.2.1 examples) ----------------------------------------------------
 
+def weeks(*entries):
+    return tuple(TaperWeek(date(2027, 3, day), slots, race) for day, slots, race in entries)
+
 @pytest.mark.parametrize("race_day, expected", [
-    # Sunday race: the 14 days are Sun 14 – Sat 27 Mar; the week of 8 Mar is in by its Sunday alone
-    (date(2027, 3, 28), [(date(2027, 3, 8), 7, False), (date(2027, 3, 15), 7, False), (date(2027, 3, 22), 6, True)]),
-    # Wednesday race: Wed 10 – Tue 23 Mar; race week holds Monday and Tuesday
-    (date(2027, 3, 24), [(date(2027, 3, 8), 7, False), (date(2027, 3, 15), 7, False), (date(2027, 3, 22), 2, True)]),
-    # Monday race: Mon 8 – Sun 21 Mar, two full weeks; the race's own week has no slot
-    (date(2027, 3, 22), [(date(2027, 3, 8), 7, False), (date(2027, 3, 15), 7, True)]),
+    # Sunday: the race's week has 6 block days (Mon–Sat), so it is the race step; 13-day taper
+    (28, weeks((15, 7, False), (22, 6, True))),
+    # Monday: the race's week has no block day; the last full week is the race step; 14 days
+    (22, weeks((8, 7, False), (15, 7, True))),
+    # Wednesday: Mon–Tue (2 days) join the last full week in the race step; 16 days
+    (24, weeks((8, 7, False), (15, 7, True), (22, 2, True))),
+    # Thursday: Mon–Wed (3 days) join it too; 17 days
+    (25, weeks((8, 7, False), (15, 7, True), (22, 3, True))),
+    # Friday: Mon–Thu (4 days) is the race step on its own; 11 days
+    (26, weeks((15, 7, False), (22, 4, True))),
 ])
-def test_taper_weeks_for_a_sunday_a_wednesday_and_a_monday_race(race_day, expected):
-    assert taper_weeks(date(2026, 12, 1), race_day, 14) == tuple(TaperWeek(*w) for w in expected)
+def test_taper_weeks_with_two_steps_for_each_race_weekday(race_day, expected):
+    assert taper_weeks(date(2026, 12, 1), date(2027, 3, race_day), 2) == expected
 
-def test_a_taper_week_the_block_starts_inside_counts_only_its_slots():
-    # block from Thu 18 Mar, Wednesday race on 24 Mar: 4 slots in the week of 15 Mar, 2 in race week
-    assert taper_weeks(date(2027, 3, 18), date(2027, 3, 24), 14) == (
-        TaperWeek(date(2027, 3, 15), 4, False), TaperWeek(date(2027, 3, 22), 2, True))
+@pytest.mark.parametrize("race_day, expected", [
+    (28, weeks((22, 6, True))),
+    (24, weeks((15, 7, True), (22, 2, True))),
+])
+def test_one_taper_step_has_no_step_down_week(race_day, expected):
+    assert taper_weeks(date(2026, 12, 1), date(2027, 3, race_day), 1) == expected
 
-def test_a_shorter_taper_inside_race_week():
-    # 7-day taper before a Sunday race: Sun 21 – Sat 27 Mar
-    assert taper_weeks(date(2027, 1, 4), date(2027, 3, 28), 7) == (
-        TaperWeek(date(2027, 3, 15), 7, False), TaperWeek(date(2027, 3, 22), 6, True))
+def test_a_taper_week_the_block_starts_inside_counts_only_its_block_days():
+    # block from Thu 18 Mar, Friday race on 26 Mar: 4 block days in each week
+    assert taper_weeks(date(2027, 3, 18), date(2027, 3, 26), 2) == weeks((15, 4, False), (22, 4, True))
 
-def test_taper_days_must_be_positive():
-    with pytest.raises(ValueError, match="taper_days"):
+def test_a_block_without_a_four_day_week_is_all_race_step():
+    assert taper_weeks(date(2027, 3, 22), date(2027, 3, 25), 2) == weeks((22, 3, True))
+    assert taper_weeks(date(2027, 3, 25), date(2027, 3, 25), 2) == ()
+
+def test_taper_steps_must_be_positive():
+    with pytest.raises(ValueError, match="steps"):
         taper_weeks(date(2027, 1, 4), date(2027, 3, 28), 0)
 
 # ---- no rules, or rules that say nothing -----------------------------------------------------
@@ -189,9 +202,17 @@ def test_message_names_the_weekly_minimum():
     p = with_rules(tiny_problem(2000, num_days=7), minimums={MON: 12})    # 180 min under a 120-min ceiling
     raises_naming(p, r"the weekly minimum of 180 min for the week of 2026-01-05")
 
-def test_message_says_the_taper_cap_held_the_week_down():
+def test_the_week_cap_never_falls_below_the_weeks_minimum():
+    # fitness 0: 0 chronic minutes, so 0.5 of them caps the week at 0, below its 60-min minimum. The cap
+    # is raised to the minimum: one hard session fits, and the cheapest plan is r r h
     p = with_rules(tiny_problem(2000), minimums={MON: 4}, fractions={0: 0.5, 1: 0.5, 2: 0.5})
-    with pytest.raises(NoFeasibleSchedule, match=r"weekly minimum of 60 min .*\(the taper cap refused workouts that week\)"):
+    assert p.model.chronic_weekly_minutes(p.initial_state) == 0
+    assert each_search(p) == (True, ("rest", "rest", "hard"), 6, 988)
+
+def test_message_says_the_taper_cap_held_the_week_down():
+    # a 45-min minimum raises the cap to 45 min only: the 60-min session cannot fit, so the minimum fails
+    p = with_rules(tiny_problem(2000), minimums={MON: 3}, fractions={0: 0.5, 1: 0.5, 2: 0.5})
+    with pytest.raises(NoFeasibleSchedule, match=r"weekly minimum of 45 min .*\(the taper cap refused workouts that week\)"):
         solve(p)
 
 def test_message_names_the_taper_cap():
@@ -234,7 +255,7 @@ def test_array_search_applies_the_minimum_and_the_week_cap_as_the_reference_does
     capped = False
     for d, wid in enumerate(got.schedule):                                 # replay: the cap held every day
         w = by_id[wid]
-        limit = 0.45 * p.model.chronic_weekly_minutes(state)
+        limit = max(0.45 * p.model.chronic_weekly_minutes(state), 180)
         assert w.duration_min == 0 or week + w.duration_min <= limit
         capped = capped or week + 60 > limit                               # a bike session would be refused
         week += w.duration_min
@@ -242,14 +263,28 @@ def test_array_search_applies_the_minimum_and_the_week_cap_as_the_reference_does
     assert week >= 180 and capped                                          # the minimum held, the cap bit
 
 def test_array_search_names_the_same_rule():
-    p, eps = physio_week({"minimums": {date(2027, 1, 4): 40}})            # 600 min: more than 0.4 of chronic
-    p = dataclasses.replace(p, rules=dataclasses.replace(p.rules, week_cap_fraction=(0.4,) * 7))
+    # a 45-min minimum and a cap of 0 × chronic: raised to 45 min, too little for the only session (60 min)
+    p, eps = physio_week({"minimums": {date(2027, 1, 4): 3}, "fractions": {d: 0.0 for d in range(7)}})
+    p = dataclasses.replace(p, workouts=p.workouts[:2])                    # rest, bike_easy_60
     with pytest.raises(NoFeasibleSchedule) as ref:
         solve(p, "eps", eps)
     with pytest.raises(NoFeasibleSchedule) as got:
         solve_batch(p, eps)
     assert str(got.value) == str(ref.value)
-    assert "weekly minimum of 600 min for the week of 2027-01-04 (the taper cap refused" in str(got.value)
+    assert "weekly minimum of 45 min for the week of 2027-01-04 (the taper cap refused" in str(got.value)
+
+def test_a_detrained_state_can_still_meet_a_taper_weeks_minimum():
+    # no fitness: 0 chronic minutes, so 0.5 of them would cap the week at 0, under its 180-min minimum;
+    # the cap is raised to the minimum, and both searches meet it
+    p, eps = physio_week({"minimums": {date(2027, 1, 4): 12}, "fractions": {d: 0.5 for d in range(7)}})
+    m = p.model
+    detrained = (0.0,) * (len(m.sports) + len(m.components))
+    p = dataclasses.replace(p, initial_state=detrained)
+    assert m.chronic_weekly_minutes(detrained) == 0
+    got, ref = solve_batch(p, eps), solve(p, "eps", eps)
+    assert (got.schedule, got.meta.labels_per_layer) == (ref.schedule, ref.meta.labels_per_layer)
+    minutes = {w.id: w.duration_min for w in p.workouts}
+    assert sum(minutes[w] for w in got.schedule) == 180                    # exactly the minimum: the cap
 
 def test_a_week_at_exactly_the_cap_is_allowed_in_both_searches():
     m = tri_model()

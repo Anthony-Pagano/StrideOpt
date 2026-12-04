@@ -18,13 +18,16 @@ class WeekRules:
     `min_week_units` maps the Monday of a calendar week to the least total, in 15-min units, the week
     must reach when it closes (its Sunday, or the block's last day); a week with no entry has none.
     `week_cap_fraction` and `session_cap_minutes` hold one entry per slot: `None`, or the fraction of
-    the chronic weekly minutes of the state before the step that the week's total may not exceed, or
-    a session cap in minutes per sport (keyed by `workout.sport`; a sport with no key is not capped).
-    `pick_tolerance` is the relative tolerance of the final pick when no plan reaches the goal (§7.5).
+    the chronic weekly minutes of the state before the step that the week's total may not exceed (the
+    cap is never below the week's minimum), or a session cap in minutes per sport (keyed by
+    `workout.sport`; a sport with no key is not capped). `taper_steps` records how many taper steps
+    the caller built the caps from (`taper_weeks`); the search does not read it. `pick_tolerance` is
+    the relative tolerance of the final pick when no plan reaches the goal (§7.5).
     """
     min_week_units: Mapping[date, int]
     week_cap_fraction: tuple[float | None, ...]
     session_cap_minutes: tuple[Mapping[str, int] | None, ...]
+    taper_steps: int
     pick_tolerance: float
 
     def __post_init__(self) -> None:
@@ -42,6 +45,8 @@ class WeekRules:
                 if isinstance(cap, bool) or not isinstance(cap, int) or cap < 0:
                     raise ValueError(
                         f"session_cap_minutes must be non-negative integers, got {cap!r} for {sport!r}")
+        if isinstance(self.taper_steps, bool) or not isinstance(self.taper_steps, int) or self.taper_steps < 1:
+            raise ValueError(f"taper_steps must be an integer of at least 1, got {self.taper_steps!r}")
         t = self.pick_tolerance
         if isinstance(t, bool) or not isinstance(t, (int, float)) or not math.isfinite(t) or t < 0:
             raise ValueError(f"pick_tolerance must be finite and >= 0, got {t!r}")
@@ -49,30 +54,30 @@ class WeekRules:
 
 class TaperWeek(NamedTuple):
     monday: date
-    slots: int              # the week's days in the block before race day
-    race_week: bool         # the last taper week
+    slots: int              # the week's block days: its days in the block, before race day
+    race_step: bool         # in the race step (cap 0.50); otherwise a step-down week (cap 0.80)
 
 
-def taper_weeks(start_date: date, race_day: date, taper_days: int) -> tuple[TaperWeek, ...]:
-    """The calendar weeks that intersect the `taper_days` days before race day, in order (spec §7.2.1).
+def taper_weeks(start_date: date, race_day: date, steps: int) -> tuple[TaperWeek, ...]:
+    """The taper's calendar weeks, in date order (spec §7.2.1).
 
-    Only weeks holding a slot (a day in [start_date, race_day)) are listed; the last is race week.
+    The race step is the last calendar week with at least 4 block days and any later week (1–3 block
+    days before a Tuesday to Thursday race); each of the `steps − 1` calendar weeks before it is a
+    step-down week. If no week has 4 block days, every week of the block is in the race step.
     """
-    if taper_days < 1:
-        raise ValueError(f"taper_days must be at least 1, got {taper_days}")
-    first = max(start_date, race_day - timedelta(days=taper_days))
-    if first >= race_day:
+    if isinstance(steps, bool) or not isinstance(steps, int) or steps < 1:
+        raise ValueError(f"steps must be an integer of at least 1, got {steps!r}")
+    if start_date >= race_day:
         return ()
-    monday = first - timedelta(days=first.weekday())
-    weeks: list[TaperWeek] = []
+    weeks: list[tuple[date, int]] = []          # (Monday, block days) of every week of the block
+    monday = monday_of(start_date)
     while monday < race_day:
-        days = [monday + timedelta(days=i) for i in range(7)]
-        slots = sum(start_date <= day < race_day for day in days)
-        if slots:
-            weeks.append(TaperWeek(monday, slots, False))
+        days = sum(start_date <= monday + timedelta(days=i) < race_day for i in range(7))
+        weeks.append((monday, days))
         monday += timedelta(days=7)
-    weeks[-1] = weeks[-1]._replace(race_week=True)
-    return tuple(weeks)
+    last_long = max((i for i, (_, days) in enumerate(weeks) if days >= 4), default=0)
+    first = max(0, last_long - (steps - 1))
+    return tuple(TaperWeek(m, days, i >= last_long) for i, (m, days) in enumerate(weeks) if i >= first)
 
 
 @dataclass(frozen=True)

@@ -110,7 +110,7 @@ def week_rules(draw, start: date, num_days: int, sports: tuple[str, ...], max_mi
         if draw(st.integers(0, 2)) == 0 else None
         for _ in range(num_days))
     return WeekRules(min_week_units=minimums, week_cap_fraction=cap_fraction,
-                     session_cap_minutes=session_caps,
+                     session_cap_minutes=session_caps, taper_steps=draw(st.integers(1, 2)),
                      pick_tolerance=draw(st.sampled_from([0.0, 0.0, 0.005, 0.01, 0.05])))
 
 

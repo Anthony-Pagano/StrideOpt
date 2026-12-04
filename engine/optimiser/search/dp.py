@@ -45,6 +45,7 @@ def solve(problem: SearchProblem,
         if day.weekday() == 0:
             week_capped = False
         fraction = rules.week_cap_fraction[d] if rules is not None else None
+        floor = rules.min_week_units.get(monday_of(day), 0) * 15.0 if rules is not None else 0.0
         session_caps = rules.session_cap_minutes[d] if rules is not None else None
         too_long = [session_caps is not None and session_caps.get(w.sport) is not None
                     and w.duration_min > session_caps[w.sport] for w in problem.workouts]
@@ -61,9 +62,9 @@ def solve(problem: SearchProblem,
                     continue
                 passed[1] += 1
                 if fraction is not None and units[c] > 0:           # 3. week cap, from the state before the step
-                    if chronic is None:
+                    if chronic is None:                             # (never below the week's minimum)
                         chronic = model.chronic_weekly_minutes(label.state)
-                    if not week_units * 15 <= fraction * chronic:
+                    if not week_units * 15 <= max(fraction * chronic, floor):
                         week_capped = True
                         continue
                 passed[2] += 1

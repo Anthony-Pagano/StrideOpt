@@ -72,7 +72,7 @@ def test_eps_to_zero_reproduces_exact_with_week_rules(problem):
 def test_week_rules_that_say_nothing_change_nothing(problem):
     empty = dataclasses.replace(problem, rules=WeekRules(
         min_week_units={}, week_cap_fraction=(None,) * problem.num_days,
-        session_cap_minutes=(None,) * problem.num_days, pick_tolerance=0.0))
+        session_cap_minutes=(None,) * problem.num_days, taper_steps=1, pick_tolerance=0.0))
     for run in (solve, lambda p: solve(p, "eps", ToyEps(2.0, 2.0))):
         try:
             plain = run(problem)
