@@ -60,7 +60,7 @@ class InputFingerprints:
     """Content fingerprints of the model configuration, the catalogue and the events
     database, each computed once and reused while its source is unchanged: the config and
     catalogue objects by identity (both are immutable once loaded), the events database by
-    its path, size and modification time (so a rebuilt file is hashed again)."""
+    its path, inode, size and modification time (so a rebuilt file is hashed again)."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -84,13 +84,21 @@ class InputFingerprints:
 
     def events_db(self, path: Path) -> str:
         stat = path.stat()
-        signature = (stat.st_size, stat.st_mtime_ns)
+        signature = (stat.st_ino, stat.st_size, stat.st_mtime_ns)
         with self._lock:
             known = self._events.get(path)
-            if known is None or known[0] != signature:
-                known = (signature, hashlib.sha256(path.read_bytes()).hexdigest())
-                self._events[path] = known
+        if known is not None and known[0] == signature:
             return known[1]
+        # Hashed outside the lock, so a large file never blocks other requests; two threads
+        # may hash the same file, which only costs time.
+        digest = hashlib.sha256()
+        with path.open("rb") as f:
+            while chunk := f.read(1 << 20):
+                digest.update(chunk)
+        known = (signature, digest.hexdigest())
+        with self._lock:
+            self._events[path] = known
+        return known[1]
 
 
 def run_key(
@@ -100,7 +108,8 @@ def run_key(
     catalogue_fingerprint: str,
     events_fingerprint: str,
 ) -> str:
-    """The cache key of one plan: everything the engine's result depends on.
+    """The cache key of one plan: the inputs listed in the parameters, which are the ones the
+    result is known to depend on (not, for example, code changes while the process runs).
 
     The profile is the validated engine Profile (after `check_profile`), dumped to JSON
     values, so spellings that validate to the same Profile share a key: key order, `18000`

@@ -138,6 +138,17 @@ def test_a_cap_violation_is_refused_even_when_the_plan_is_cached(api_settings, p
         assert run(c, weekly_hours_ceiling=11).status_code == 422
 
 
+def test_caps_are_checked_before_the_cache_lookup(api_settings, monkeypatch):
+    def boom(*a, **k):
+        raise AssertionError("the cache was looked up before the caps")
+
+    monkeypatch.setattr(RunCache, "get", boom)
+    with TestClient(create_app(replace(api_settings, max_weekly_hours=10))) as c:
+        r = run(c, weekly_hours_ceiling=11)
+    assert r.status_code == 422
+    assert "weekly hours above 10" in r.json()["detail"]
+
+
 def test_a_hit_does_not_wait_for_the_planning_lock(client, planned):
     first = run(client)
     lock: threading.Lock = client.app.state.run_lock

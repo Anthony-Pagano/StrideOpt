@@ -75,9 +75,10 @@ unused.
 
 The two caps bound how long one plan can take on a public deployment: a valid 52-week block at 40 h took about
 103 s and 374 MB locally (on Vercel's single vCPU it could reach the run timeout), while the worst case measured at
-the caps is given under "eps_scale and speed". A profile beyond a cap gets 422 `"blocks longer than 24 weeks are
-not available on this deployment"` or `"weekly hours above 20 are not available on this deployment"`, after the
-usual profile checks. `STRIDEOPT_MAX_BLOCK_WEEKS` must be a whole number.
+the caps is given under "eps_scale and speed". A profile beyond a cap gets 422
+`{"detail": "blocks longer than 24 weeks are not available on this deployment", "field": "block_weeks"}` or
+`{"detail": "weekly hours above 20 are not available on this deployment", "field": "weekly_hours"}`, after the
+usual profile checks; `field` names the input refused, and no other 422 carries it. `STRIDEOPT_MAX_BLOCK_WEEKS` must be a whole number.
 
 A non-numeric value or one that is 0 or less stops startup with a message naming the variable; so does a
 `STRIDEOPT_MODE` other than `server` or `serverless`.
@@ -105,11 +106,13 @@ the canonical JSON of the validated profile (so spellings that validate alike sh
 catalogue, and a hash of the events database file. The cache is looked up after validation and the caps, so a
 request a deployment refuses is still refused; errors are never cached; two concurrent first requests for the same
 plan may both plan. Size: `STRIDEOPT_RUN_CACHE_SIZE`. On a serverless platform the cache lives in the memory of
-one instance, so only repeats that reach a warm instance are served from it.
+one instance, so only repeats that reach a warm instance are served from it. `uv run python -m scripts.measure_run_cache`
+measures first-request and repeat times against a fresh server; a hit still includes request validation, so the
+repeat time is not the planner's speed-up alone.
 
 Exports: unknown id 404; job not `done` (queued, running or failed) 409. Every error body is
 `{"detail": "<string>"}`, including 422 (all problems joined in one string; a body that is not JSON gives
-`"request body is not valid JSON"`) and 500 (`"internal server error"`, with CORS headers, traceback logged once
+`"request body is not valid JSON"`; a cap's refusal adds `field`, see "Settings") and 500 (`"internal server error"`, with CORS headers, traceback logged once
 in the server log).
 
 `gender` is `male` or `female` (mapped to the engine's `M`/`F`). `POST` runs the engine's `prepare_inputs` once
