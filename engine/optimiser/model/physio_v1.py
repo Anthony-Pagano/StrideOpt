@@ -7,7 +7,6 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from datetime import date
-from collections.abc import Sequence
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -19,7 +18,8 @@ from optimiser.model.parameters import components_in_scope, validate_parameters
 from optimiser.model.readiness import Readiness, compute_readiness
 from optimiser.model.response import GainCurve, gain_curve
 from optimiser.profile.prepare import PlanInputs
-from optimiser.model.batch import EpsTooFine
+from optimiser.model.batch import EpsTooFine, python_sum
+from optimiser.model.load import ChronicLoad
 
 PhysioState = tuple[float, ...]
 
@@ -92,6 +92,15 @@ class PhysioModelV1:
         self._eps_fatigue_boxes = tuple(float(eps_fatigue[c]) for c in comps)
         self._box_slower_pct = float(box_range["slower"])
         self._box_faster_pct = float(box_range["faster"])
+        floor = config.value("acwr_floor")
+        rates = config.value("chronic_stimulus_per_hour")
+        self._acwr_max = float(config.value("acwr_max"))
+        self._acwr_soft = float(config.value("acwr_soft"))
+        self._acwr_weight = float(config.value("acwr_cost_weight"))
+        self._acwr_floor = tuple(float(floor[c]) for c in comps)
+        self.chronic = ChronicLoad(
+            sports, self._fitness_decay, self._curves, self._transfer, self._relief, comps, self._fatigue_decay,
+            {c: self._recent_factor[c] for c in comps}, tuple(float(rates[s]) for s in sports))
 
     def _effective(self, own: tuple[float, ...]) -> tuple[float, ...]:
         """Σ_t transfer[t][s] · own_t for each sport s in scope."""
@@ -200,10 +209,24 @@ class PhysioModelV1:
                 if x > cap:
                     return StepResult(False, None, 0.0)
 
+        # acute:chronic ratio per component, against the chronic load of the state before the step
+        ratios = tuple(x / (s if s > floor else floor)
+                       for x, s, floor in zip(next_fatigue, self.chronic.steady_fatigue(fitness), self._acwr_floor))
+        if not is_rest:
+            for r in ratios:
+                if r > self._acwr_max:
+                    return StepResult(False, None, 0.0)
+
         exponent = self._cost_exponent
         cost = sum(w * (x / cap) ** exponent
                    for w, x, cap in zip(self._cost_weight, next_fatigue, self._fatigue_cap))
+        excess = tuple(r - self._acwr_soft if r > self._acwr_soft else 0.0 for r in ratios)
+        cost = cost + self._acwr_weight * sum(e * e for e in excess)
         return StepResult(True, next_fitness + next_fatigue, cost)
+
+    def chronic_weekly_minutes(self, state: PhysioState) -> float:
+        """The weekly minutes, over all sports, that would sustain the state's fitness (decision TL-1)."""
+        return self.chronic.weekly_minutes(state[:len(self.sports)])
 
     def overnight(self, state: PhysioState) -> PhysioState:
         """The state after a rest day: every part decays, nothing is added."""
@@ -272,8 +295,10 @@ class PhysioModelV1:
         """`step` for every row of `states`: (feasible per row, next states and costs of the feasible rows).
 
         Every operation is `step`'s, applied to columns; where `step` calls the built-in `sum` on floats
-        (the fitness-weighted mean, the cost) `_python_sum` reproduces it, so feasibility and fatigue
-        are bit-identical to `step`, and fitness and cost differ at most in the last place (exp and **).
+        (the fitness-weighted mean, the chronic load, the cost) `python_sum` reproduces it, so fatigue is
+        bit-identical to `step`, and fitness and cost differ at most in the last place (exp and **).
+        Feasibility is bit-identical too where NumPy's `exp` and powers agree with `math`'s: the
+        acute:chronic denominator uses them (decisions M4-4, TL-3).
         """
         table = self._workouts.get(workout.id)
         if table is None:
@@ -293,7 +318,7 @@ class PhysioModelV1:
         total_own = sum(own)
         relief: float | np.ndarray = 1.0
         if total_own > 0.0:
-            weighted = _python_sum([o * states[:, i] for i, o in enumerate(own)])
+            weighted = python_sum([o * states[:, i] for i, o in enumerate(own)])
             relief = 1.0 / (1.0 + self._relief * (weighted / total_own))
         next_fatigue = [mu * states[:, n + c] + ell * relief
                         for c, (mu, ell) in enumerate(zip(self._fatigue_decay, load))]
@@ -302,19 +327,32 @@ class PhysioModelV1:
             for x, cap in zip(next_fatigue, self._fatigue_cap):
                 feasible &= ~(x > cap)
 
+        steady = self.chronic.steady_fatigue_batch(states[:, :n])
+        ratios = [x / np.where(s > floor, s, floor) for x, s, floor in zip(next_fatigue, steady, self._acwr_floor)]
+        if not is_rest:
+            for r in ratios:
+                feasible &= ~(r > self._acwr_max)
+
         kept = states[feasible]
         out = np.empty((kept.shape[0], states.shape[1]), dtype=np.float64)
         for i, (lam, curve, e) in enumerate(zip(self._fitness_decay, self._curves, eff)):
             f = kept[:, i]
-            out[:, i] = lam * f + _gain_batch(curve, e, f)
+            out[:, i] = lam * f + curve.gain_batch(e, f)
         exponent = self._cost_exponent
         terms = []
         for c, (x, w, cap) in enumerate(zip(next_fatigue, self._cost_weight, self._fatigue_cap)):
             x = x[feasible]
             out[:, n + c] = x
             terms.append(w * (x / cap) ** exponent)
-        costs = _python_sum(terms)
+        costs = python_sum(terms)
+        excess = [np.where(r > self._acwr_soft, r - self._acwr_soft, 0.0)[feasible] for r in ratios]
+        costs = costs + self._acwr_weight * python_sum([e * e for e in excess])
         return feasible, out, costs
+
+    def chronic_weekly_minutes_batch(self, states: np.ndarray) -> np.ndarray:
+        """`chronic_weekly_minutes` for every row of `states`."""
+        self._check_states(states)
+        return self.chronic.weekly_minutes_batch(states[:, :len(self.sports)])
 
     def box_count(self, eps: PhysioEps) -> int:
         """The number of boxes `eps` divides the state space into: every box index is below it."""
@@ -351,34 +389,3 @@ class PhysioModelV1:
         """Boxes per dimension, in box_key's order (fitness: the clamped range; fatigue: its box count)."""
         radices = [1 if hi == lo else int((hi - lo) // width) + 1 for lo, hi, width in eps.fitness]
         return radices + [int(boxes) for _, boxes in eps.fatigue]
-
-
-def _python_sum(terms: Sequence[np.ndarray | float]) -> np.ndarray:
-    """Elementwise `sum(terms)` exactly as CPython 3.12 sums floats: Neumaier compensated summation.
-
-    The terms are added in order from 0.0 with a running compensation; the compensation is added at
-    the end only when it is nonzero and finite (CPython's rule, so an infinite sum stays infinite).
-    """
-    total: np.ndarray | float = 0.0
-    compensation: np.ndarray | float = 0.0
-    with np.errstate(invalid="ignore", over="ignore"):      # inf terms: CPython is silent, so is this
-        for x in terms:
-            t = total + x
-            compensation = compensation + np.where(np.abs(total) >= np.abs(x), (total - t) + x, (x - t) + total)
-            total = t
-        use = (compensation != 0.0) & np.isfinite(compensation)
-        return np.asarray(np.where(use, total + compensation, total), dtype=np.float64)
-
-
-def _gain_batch(curve: GainCurve, stimulus: float, fitness: np.ndarray) -> np.ndarray | float:
-    """`GainCurve.gain(stimulus, f)` for every f in `fitness`, with the scalar formulas."""
-    if stimulus == 0.0:
-        return 0.0
-    base = curve.gain_per_stimulus * stimulus
-    if curve.family == "exponential":
-        return base * np.exp(-fitness / curve.scale_z)
-    if curve.family == "power":
-        return base * (1.0 + fitness / curve.scale_z) ** -curve.power_exponent
-    x = (fitness - curve.logistic_midpoint_z) / curve.scale_z
-    e = np.exp(-np.abs(x))          # exp(-x) where x >= 0, exp(x) where x < 0: the two scalar branches
-    return np.where(x >= 0.0, base * e / (1.0 + e), base / (1.0 + e))

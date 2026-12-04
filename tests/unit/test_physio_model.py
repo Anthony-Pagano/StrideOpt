@@ -108,7 +108,8 @@ def test_sessions_beyond_the_athletes_tolerance_are_infeasible_at_the_start():
     assert (r.feasible, r.next_state, r.cost) == (False, None, 0.0)
 
 def test_fatigue_cap_blocks_a_session_the_athlete_could_otherwise_do():
-    m = tri_model()
+    # the acute:chronic limit alone would block the ride below (811 / 372 = 2.2 > 1.5), so it is lifted to isolate the cap
+    m = tri_model(acwr_max=1e9)
     tired = F0 + (900.0, 0.0, 0.0)                         # overall fatigue at its cap
     assert m.step(m.initial_state(), DAY, CAT.by_id("brick_race_150")).feasible is True
     assert m.step(tired, DAY, CAT.by_id("brick_race_150")).feasible is False     # 780 after decay + 137 > 900

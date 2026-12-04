@@ -114,6 +114,26 @@ recent_training:
     upper_factor: {swim: 1.0, bike: 0.1, run: 0.1}
   status: assumption
   source: "placeholder: recent weekly hours are converted to a daily stimulus at this rate to set the initial fitness and fatigue (steady state); not validated"
+chronic_stimulus_per_hour:
+  value: {swim: 72, bike: 49, run: 52}
+  status: assumption
+  source: "median stimulus per hour of each sport's workouts in catalogue v1 (swim 72.1, bike 49.0, run 51.9); converts the own stimulus that would sustain a state's fitness into weekly minutes (training-load rules design, Units; decision TL-1). It replaces recent_training.stimulus_per_hour (50, one rate for every sport) for this conversion only, so for swimming the two disagree (TL-1); not validated"
+acwr_max:
+  value: 1.5
+  status: assumption
+  source: "acute:chronic ratio limit: a session is infeasible if it would push any fatigue component above this multiple of the steady-state fatigue of the state's chronic load (or of acwr_floor); the 1.5 'danger zone' of Gabbett 2016 (The training-injury prevention paradox, Br J Sports Med 50:273-280), from team-sport injury studies of training load, applied here to modelled fatigue components grouped by body part, a modelling choice (training-load rules design, rule 2)"
+acwr_soft:
+  value: 1.3
+  status: assumption
+  source: "acute:chronic ratio above which the soft cost starts: the top of the 0.8-1.3 'sweet spot' of Gabbett 2016 (as acwr_max)"
+acwr_cost_weight:
+  value: 1.0
+  status: assumption
+  source: "placeholder: daily cost added = weight · Σ over fatigue components of max(0, ratio - acwr_soft)²; at 1.0 a day at the 1.5 limit in every component costs 0.12, about half the example triathlete's daily fatigue cost at its initial state; not tuned"
+acwr_floor:
+  value: {overall: 160, legs: 120, upper: 100}
+  status: assumption
+  source: "placeholder: the acute:chronic ratio divides by at least this, so an athlete with little or no recent training can start (decision TL-4); about the steady-state fatigue of 3 hours a week at 50 stimulus an hour with the whole load on the component (161, 118, 97), which keeps every session a 0-hour athlete's tolerance allows from rest feasible; not validated"
 eps_fitness_minutes:
   value: {swim: 1, bike: 2, run: 2}
   status: decision

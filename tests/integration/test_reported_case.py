@@ -88,20 +88,23 @@ def test_the_reported_plan_trains_well_beyond_the_reported_fault(plan):
     """A floor under the plan at the API's scale, so a slide back towards the reported fault (one easy 30-minute
     run a week, and a predicted finish no better than resting) fails here, not only in the three-sessions check below.
 
-    Measured at scale 2 (2026-12-03): 5.64 sessions per full week, 116.75 hours over the block, a predicted 6:03:13
-    (21792.7 s) against a starting estimate of 6:37:47 (23866.8 s), i.e. 34.6 minutes faster, and sessions in four
-    sports (swim, bike, run, brick). At scale 4, when this test was written (decision RS-8): 2.93 sessions, 48.5
-    hours, 6:12:54 (22374.0 s), 24.9 minutes faster, and no swims.
+    Measured at scale 2 with the acute:chronic limit (2026-12-04, decision TL-5): 5.50 sessions per full week, 74.75
+    hours over the block, a predicted 6:12:30 (22349.7 s) against a starting estimate of 6:37:47 (23866.8 s), i.e. 25.3
+    minutes faster, and sessions in four sports (swim, bike, run, brick). Before the limit (2026-12-03): 5.64 sessions,
+    116.75 hours, 6:03:13 (21792.7 s), 34.6 minutes faster; the floors were 100 hours and 30 minutes. At scale 4,
+    when this test was written (decision RS-8): 2.93 sessions, 48.5 hours, 6:12:54 (22374.0 s), 24.9 minutes faster,
+    and no swims.
     """
     assert mean_sessions_per_full_week(plan) >= 5
-    assert sum(day.duration_min for day in plan.days) / 60 >= 100
-    assert plan.baseline_finish_seconds - plan.predicted_finish_seconds >= 30 * 60
+    assert sum(day.duration_min for day in plan.days) / 60 >= 65
+    assert plan.baseline_finish_seconds - plan.predicted_finish_seconds >= 20 * 60
     assert len({day.sport for day in plan.days if day.sport != "rest"}) >= 3
 
 
 def test_the_reported_case_averages_three_sessions_a_week(plan):
-    # acceptance 8, first half. Measured 5.64 at scale 2 and 4.50 at scale 1; it failed at scale 4 (2.93, ε-mode
-    # under-training, decision M3-16) and was a strict expected failure until the API's default became 2 (RS-8).
+    # acceptance 8, first half. Measured 5.50 at scale 2 with the acute:chronic limit (5.64 before it, and 4.50 at
+    # scale 1); it failed at scale 4 (2.93, ε-mode under-training, decision M3-16) and was a strict expected failure
+    # until the API's default became 2 (RS-8).
     assert mean_sessions_per_full_week(plan) >= 3
 
 
@@ -155,8 +158,8 @@ def test_a_year_of_the_strongest_workout_every_day_stays_inside_the_box_range(at
     """A bound on every plan, not only the one the search finds: for each sport, the workout that raises that
     sport's fitness most, every day for 364 days, never takes floor + fitness above the top of its box range.
 
-    The weekly ceiling and feasibility are ignored: the steps run on a copy of the model whose session tolerance
-    and fatigue caps nothing can exceed, which leaves the fitness update and the box range as they are. Each
+    The weekly ceiling and feasibility are ignored: the steps run on a copy of the model whose session tolerance,
+    fatigue caps and acute:chronic limit nothing can exceed, which leaves the fitness update and the box range as they are. Each
     sport's fitness update depends only on its own fitness and the workout, and does not fall as fitness rises
     (the model contract), so the day-by-day best is the most any sequence of workouts can reach.
     """
@@ -165,7 +168,8 @@ def test_a_year_of_the_strongest_workout_every_day_stays_inside_the_box_range(at
     unbounded = load_config().with_values({
         "session_tolerance": {"base": {s: 1e9 for s in ("swim", "bike", "run")},
                               "per_fitness_z": {s: 0 for s in ("swim", "bike", "run")}},
-        "fatigue_cap": {c: 1e12 for c in ("overall", "legs", "upper")}})
+        "fatigue_cap": {c: 1e12 for c in ("overall", "legs", "upper")},
+        "acwr_max": 1e12})
     relaxed = PhysioModelV1(inputs, unbounded)
     eps, relaxed_eps = model.default_eps(API_EPS_SCALE), relaxed.default_eps(API_EPS_SCALE)
     assert relaxed_eps.fitness == eps.fitness and relaxed.z_floor == model.z_floor

@@ -66,7 +66,7 @@ def test_provenance_lists_every_parameter_and_the_catalogue():
     r = plan(1, SMALL, mode="exact")
     names = [p.parameter for p in r.model_provenance]
     assert names[:-1] == [p.name for p in physio_config().provenance()] and names[-1] == "catalogue"
-    assert len(names) == 30 and all(p.status in ("decision", "assumption", "evidence") for p in r.model_provenance)
+    assert len(names) == 35 and all(p.status in ("decision", "assumption", "evidence") for p in r.model_provenance)
     assert r.model_provenance[-1].value == "small"
 
 def test_one_day_block():

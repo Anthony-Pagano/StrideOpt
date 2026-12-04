@@ -2,8 +2,7 @@ import numpy as np, pytest
 from datetime import date
 from hypothesis import given, settings, strategies as st
 from optimiser.catalogue.schema import load_catalogue
-from optimiser.model.batch import BatchModel
-from optimiser.model.physio_v1 import _python_sum
+from optimiser.model.batch import BatchModel, python_sum
 from physio_fixtures import PINNED, marathon_model, physio_inputs, tri_model
 from toy_fixtures import MODEL as TOY
 
@@ -101,10 +100,10 @@ def test_box_index_that_would_overflow_is_refused():
 def test_python_sum_helper_reproduces_the_builtin_sum(rows, scale):
     rows = [[v * (scale if i == 1 else 1.0) for i, v in enumerate(r)] for r in rows]     # mixed magnitudes force compensation
     columns = [np.array([r[i] for r in rows], dtype=np.float64) for i in range(3)]
-    assert _python_sum(columns).tolist() == [sum(r) for r in rows]
+    assert python_sum(columns).tolist() == [sum(r) for r in rows]
 
 def test_python_sum_helper_on_the_classic_case():
-    assert _python_sum([np.array([0.1]), np.array([0.2]), np.array([0.3])]).tolist() == [sum([0.1, 0.2, 0.3])] == [0.6]
+    assert python_sum([np.array([0.1]), np.array([0.2]), np.array([0.3])]).tolist() == [sum([0.1, 0.2, 0.3])] == [0.6]
 
 @settings(max_examples=150, deadline=None)
 @given(data=st.data())

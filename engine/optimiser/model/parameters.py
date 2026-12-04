@@ -35,7 +35,8 @@ def validate_parameters(sports: tuple[str, ...], config: Config) -> None:
 
     positive, non_negative = (lambda v: v > 0.0), (lambda v: v >= 0.0)
     for name, keys in (("fitness_tau_days", sports), ("fatigue_tau_days", comps),
-                       ("fatigue_cap", comps), ("eps_fitness_minutes", sports)):
+                       ("fatigue_cap", comps), ("eps_fitness_minutes", sports),
+                       ("acwr_floor", comps), ("chronic_stimulus_per_hour", sports)):
         table = config.value(name)
         for k in keys:
             check(name, table[k], f"[{k}]", positive, "greater than 0")
@@ -66,6 +67,9 @@ def validate_parameters(sports: tuple[str, ...], config: Config) -> None:
     for field in ("leg_factor", "upper_factor"):
         for s in sports:
             check("recent_training", recent[field][s], f"{field}[{s}]", non_negative, "at least 0")
+    check("acwr_max", config.value("acwr_max"), "value", positive, "greater than 0")
+    check("acwr_soft", config.value("acwr_soft"), "value", non_negative, "at least 0")
+    check("acwr_cost_weight", config.value("acwr_cost_weight"), "value", non_negative, "at least 0")
     boxes = config.value("eps_fatigue_boxes")
     for c in comps:
         check("eps_fatigue_boxes", boxes[c], f"[{c}]", lambda v: v >= 1.0 and v == int(v),
