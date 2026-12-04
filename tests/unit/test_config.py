@@ -18,7 +18,7 @@ def test_param_metadata_and_sorted_provenance():
     cfg = load_config()
     assert cfg.param("missing_benchmark_z_penalty").status == "assumption"
     names = [p.name for p in cfg.provenance()]
-    assert names == sorted(names) and len(names) == 34      # 29 before the acute:chronic limit
+    assert names == sorted(names) and len(names) == 42      # 34 before the week rules, 29 before the acute:chronic limit
 
 def test_unknown_name_raises_config_error_naming_it():
     with pytest.raises(ConfigError, match="no_such_param"):
@@ -60,7 +60,7 @@ def test_with_values_overrides_and_keeps_provenance():
     changed = cfg.with_values({"fatigue_fitness_relief": 0.0})
     assert (changed.value("fatigue_fitness_relief"), cfg.value("fatigue_fitness_relief")) == (0.0, 0.3)
     assert changed.param("fatigue_fitness_relief").source == cfg.param("fatigue_fitness_relief").source
-    assert len(changed.provenance()) == 34
+    assert len(changed.provenance()) == 42
     with pytest.raises(ConfigError, match="no_such_param"):
         cfg.with_values({"no_such_param": 1})
 

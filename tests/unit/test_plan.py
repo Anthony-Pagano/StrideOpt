@@ -26,19 +26,24 @@ SMALL = Catalogue(version="small", provenance=CAT.provenance,
 def plan(days, catalogue=CAT, start="2027-01-04", **kwargs):
     race = (date.fromisoformat(start) + timedelta(days=days)).isoformat()
     profile = Profile.model_validate(EXAMPLE | {"block_start_date": start, "race_date": race} | kwargs.pop("profile", {}))
+    config = kwargs.pop("config", None) or physio_config()
     with Session(open_db(fixture_db_path(), create=False)) as s:
-        return make_plan(profile, s, physio_config(), catalogue, **kwargs)
+        return make_plan(profile, s, config, catalogue, **kwargs)
 
 def test_exact_plan_on_a_tiny_problem_matches_the_prototype():
     r = plan(4, SMALL, mode="exact")
     # The example athlete trains 1.5 / 4 / 2.5 h a week against a 70.3 reference of 2 / 5 / 3: it now starts slower, and
     # bike fitness also cuts the run's carry-over, so one ride beats four rest days
-    # (was all rest: 19596.5068 s, cost 0.44131, miss 1596.5068; that schedule now predicts 19943.30 s)
-    assert [d.workout_id for d in r.days] == ["bike_threshold_60"] + ["rest"] * 3
+    # (was all rest: 19596.5068 s, cost 0.44131, miss 1596.5068; that schedule now predicts 19943.30 s).
+    # With the week rules (spec §7.2.1) the four days before a Friday race are the race step, whose minimum of
+    # 0.40 x 8 h x 4/7 = 110 min is two of this catalogue's rides (120 min), and the pick takes the cheapest plan
+    # within 1 % of the fastest: two easy rides. Before the rules: bike_threshold_60 then three rest days,
+    # 19934.6118 s, cost 0.606186.
+    assert [d.workout_id for d in r.days] == ["rest", "rest", "bike_easy_60", "bike_easy_60"]
     assert (r.qualified, r.goal_seconds) == (False, 18000)
-    assert r.predicted_finish_seconds == pytest.approx(19934.6118, abs=1e-3)
-    assert r.total_fatigue_cost == pytest.approx(0.606186, abs=1e-5)
-    assert r.miss_seconds == pytest.approx(1934.6118, abs=1e-3)
+    assert r.predicted_finish_seconds == pytest.approx(19961.7562, abs=1e-3)
+    assert r.total_fatigue_cost == pytest.approx(0.515358, abs=1e-5)
+    assert r.miss_seconds == pytest.approx(1961.7562, abs=1e-3)
     assert (r.search_meta.mode, r.search_meta.eps_scale, r.search_meta.retries, r.search_meta.layers) == ("exact", None, 0, 4)
 
 def test_plan_shape_for_a_full_week():
@@ -66,7 +71,8 @@ def test_provenance_lists_every_parameter_and_the_catalogue():
     r = plan(1, SMALL, mode="exact")
     names = [p.parameter for p in r.model_provenance]
     assert names[:-1] == [p.name for p in physio_config().provenance()] and names[-1] == "catalogue"
-    assert len(names) == 35 and all(p.status in ("decision", "assumption", "evidence") for p in r.model_provenance)
+    # 8 week-rule parameters (spec §7.2.1) took the count from 35 to 43
+    assert len(names) == 43 and all(p.status in ("decision", "assumption", "evidence") for p in r.model_provenance)
     assert r.model_provenance[-1].value == "small"
 
 def test_one_day_block():
@@ -190,7 +196,9 @@ def test_a_result_stored_before_the_field_was_recorded_still_loads():
 def test_a_goal_already_met_gives_the_cheapest_plan_and_no_miss():
     r = plan(3, SMALL, mode="exact", profile={"goal_time_seconds": 25000})
     assert (r.qualified, r.miss_seconds) == (True, None)
-    assert [d.workout_id for d in r.days] == ["rest"] * 3
+    # the cheapest plan that meets the race step's minimum (0.40 x 8 h x 3/7 = 82 min, so 90); all rest before the
+    # week rules
+    assert [d.workout_id for d in r.days] == ["rest", "run_easy_45", "run_easy_45"]
 
 @pytest.mark.parametrize("kwargs", [{"mode": "fast"}, {"eps_scale": 0}, {"eps_scale": float("nan")}])
 def test_bad_options_are_rejected(kwargs):
@@ -202,7 +210,7 @@ def test_replay_refuses_unknown_and_infeasible_schedules():
     with Session(open_db(fixture_db_path(), create=False)) as s:
         inputs = prepare_inputs(profile, s, physio_config(), CAT)
     model = PhysioModelV1(inputs, physio_config())
-    problem = build_problem(inputs, model)
+    problem = build_problem(inputs, model, physio_config())
     with pytest.raises(ValueError, match="nope"):
         replay(model, problem, ("rest", "nope"))
     with pytest.raises(ValueError, match="bike_long_240"):          # beyond this athlete's tolerance on day 1
@@ -214,8 +222,13 @@ def test_athlete_who_starts_above_the_fatigue_caps_is_told_to_rest():
     with Session(open_db(fixture_db_path(), create=False)) as s:
         model = PhysioModelV1(prepare_inputs(profile, s, physio_config(), CAT), physio_config())
     assert model.initial_state()[3] > 900                          # overall fatigue starts above its cap
-    r = plan(3, SMALL, mode="exact", profile=heavy)
+    # without a taper minimum the first day is rest
+    r = plan(3, SMALL, mode="exact", profile=heavy, config=physio_config(taper_min_fraction=0))
     assert r.days[0].workout_id == "rest" and len(r.days) == 3
+    # with it, the race step's minimum (0.40 x 28 h x 3/7, capped at 3/7 of the 10-hour ceiling and at what three of
+    # this catalogue's sessions make: 180 min) cannot be met after a day of rest; the search says which rule failed
+    with pytest.raises(NoFeasibleSchedule, match="weekly minimum of 180 min"):
+        plan(3, SMALL, mode="exact", profile=heavy)
 
 def _engine_spy(monkeypatch, fail_first_batch=False):
     """Record which search ran each attempt ("batch", "batch refused", "reference")."""

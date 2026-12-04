@@ -55,7 +55,9 @@ OUT_DIR = Path(__file__).resolve().parents[1] / "web" / "src" / "demo"
 # alternatives open with weeks of a single 30-50 min session (ε-mode's under-training, README
 # "Status and limits"): the 70.3 athlete's own 16-week block gives 6 such weeks at a 5:30 goal,
 # and the runner with 3 h of recent running gives 2-5 such weeks before a 12-week half
-# marathon (ceilings of 6-8 h) and 5-10 before a 16-week marathon (7-9 h).
+# marathon (ceilings of 6-8 h) and 5-10 before a 16-week marathon (7-9 h). That was before the
+# week rules (decision TL-8): every full week outside the taper now trains at least 67 % of the
+# recent hours, and the runners' plans hold that minimum for most of their weeks.
 SAMPLE_ATHLETES: dict[str, dict[str, Any]] = {
     "10k": {
         "goal_event_id": "10k",

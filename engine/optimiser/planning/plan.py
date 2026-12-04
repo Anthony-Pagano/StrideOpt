@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import copy
 import math
-from collections.abc import Callable, Sequence
-from datetime import timedelta
-from typing import Literal
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date, timedelta
+from types import MappingProxyType
+from typing import Any, Literal
 
 from sqlalchemy.orm import Session
 
@@ -22,19 +24,146 @@ from optimiser.profile.targets import absolute_segments
 from optimiser.model.batch import BatchModel, EpsTooFine
 from optimiser.search.batch import solve_batch
 from optimiser.search.dp import solve
-from optimiser.search.problem import NoFeasibleSchedule, SearchProblem, SearchResult, weekly_minutes
+from optimiser.search.problem import (
+    NoFeasibleSchedule, SearchProblem, SearchResult, WeekRules, monday_of, taper_weeks, weekly_minutes)
 
 _REPLAY_REL_TOLERANCE = 1e-9   # floating-point agreement between search and replay, not a modelling value
 _REPLAY_ABS_TOLERANCE = 1e-6
+_ROUNDING = 1e-9               # floating-point slack when a minimum in minutes is rounded to 15-min units
 
 Progress = Callable[[int, int], None]
 
 
-def build_problem(inputs: PlanInputs, model: PhysioModelV1) -> SearchProblem:
+def build_problem(inputs: PlanInputs, model: PhysioModelV1, config: Config) -> SearchProblem:
     profile = inputs.profile
     return SearchProblem(model=model, workouts=inputs.workouts, start_date=profile.block_start_date,
                          num_days=profile.num_days, ceiling_minutes=profile.ceiling_minutes,
-                         goal_seconds=profile.goal_time_seconds, initial_state=model.initial_state())
+                         goal_seconds=profile.goal_time_seconds, initial_state=model.initial_state(),
+                         rules=week_rules(inputs, config))
+
+
+@dataclass(frozen=True)
+class _RuleParameters:
+    consistency: float                  # consistency_min_fraction
+    beginner_minutes: float             # beginner_floor_weekly_hours, in minutes
+    steps: int                          # taper_steps[event type]
+    race_step_cap: float                # taper_cap_fraction
+    step_down_cap: float
+    taper_min: float                    # taper_min_fraction
+    late_days: int                      # late_session_days
+    late_caps: Mapping[str, int]        # late_session_cap_minutes[event type]
+    tolerance: float                    # pick_tolerance
+
+
+def week_rules(inputs: PlanInputs, config: Config) -> WeekRules:
+    """The week rules of spec §7.2.1 for this athlete and block, from config and the profile.
+
+    The athlete's recent weekly minutes count only the event's sports. Every minimum is the smallest
+    weekly total the week's days can make from the catalogue's durations (after the late session caps)
+    at or above the computed value, never above the ceiling pro rata to the week's block days (if
+    nothing reaches the value within it, the largest total that fits); below the beginner floor there
+    is none. The caps apply to every athlete.
+    """
+    profile, event = inputs.profile, inputs.event_type
+    p = _rule_parameters(config, event.name)
+    start, days = profile.block_start_date, profile.num_days
+    recent = 60.0 * sum(getattr(profile.recent_weekly_hours, s) for s in event.sports)
+
+    fractions: list[float | None] = [None] * days
+    targets: dict[date, tuple[float, int]] = {}          # Monday -> (minimum in minutes, block days)
+    taper = taper_weeks(start, profile.race_date, p.steps)
+    for week in taper:
+        share = week.slots / 7
+        for d in _slots_of(week.monday, start, days):
+            fractions[d] = (p.race_step_cap if week.race_step else p.step_down_cap) * share
+        targets[week.monday] = (p.taper_min * recent * share, week.slots)
+    tapered = {week.monday for week in taper}
+    monday = monday_of(start)
+    while monday < profile.race_date:
+        if monday not in tapered and len(_slots_of(monday, start, days)) == 7:
+            targets[monday] = (p.consistency * recent, 7)
+        monday += timedelta(days=7)
+
+    late = MappingProxyType(dict(p.late_caps))
+    caps = tuple(late if d >= days - p.late_days else None for d in range(days))
+    minimums: dict[date, int] = {}
+    if recent >= p.beginner_minutes:
+        for monday, (target, slots) in targets.items():
+            units = _reachable_minimum(target, profile.ceiling_minutes * slots / 7,
+                                       [_durations(inputs.workouts, caps[d])
+                                        for d in _slots_of(monday, start, days)])
+            if units > 0:
+                minimums[monday] = units
+    return WeekRules(min_week_units=minimums, week_cap_fraction=tuple(fractions),
+                     session_cap_minutes=caps, pick_tolerance=p.tolerance)
+
+
+def _slots_of(monday: date, start: date, days: int) -> list[int]:
+    """The slots (block days) of the calendar week starting on `monday`."""
+    first = (monday - start).days
+    return [d for d in range(first, first + 7) if 0 <= d < days]
+
+
+def _durations(workouts: Sequence[Any], caps: Mapping[str, int] | None) -> set[int]:
+    """The session lengths, in 15-min units, a day with these session caps allows (rest included)."""
+    return {w.duration_min // 15 for w in workouts
+            if caps is None or w.sport not in caps or w.duration_min <= caps[w.sport]}
+
+
+def _reachable_minimum(target: float, cap: float, days: Sequence[set[int]]) -> int:
+    """The smallest weekly total, in units, one session a day can make that reaches min(target, cap)
+    without going above cap; the largest total within cap if none does."""
+    totals = 1                                          # bit u set: a total of u units is reachable
+    for lengths in days:
+        totals = _union(totals, lengths)
+    limit = math.floor(cap / 15 + _ROUNDING)
+    needed = max(0, math.ceil(min(target, cap) / 15 - _ROUNDING))
+    within = [u for u in range(limit + 1) if totals >> u & 1]
+    return next((u for u in within if u >= needed), within[-1] if within else 0)
+
+
+def _union(totals: int, lengths: set[int]) -> int:
+    out = 0
+    for u in lengths:
+        out |= totals << u
+    return out
+
+
+def _rule_parameters(config: Config, event_type: str) -> _RuleParameters:
+    def number(name: str, value: Any, what: str = "value") -> float:
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+            raise ConfigError(f"{name}: {what} must be a finite number of at least 0, got {value!r}")
+        return float(value)
+
+    def integer(name: str, value: Any, least: int, what: str = "value") -> int:
+        if isinstance(value, bool) or not isinstance(value, int) or value < least:
+            raise ConfigError(f"{name}: {what} must be an integer of at least {least}, got {value!r}")
+        return value
+
+    def for_event(name: str) -> Any:
+        table = config.value(name)
+        if not isinstance(table, dict) or event_type not in table:
+            raise ConfigError(f"{name}: no entry for event type {event_type!r}")
+        return table[event_type]
+
+    cap_fraction = config.value("taper_cap_fraction")
+    if not isinstance(cap_fraction, dict) or not {"race_step", "step_down"} <= set(cap_fraction):
+        raise ConfigError(f"taper_cap_fraction: must give race_step and step_down, got {cap_fraction!r}")
+    late_caps = for_event("late_session_cap_minutes")
+    if not isinstance(late_caps, dict):
+        raise ConfigError(f"late_session_cap_minutes: [{event_type}] must map sports to minutes, got {late_caps!r}")
+    return _RuleParameters(
+        consistency=number("consistency_min_fraction", config.value("consistency_min_fraction")),
+        beginner_minutes=60.0 * number("beginner_floor_weekly_hours", config.value("beginner_floor_weekly_hours")),
+        steps=integer("taper_steps", for_event("taper_steps"), 1, f"[{event_type}]"),
+        race_step_cap=number("taper_cap_fraction", cap_fraction["race_step"], "race_step"),
+        step_down_cap=number("taper_cap_fraction", cap_fraction["step_down"], "step_down"),
+        taper_min=number("taper_min_fraction", config.value("taper_min_fraction")),
+        late_days=integer("late_session_days", config.value("late_session_days"), 0),
+        late_caps={sport: integer("late_session_cap_minutes", cap, 0, f"[{event_type}][{sport}]")
+                   for sport, cap in late_caps.items()},
+        tolerance=number("pick_tolerance", config.value("pick_tolerance")),
+    )
 
 
 def replay(model: PhysioModelV1, problem: SearchProblem,
@@ -62,7 +191,7 @@ def make_plan(profile: Profile, session: Session, config: Config, catalogue: Cat
     max_retries = _eps_retries(config)
     inputs = prepare_inputs(profile, session, config, catalogue)
     model = PhysioModelV1(inputs, config)
-    problem = build_problem(inputs, model)
+    problem = build_problem(inputs, model, config)
     if mode == "exact":
         result, scale, retries = solve(problem, "exact", None, progress), None, 0
     else:

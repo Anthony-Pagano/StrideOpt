@@ -239,7 +239,10 @@ example's benchmarks, one `plan_with_deadline` run per case in a fresh process o
 | `ironman_70_3` | 5:00 | 0.5, 1, 1 | 70 | about 50 s | 365 MB |
 | `marathon` | 3:30 or 3:00 | 1.5, 4, 3 or 0, 0, 1 | 96–114 | under 1 s | 75 MB |
 
-The worst case, about 50 s, leaves room under the 240 s run timeout on a slower single vCPU.
+The worst case, about 50 s, leaves room under the 240 s run timeout on a slower single vCPU. With the week rules
+(decision TL-8 in `docs/decisions.md`), the four 70.3 cases took 21.7–24.8 s and 215–275 MB in a later run on
+the same laptop, against 23.3–28.7 s and 214–291 MB without them in that run (through `make_plan`, one fresh
+process per case); the marathon took 0.4 s.
 
 Speed and quality are engine work for M4 and later.
 

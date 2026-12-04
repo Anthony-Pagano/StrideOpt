@@ -88,21 +88,24 @@ def test_the_reported_plan_trains_well_beyond_the_reported_fault(plan):
     """A floor under the plan at the API's scale, so a slide back towards the reported fault (one easy 30-minute
     run a week, and a predicted finish no better than resting) fails here, not only in the three-sessions check below.
 
-    Measured at scale 2 with the acute:chronic limit (2026-12-04, decision TL-5): 6.29 sessions per full week, 116.75
-    hours over the block, a predicted 6:02:31 (21751.4 s) against a starting estimate of 6:37:47 (23866.8 s), i.e. 35.3
-    minutes faster, and sessions in four sports (swim, bike, run, brick). Before the limit (2026-12-03): 5.64 sessions,
-    116.75 hours, 6:03:13 (21792.7 s), 34.6 minutes faster. At scale 4, when this test was written (decision RS-8):
-    2.93 sessions, 48.5 hours, 6:12:54 (22374.0 s), 24.9 minutes faster, and no swims.
+    Measured at scale 2 with the week rules (2026-12-04, decision TL-8): 5.50 sessions per full week, 84.0 hours over
+    the block, a predicted 6:06:01 (21961.0 s) against a starting estimate of 6:37:47 (23866.8 s), i.e. 31.8 minutes
+    faster, and sessions in three sports (bike, run, brick; no swims). The hours floor was 100 until then: the final
+    pick now takes the least-cost plan within 1 % of the fastest (design rule 5), and with that tolerance at 0 the same
+    search gives 115.25 hours and 6:02:48 (21767.6 s). With the acute:chronic limit alone (decision TL-5): 6.29
+    sessions, 116.75 hours, 6:02:31 (21751.4 s), 35.3 minutes faster, four sports (swim, bike, run, brick). Before the
+    limit (2026-12-03): 5.64 sessions, 116.75 hours, 6:03:13 (21792.7 s), 34.6 minutes faster. At scale 4, when this
+    test was written (decision RS-8): 2.93 sessions, 48.5 hours, 6:12:54 (22374.0 s), 24.9 minutes faster, and no swims.
     """
     assert mean_sessions_per_full_week(plan) >= 5
-    assert sum(day.duration_min for day in plan.days) / 60 >= 100
+    assert sum(day.duration_min for day in plan.days) / 60 >= 75
     assert plan.baseline_finish_seconds - plan.predicted_finish_seconds >= 30 * 60
     assert len({day.sport for day in plan.days if day.sport != "rest"}) >= 3
 
 
 def test_the_reported_case_averages_three_sessions_a_week(plan):
-    # acceptance 8, first half. Measured 6.29 at scale 2 with the acute:chronic limit (5.64 before it, and 4.50 at
-    # scale 1); it failed at scale 4 (2.93, ε-mode under-training, decision M3-16) and was a strict expected failure
+    # acceptance 8, first half. Measured 5.50 at scale 2 with the week rules, 6.29 with the acute:chronic limit alone
+    # (5.64 before it, and 4.50 at scale 1); it failed at scale 4 (2.93, ε-mode under-training, decision M3-16) and was a strict expected failure
     # until the API's default became 2 (RS-8).
     assert mean_sessions_per_full_week(plan) >= 3
 
@@ -114,7 +117,7 @@ def test_the_reported_plan_does_not_sit_in_an_edge_box(plan):
     """
     inputs = reported_case_inputs()
     model = PhysioModelV1(inputs, load_config())
-    problem = build_problem(inputs, model)
+    problem = build_problem(inputs, model, load_config())
     eps = model.default_eps(API_EPS_SCALE)
     by_id = {w.id: w for w in problem.workouts}
     state = problem.initial_state
@@ -172,7 +175,7 @@ def test_a_year_of_the_strongest_workout_every_day_stays_inside_the_box_range(at
     relaxed = PhysioModelV1(inputs, unbounded)
     eps, relaxed_eps = model.default_eps(API_EPS_SCALE), relaxed.default_eps(API_EPS_SCALE)
     assert relaxed_eps.fitness == eps.fitness and relaxed.z_floor == model.z_floor
-    workouts = build_problem(inputs, relaxed).workouts
+    workouts = build_problem(inputs, relaxed, unbounded).workouts
     day = inputs.profile.block_start_date
     for i, sport in enumerate(model.sports):
         lo, hi, _ = eps.fitness[i]

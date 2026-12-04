@@ -12,8 +12,8 @@ your own answers. Most plans take a few seconds; the longest the live site's cap
 ![The web app's plan view in demo mode: a 70.3 triathlon plan headed "On track: predicted 5:30 vs goal 5:30", with the demo note, the sample athlete, the race, the synthetic field, the predicted swim, bike and run splits, and the calendar's weeks 5 to 9 (weeks 1 to 4 not shown) of run, bike, brick and swim workouts, each with its duration, ending with a lighter week 9](docs/images/plan-calendar.png)
 
 *The plan view in the web app's local demo mode (its mock API, not the live site): the optimiser's own 70.3 plan for
-a sample athlete, computed in advance, with weeks 5–9 of its 10-week calendar. Weeks 1–4, not shown, start light and
-are mostly single-sport: one 30-minute swim in week 1, mostly swims in weeks 2–3 and runs in week 4.*
+a sample athlete, computed in advance, with weeks 5–9 of its 10-week calendar. Weeks 1–4, not shown, hold the weekly
+minimum of 5.5 hours and are almost all cycling (one run in week 2); week 9 is the taper's step-down week.*
 
 ## Highlights
 
@@ -190,6 +190,13 @@ Without `--quick` and `--out`, the same command measures at full size and rewrit
   still under-train relative to scale 1. The default was 4 until 2026-12-03; there an under-trained athlete's 70.3 plan
   averaged 2.93 sessions a week with no swims, against 5.64 at scale 2 (decisions M3-16 and RS-8 in
   [`docs/decisions.md`](docs/decisions.md)).
+- **Training-load rules shape every plan, and their numbers are placeholders too** (spec §7.2.1, decisions TL-6 to
+  TL-9). Every full week outside the taper trains at least 67 % of the athlete's recent weekly hours in the race's
+  sports (capped at the ceiling; none under 2 hours), the taper's calendar weeks (two before a 70.3 or marathon, one
+  before shorter races) are capped against the athlete's modelled chronic load, no session in the final 10 days is
+  longer than a per-sport cap, and when the goal is out of reach the cheapest plan within 1 % of the fastest is
+  picked. Measured side effects: ε-mode's plans often sit at the weekly minimum for weeks, and the cheaper pick can
+  leave a 70.3 plan almost all cycling for weeks, or without swims (decision TL-8); per-sport rules are the next step.
 - **A 16-week plan at the spec's box sizes took 210 s** in one run, against the spec's target of about one minute
   ([`benchmarks/report.md`](benchmarks/report.md), section 5). At the API's default scale of 2 a 16-week 70.3
   block took about 7 s ([`api/README.md`](api/README.md)), at the cost above.

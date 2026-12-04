@@ -131,4 +131,4 @@ def physio_problem(days: int, k: int | None = None, profile_changes: dict | None
             raise ValueError(f"unknown workout ids: {unknown}")
         inputs = dataclasses.replace(inputs, workouts=tuple(by_id[wid] for wid in workout_ids))
     model = PhysioModelV1(inputs, config)
-    return build_problem(inputs, model), model
+    return build_problem(inputs, model, config), model

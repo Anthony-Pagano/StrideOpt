@@ -24,6 +24,9 @@ function weeks(plan: PlanResult): { days: number; sessions: number; minutes: num
 
 const GENERIC_TYPES = MOCK_EVENTS.filter((e) => e.generic).map((e) => e.event_type);
 
+// The engine's taper_steps (engine/optimiser/config/physio_v1.yaml): calendar weeks of the taper.
+const TAPER_STEPS: Record<string, number> = { ironman_70_3: 2, marathon: 2, half_marathon: 1, "10k": 1 };
+
 describe("the precomputed demo plans", () => {
   it("cover every distance the mock lists, each with its sample athlete", () => {
     expect(Object.keys(DEMO_PLANS).sort()).toEqual([...GENERIC_TYPES].sort());
@@ -60,8 +63,10 @@ describe("the precomputed demo plans", () => {
       const full = weeks(plan).filter((w) => w.days === 7);
       expect(full.filter((w) => w.sessions <= 1).length).toBeLessThanOrEqual(1);
       const peak = Math.max(...full.map((w) => w.minutes));
-      expect(full.at(-1)?.minutes).toBeLessThan(peak);
+      // every race week is the taper's race step; with two taper steps the last full week is its
+      // step-down week (spec §7.2.1; these races are all on a Sunday)
       expect(weeks(plan).at(-1)?.minutes).toBeLessThan(peak);
+      if (TAPER_STEPS[type] === 2) expect(full.at(-1)?.minutes).toBeLessThan(peak);
     });
   });
 });
