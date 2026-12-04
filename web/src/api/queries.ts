@@ -6,8 +6,9 @@ import {
   type UseMutationResult,
   type UseQueryResult,
 } from "@tanstack/react-query";
+import { useCallback, useRef } from "react";
 import { ApiError, apiFetch } from "./client";
-import type { EventSummary, JobCreated, JobStatus, Profile, Strata } from "./types";
+import type { EventSummary, JobCreated, JobStatus, PlanRun, Profile, Strata } from "./types";
 
 const POLL_MS = 1000;
 const MAX_RETRIES = 2;
@@ -82,4 +83,30 @@ export function usePlanJob(jobId: string): UseQueryResult<JobStatus> {
       return POLL_MS;
     },
   });
+}
+
+/**
+ * Plans inside one request (`POST /api/plans/run`, sync mode) and returns the finished plan.
+ * `cancel` aborts the request in flight (the server may keep planning) and forgets it.
+ */
+export function useRunPlan(): UseMutationResult<PlanRun, Error, Profile> & { cancel: () => void } {
+  const controller = useRef<AbortController | null>(null);
+  const mutation = useMutation({
+    mutationFn: (profile: Profile) => {
+      const c = new AbortController();
+      controller.current = c;
+      return apiFetch<PlanRun>("/api/plans/run", {
+        method: "POST",
+        body: JSON.stringify(profile),
+        signal: c.signal,
+      });
+    },
+  });
+  const { reset } = mutation;
+  const cancel = useCallback(() => {
+    controller.current?.abort();
+    controller.current = null;
+    reset();
+  }, [reset]);
+  return { ...mutation, cancel };
 }

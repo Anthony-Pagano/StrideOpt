@@ -9,6 +9,7 @@ export default defineConfig(
   {
     ignores: [
       "dist",
+      "dist-e2e-sync",
       "node_modules",
       "test-results",
       "playwright-report",

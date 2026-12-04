@@ -200,4 +200,76 @@ describe("handlers", () => {
     expect(res.status).toBe(422);
     expectErrorBody(await res.json());
   });
+
+  describe("sync mode", () => {
+    type Operation = {
+      requestBody: { content: Record<string, { schema: object }> };
+      responses: Record<string, { content?: Record<string, { schema?: object }> }>;
+    };
+    const paths = openapi.paths as unknown as Record<string, { post: Operation }>;
+
+    function operation(path: string): Operation {
+      const op = paths[path]?.post;
+      if (!op) throw new Error(`openapi.json has no POST ${path}`);
+      return op;
+    }
+
+    async function postJson(path: string, body: unknown): Promise<Response> {
+      return fetch(`${BASE}${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    }
+
+    it("the run request is the declared body: ProfileRequest", () => {
+      const schema = operation("/api/plans/run").requestBody.content["application/json"]?.schema;
+      expect(schema).toEqual({ $ref: "#/components/schemas/ProfileRequest" });
+    });
+
+    it.each([
+      ["ironman_70_3", 25200],
+      ["marathon", 14401],
+      ["synthetic-10k", 3000],
+    ])("POST /api/plans/run for %s (goal %i) validates as its declared 200, PlanRunOut", async (eventId, goal) => {
+      const ok = operation("/api/plans/run").responses["200"];
+      const declared = ok?.content?.["application/json"]?.schema;
+      expect(declared).toEqual({ $ref: "#/components/schemas/PlanRunOut" });
+      const res = await postJson("/api/plans/run", { ...profile(goal), goal_event_id: eventId });
+      expect(res.status).toBe(200);
+      expectValid(ref("PlanRunOut"), await res.json());
+    });
+
+    it.each([
+      ["no feasible schedule (:02)", 25202],
+      ["validation (:03)", 25203],
+    ])("422 for %s is {detail: string}", async (_name, goal) => {
+      const res = await postJson("/api/plans/run", profile(goal));
+      expect(res.status).toBe(422);
+      expectErrorBody(await res.json());
+    });
+
+    it.each([
+      ["csv", "text/csv"],
+      ["ics", "text/calendar"],
+    ])("POST /api/exports/plan.%s takes a PlanResultOut and answers its declared %s", async (kind, type) => {
+      const op = operation(`/api/exports/plan.${kind}`);
+      expect(op.requestBody.content["application/json"]?.schema).toEqual({
+        $ref: "#/components/schemas/PlanResultOut",
+      });
+      expect(Object.keys(op.responses["200"]?.content ?? {})).toEqual([type]);
+      const run = await postJson("/api/plans/run", profile(25200));
+      const { result } = (await run.json()) as { result: unknown };
+      expectValid(ref("PlanResultOut"), result);
+      const res = await postJson(`/api/exports/plan.${kind}`, result);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("Content-Type")?.split(";")[0]).toBe(type);
+    });
+
+    it("422 for an export of something that is not a plan is {detail: string}", async () => {
+      const res = await postJson("/api/exports/plan.csv", { nope: true });
+      expect(res.status).toBe(422);
+      expectErrorBody(await res.json());
+    });
+  });
 });

@@ -4,6 +4,22 @@ A FastAPI service in front of the planning engine. It validates a profile, runs 
 background job, stores the job state in SQLite, and serves the result as JSON, CSV or ICS. All planning logic
 stays in `engine/`; `api/` only validates, schedules jobs and maps the engine result to the HTTP contract.
 
+## Two modes
+
+`STRIDEOPT_MODE` picks one:
+
+- **`server`** (default): one long-running process. Plans run as jobs in a process pool; the browser polls
+  `GET /api/plans/{id}` and downloads exports by job id. Everything below about jobs applies to this mode.
+- **`serverless`**: for hosts such as Vercel's Python functions, where a response ends the request's work and
+  instances keep no shared disk. No process pool and no job store are started, and nothing needs the ASGI
+  lifespan. `POST /api/plans/run` plans inside the request and returns the plan; the browser keeps it and posts
+  it back to `POST /api/exports/plan.csv` or `.ics`. The job endpoints answer 404
+  `{"detail": "this deployment plans synchronously: use POST /api/plans/run"}`. If `STRIDEOPT_EVENTS_DB` does
+  not exist, the synthetic fixture is built there on first use (about 0.4 s on the development laptop, up to
+  about 1 s with nothing cached; once per instance; concurrent first requests wait for one build).
+
+`POST /api/plans/run` and the two `POST /api/exports/...` endpoints work in both modes.
+
 **Engine changes: none.** The M5 brief (section 5.4) asked for a progress hook if the engine had none. It
 already has one: `make_plan(..., progress=)` passes it to `solve`, which calls `progress(d + 1, D)` after every
 planned day. The API uses that.
@@ -24,7 +40,13 @@ documented, not enforced.
 Keep `STRIDEOPT_JOBS_DB` on the Linux filesystem, not on a WSL `/mnt/c` (DrvFs) path. SQLite WAL needs shared
 memory, which DrvFs does not support reliably.
 
-If the events DB is missing the app refuses to start and names the `build-fixture` command.
+If the events DB is missing the app refuses to start and names the `build-fixture` command (server mode).
+
+Serverless mode locally, as Vercel runs it (the events DB is built in the temporary directory on first use):
+
+```bash
+uv run uvicorn api.vercel_app:app --port 8000
+```
 
 A database built before generic races existed should be rebuilt with
 `uv run optimiser events build-fixture --db data/events.sqlite3`; this keeps existing plans working. Until it is,
@@ -39,9 +61,28 @@ the app logs a warning at startup naming that command.
 | `STRIDEOPT_MAX_WORKERS` | `2` | Worker processes in the pool. |
 | `STRIDEOPT_JOB_TIMEOUT_S` | `600` | Per-job limit, counted from when the worker starts the job. |
 | `STRIDEOPT_EPS_SCALE` | `2` | Box-size multiplier passed to `make_plan` (eps mode). |
-| `STRIDEOPT_CORS_ORIGINS` | `http://localhost:5173` | Comma-separated allowed origins. |
+| `STRIDEOPT_CORS_ORIGINS` | `http://localhost:5173` | Comma-separated allowed origins; a trailing `/` is removed from each (a browser's `Origin` has none). |
+| `STRIDEOPT_MODE` | `server` | `server` or `serverless` (see "Two modes"). |
+| `STRIDEOPT_RUN_TIMEOUT_S` | `240` | Limit for one `POST /api/plans/run` plan, counted from when planning starts (below Vercel's 300 s). |
+| `STRIDEOPT_RUN_QUEUE_S` | `30` | How long a `POST /api/plans/run` waits for the planner while another plan runs in the same process. |
+| `STRIDEOPT_MAX_BLOCK_WEEKS` | `24` in serverless mode, none in server mode | Longest block `POST /api/plans/run` accepts, in whole weeks. |
+| `STRIDEOPT_MAX_WEEKLY_HOURS` | `20` in serverless mode, none in server mode | Highest `weekly_hours_ceiling` `POST /api/plans/run` accepts. |
+| `STRIDEOPT_RUN_CACHE_SIZE` | `64` | Plans `POST /api/plans/run` keeps in memory (0: no cache); least recently used evicted. |
 
-A non-numeric value or one that is 0 or less stops startup with a message naming the variable.
+In serverless mode the default `STRIDEOPT_EVENTS_DB` is `strideopt-events.sqlite3` in the system temporary
+directory (`/tmp` on Vercel), and `STRIDEOPT_JOBS_DB`, `STRIDEOPT_MAX_WORKERS` and `STRIDEOPT_JOB_TIMEOUT_S` are
+unused.
+
+The two caps bound how long one plan can take on a public deployment: a valid 52-week block at 40 h took about
+103 s and 374 MB locally (on Vercel's single vCPU it could reach the run timeout), while the worst case measured at
+the caps is given under "eps_scale and speed". A profile beyond a cap gets 422
+`{"detail": "blocks longer than 24 weeks are not available on this deployment", "field": "block_weeks"}` or
+`{"detail": "weekly hours above 20 are not available on this deployment", "field": "weekly_hours"}`, after the
+usual profile checks; `field` names the input refused, and no other 422 carries it. `STRIDEOPT_MAX_BLOCK_WEEKS`
+must be a whole number.
+
+A non-numeric value or one that is 0 or less stops startup with a message naming the variable; so does a
+`STRIDEOPT_MODE` other than `server` or `serverless`.
 
 ## Endpoints
 
@@ -54,14 +95,38 @@ A non-numeric value or one that is 0 or less stops startup with a message naming
 | `GET /api/plans/{id}` | Status, `progress` (0 to 1), `error`, `result` when done, and `goal_event_id` (the race the plan was requested for, at every status). The result's `field` is the field the plan was computed against (see "Generic races"). Unknown id: 404. |
 | `GET /api/plans/{id}/export.csv` | `date,sport,workout_name,duration_min,targets`, one row per day, rest included. |
 | `GET /api/plans/{id}/export.ics` | One all-day `VEVENT` per non-rest day. |
+| `POST /api/plans/run` | Same body and 422s as `POST /api/plans`; plans inside the request (ε mode at `STRIDEOPT_EPS_SCALE`, with the same retries as a job) and returns `200 {"goal_event_id", "result"}`, `result` being what a finished job returns. Errors: 504 `"planning took longer than N s"`; 422 `"no feasible schedule: ..."` (a failed job's text); 503 `"the planner is busy; try again in a minute"` when another plan holds the planner for longer than `STRIDEOPT_RUN_QUEUE_S`. |
+| `POST /api/exports/plan.csv` | Body: a plan `result`. The same CSV as `export.csv`, as `strideopt-plan.csv`. |
+| `POST /api/exports/plan.ics` | Body: a plan `result`. The same ICS as `export.ics`, as `strideopt-plan.ics`, except the event uids (from a SHA-256 of the plan's canonical JSON, so the same plan gives the same uids) and `DTSTAMP` (the request time). |
+
+**Run cache.** `POST /api/plans/run` keeps each successful plan in memory, so an identical request returns the
+stored response at once, without waiting for the planner (the response header `X-StrideOpt-Cache` is `hit` or
+`miss`; the body is the stored one, including the original run's `search_meta.runtime_s`). The key is a SHA-256 of
+the canonical JSON of the validated profile (so spellings that validate alike share a key: key order, `18000` or
+`18000.0`, an omitted or null benchmark), the ε scale, the content of the model configuration and the workout
+catalogue, and a hash of the events database file. The cache is looked up after validation and the caps, so a
+request a deployment refuses is still refused; errors are never cached; two concurrent first requests for the same
+plan may both plan. Size: `STRIDEOPT_RUN_CACHE_SIZE`. On a serverless platform the cache lives in the memory of
+one instance, so only repeats that reach a warm instance are served from it. `uv run python -m scripts.measure_run_cache`
+measures first-request and repeat times against a fresh server; a hit still includes request validation, so the
+repeat time is not the planner's speed-up alone.
 
 Exports: unknown id 404; job not `done` (queued, running or failed) 409. Every error body is
 `{"detail": "<string>"}`, including 422 (all problems joined in one string; a body that is not JSON gives
-`"request body is not valid JSON"`) and 500 (`"internal server error"`, with CORS headers, traceback logged once
+`"request body is not valid JSON"`; a cap's refusal adds `field`, see "Settings") and 500 (`"internal server error"`, with CORS headers, traceback logged once
 in the server log).
 
 `gender` is `male` or `female` (mapped to the engine's `M`/`F`). `POST` runs the engine's `prepare_inputs` once
 before creating the job, so an unplannable stratum or benchmark gives a 422 now, not a failed job later.
+
+One plan runs at a time per process: `POST /api/plans/run` takes a lock before planning (validation comes first,
+so a bad profile is a 422 at once). The route is a sync FastAPI route, so waiting and planning happen in a worker
+thread and the event loop keeps answering other requests. The timeout is enforced as a job's is: the engine's
+progress callback (once per planned day) raises past the deadline, through the same function the worker uses
+(`plan_with_deadline` in `api/worker.py`).
+
+A plan keeps running, and holds its instance's lock, until it finishes or reaches the timeout even if the visitor
+leaves; the caps bound how long that can be.
 
 ## Generic races
 
@@ -98,6 +163,20 @@ whose race has been removed from the database since it was queued fails with "un
   shared across threads.
 - If the engine finds no schedule it retries with finer boxes, up to `search_eps_retries` times (currently 2,
   in `engine/optimiser/config/physio_v1.yaml`); progress restarts from 0 on each retry.
+
+## Deploying the API on Vercel
+
+The repository is deployed as two Vercel projects: the web app (root directory `web`, configured by
+`web/vercel.json`) and the API, configured by the root `vercel.json` and `pyproject.toml`. Vercel runs the API as
+one Python function loaded from `api/vercel_app.py` (`[tool.vercel] entrypoint = "api.vercel_app:app"`), which
+builds the app in serverless mode whatever `STRIDEOPT_MODE` says. `vercel.json` gives the function
+`maxDuration` 300 s and keeps `web/`, `tests/`, `benchmarks/`, `docs/`, `data/`, `scripts/`, `cli/` and `.github/`
+out of its bundle; `engine/` (with its YAML config, catalogue JSON and fixture parameters) and `api/` stay in.
+
+The owner's steps, in order (merge, the API project and its variables, its rate-limit rule of 10 plan requests
+per IP address in 10 minutes, then the web project), what success looks like at each, and what to do when a check
+fails, are in [`docs/deploying.md`](../docs/deploying.md). Vercel and CI use Python 3.12 (`.python-version`).
+`scripts/check_live_stack.sh` runs this entrypoint locally with a live build of the web app, end to end.
 
 ## Dependencies
 
@@ -148,6 +227,20 @@ under-trained reported profile of the realistic-starting-estimate design (`cli/e
 106 days) took 1.8 s at scale 4, about 16–21 s at scale 2 (single runs on one machine) and 546 s (3.9 GB) at
 scale 1, close to the 600 s job limit.
 
+At serverless mode's caps (a 24-week block, 168 days, at 20 h), scale 2, the generic races, the contract
+example's benchmarks, one `plan_with_deadline` run per case in a fresh process on the development laptop
+(2026-12-04), with the peak memory of the whole process:
+
+| Race | Goal | Recent weekly hours (swim, bike, run) | Workouts | Time | Peak memory |
+|---|---|---|---|---|---|
+| `ironman_70_3` | 7:00 | 1.5, 4, 3 | 24 | about 32 s | 269 MB |
+| `ironman_70_3` | 5:00 | 1.5, 4, 3 | 133 | about 40 s | 274 MB |
+| `ironman_70_3` | 7:00 | 0.5, 1, 1 | 24 | about 43 s | 368 MB |
+| `ironman_70_3` | 5:00 | 0.5, 1, 1 | 70 | about 50 s | 365 MB |
+| `marathon` | 3:30 or 3:00 | 1.5, 4, 3 or 0, 0, 1 | 96–114 | under 1 s | 75 MB |
+
+The worst case, about 50 s, leaves room under the 240 s run timeout on a slower single vCPU.
+
 Speed and quality are engine work for M4 and later.
 
 **Why the contract example gives a sparse plan.** Its goal of 7:00 (25200 s) is easy for its benchmarks: the
@@ -176,4 +269,5 @@ than exact mode would.
 
 ## Tests
 
-`uv run pytest tests/api -q`. They use `eps_scale=8` and short blocks, and the fixture events DB.
+`uv run pytest tests/api -q`. They use `eps_scale=8` and short blocks, and the fixture events DB. Serverless mode
+is tested in `tests/api/test_serverless.py`, the run endpoint in `tests/api/test_run.py`.

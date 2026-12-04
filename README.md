@@ -4,14 +4,16 @@
 
 An endurance training schedule optimiser: from a goal race, a goal time and a few benchmarks, one search over every day of the block returns a dated plan of workouts with absolute targets.
 
-**Live demo: [stride-opt.vercel.app](https://stride-opt.vercel.app)** — the web app with the optimiser's own plans for
-sample athletes, computed in advance; the optimiser does not run on your answers there ("Run it" below runs it for real).
+**Live demo: [stride-opt.vercel.app](https://stride-opt.vercel.app)** — the web app, running the real optimiser on
+your own answers. Most plans take a few seconds; the longest the live site's caps allow (a 24-week 70.3 block at
+20 hours a week) took about 30–50 s on a laptop and may take longer on Vercel's single vCPU
+([`api/README.md`](api/README.md), "eps_scale and speed"). A plan is kept only in your browser.
 
 ![The web app's plan view in demo mode: a 70.3 triathlon plan headed "On track: predicted 5:30 vs goal 5:30", with the demo note, the sample athlete, the race, the synthetic field, the predicted swim, bike and run splits, and the calendar's weeks 5 to 9 (weeks 1 to 4 not shown) of run, bike, brick and swim workouts, each with its duration, ending with a lighter week 9](docs/images/plan-calendar.png)
 
-*The plan view of the web app's demo: the optimiser's own 70.3 plan for a sample athlete, computed in advance, with
-weeks 5–9 of its 10-week calendar. Weeks 1–4, not shown, start light and are mostly single-sport: one 30-minute swim
-in week 1, mostly swims in weeks 2–3 and runs in week 4.*
+*The plan view in the web app's local demo mode (its mock API, not the live site): the optimiser's own 70.3 plan for
+a sample athlete, computed in advance, with weeks 5–9 of its 10-week calendar. Weeks 1–4, not shown, start light and
+are mostly single-sport: one 30-minute swim in week 1, mostly swims in weeks 2–3 and runs in week 4.*
 
 ## Highlights
 
@@ -108,14 +110,19 @@ requests from `http://localhost:5173` by default (`STRIDEOPT_CORS_ORIGINS`). The
 [`api/README.md`](api/README.md)); see "Status and limits" for what that costs.
 
 To try the interface without Python, run the web app against its built-in mock API, which serves the optimiser's
-plans for sample athletes, computed in advance ([`web/README.md`](web/README.md) also describes the static build of
-this mode that Vercel can host):
+plans for sample athletes, computed in advance (see [`web/README.md`](web/README.md)):
 
 ```sh
 cd web
 npm ci
 npm run dev
 ```
+
+## Deploy
+
+The live site is two Vercel projects from this repository, the API in serverless mode and the web app built in live
+mode: [`docs/deploying.md`](docs/deploying.md) gives the steps. `scripts/check_live_stack.sh` runs the same stack
+locally, end to end, in a real browser.
 
 ## Use the command line
 
@@ -141,13 +148,13 @@ practical on very small blocks.
 | Folder | What it holds |
 |---|---|
 | [`engine/`](engine/optimiser) | The planning library: athlete models, the search, the events database, the workout catalogue, configuration. |
-| [`api/`](api) | FastAPI service that runs plan generation as background jobs. |
+| [`api/`](api) | FastAPI service that runs plan generation as background jobs, or inside each request on Vercel. |
 | [`web/`](web) | React and TypeScript web app: questionnaire, progress, plan calendar, exports. |
 | [`cli/`](cli) | The `optimiser` command and example profiles. |
-| [`scripts/`](scripts) | The script that precomputes the web demo's plans. |
+| [`scripts/`](scripts) | The web demo's precomputed plans, the run-cache measurement, the live stack's end-to-end check. |
 | [`benchmarks/`](benchmarks) | The benchmark harness and its generated report. |
 | [`tests/`](tests) | Unit, property, integration and API tests. |
-| [`docs/`](docs) | The specification, the decision log, and the real-data design and quality reports. |
+| [`docs/`](docs) | The specification, the decision log, the deployment guide, and the real-data design and quality reports. |
 
 ## Tests and benchmarks
 
@@ -199,6 +206,7 @@ Without `--quick` and `--out`, the same command measures at full size and rewrit
 - [`benchmarks/report.md`](benchmarks/report.md): the measured run times, speed-ups and ε-mode gap.
 - [`api/README.md`](api/README.md): the API's endpoints, settings and job handling.
 - [`web/README.md`](web/README.md): the web app's scripts, mock API and tests.
+- [`docs/deploying.md`](docs/deploying.md): deploying the API and the web app on Vercel.
 
 ## Licence
 

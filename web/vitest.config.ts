@@ -10,6 +10,8 @@ export default defineConfig({
     environment: "jsdom",
     globals: false,
     setupFiles: ["./src/test/setup.ts"],
+    // Plan views render slowly in jsdom when every test file runs at once.
+    testTimeout: 15_000,
     include: ["src/**/*.test.{ts,tsx}"],
     exclude: ["e2e/**", "node_modules/**", "dist/**"],
   },

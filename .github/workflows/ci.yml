@@ -28,6 +28,23 @@ jobs:
         run: uv sync --locked
       - name: Run the tests
         run: uv run pytest -q
+      # The module Vercel loads (`[tool.vercel] entrypoint`), imported as Vercel imports it.
+      - name: Import the Vercel entrypoint and answer /api/health in serverless mode
+        run: |
+          uv run python - <<'EOF'
+          import warnings
+
+          with warnings.catch_warnings():
+              warnings.filterwarnings("ignore", message="Using `httpx` with `starlette.testclient`")
+              from fastapi.testclient import TestClient
+
+          from api.vercel_app import app
+
+          assert app.state.settings.mode == "serverless", app.state.settings.mode
+          r = TestClient(app).get("/api/health")
+          assert r.status_code == 200 and r.json() == {"status": "ok"}, (r.status_code, r.text)
+          print("api.vercel_app answers /api/health in serverless mode")
+          EOF
 
   web:
     name: Web checks and end-to-end tests
@@ -47,6 +64,9 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
+      # The live build Vercel runs (web/vercel.json), with a placeholder API address.
+      - name: Live build
+        run: VITE_API_BASE_URL=https://example.invalid npm run build:live
       - name: Install the Playwright browser
         run: npx playwright install --with-deps chromium
       - name: End-to-end tests against the mock API

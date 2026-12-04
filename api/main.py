@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import multiprocessing
@@ -15,7 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -25,9 +26,11 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from api.events_db import FixtureOnFirstUse
 from api.exports import to_csv, to_ics
 from api.jobs import READ_GRACE_S, JobStore
 from api.mapping import to_http_result
+from api.run_cache import InputFingerprints, RunCache, run_key
 from api.schemas import (
     GENDER_FROM_ENGINE,
     EventOut,
@@ -35,12 +38,20 @@ from api.schemas import (
     JobCreated,
     JobStatusOut,
     PlanResultOut,
+    PlanRunOut,
     ProfileRequest,
+    RunRefusalOut,
     StrataOut,
 )
 from api.settings import Settings
-from api.validation import ProfileInvalid, check_profile, format_errors
-from api.worker import ignore_sigint, run_job
+from api.validation import ProfileInvalid, check_caps, check_profile, format_errors
+from api.worker import (
+    JobTimedOut,
+    ignore_sigint,
+    no_feasible_text,
+    plan_with_deadline,
+    run_job,
+)
 from optimiser.catalogue.schema import load_catalogue
 from optimiser.config.loader import load_config
 from optimiser.events.db import (
@@ -57,12 +68,16 @@ from optimiser.events.db import (
 )
 from optimiser.events.types import AGE_GROUPS, GENDERS, Stratum, event_type
 from optimiser.planning.result import PlanResult
+from optimiser.search.problem import NoFeasibleSchedule
 
 logger = logging.getLogger("api.main")
 
 RESTARTED = "server restarted"
 WORKER_DIED = "worker process stopped unexpectedly"
 INTERNAL_ERROR = "internal error while planning"
+SYNC_ONLY = "this deployment plans synchronously: use POST /api/plans/run"
+CACHE_HEADER = "X-StrideOpt-Cache"
+BUSY = "the planner is busy; try again in a minute"
 
 
 @contextmanager
@@ -200,6 +215,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        if settings.mode == "serverless":
+            # Nothing to start or stop: no pool, no job store, and the events DB is built on
+            # first use. The host may not run the lifespan at all, so it must not be needed.
+            yield
+            return
         config = load_config()
         catalogue = load_catalogue()
         try:
@@ -233,6 +253,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="StrideOpt API", lifespan=lifespan)
     app.state.settings = settings
+    app.state.run_lock = threading.Lock()  # POST /api/plans/run: one plan at a time
+    run_cache = RunCache(settings.run_cache_size)
+    fingerprints = InputFingerprints()
+    app.state.run_cache = run_cache
+    fixture_db: FixtureOnFirstUse | None = None
+    if settings.mode == "serverless":
+        # Loaded here, not in the lifespan, which a serverless host may never run.
+        app.state.config = load_config()
+        app.state.catalogue = load_catalogue()
+        fixture_db = FixtureOnFirstUse(settings.events_db, app.state.config)
+
+    def events_db() -> Path:
+        """The events DB; in serverless mode the fixture is built there if it is missing."""
+        return fixture_db.ensure() if fixture_db is not None else settings.events_db
+
+    # The job API needs the process pool and the job store: server mode only.
+    jobs = APIRouter()
     # Starlette makes the last-added middleware the outermost, so JsonServerErrors (added
     # first) sits inside CORSMiddleware and its 500s get CORS headers too.
     app.add_middleware(JsonServerErrors)
@@ -241,6 +278,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_origins=list(settings.cors_origins),
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=[CACHE_HEADER],
     )
 
     @app.exception_handler(RequestValidationError)
@@ -255,7 +293,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def events(
         include_all: Literal["true", "false"] = Query("false", alias="all"),
     ) -> list[EventOut]:
-        with events_session(settings.events_db) as session:
+        with events_session(events_db()) as session:
             listed = list_events(session, generic_only=include_all == "false")
             if not listed:  # a database built before generic races: list what it has
                 listed = list_events(session)
@@ -289,7 +327,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         min_n_pooled = config.value("events_min_n_pooled")
         genders: set[str] = set()
         age_groups: set[str] = set()
-        with events_session(settings.events_db) as session:
+        with events_session(events_db()) as session:
             for gender in GENDERS:
                 for age_group in AGE_GROUPS:
                     try:
@@ -310,7 +348,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             age_groups=[a for a in AGE_GROUPS if a in age_groups],
         )
 
-    @app.post("/api/plans", status_code=202, response_model=JobCreated)
+    @jobs.post("/api/plans", status_code=202, response_model=JobCreated)
     def create_plan(req: ProfileRequest, request: Request) -> JobCreated:
         state = request.app.state
         try:
@@ -350,25 +388,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         stamp = datetime.fromtimestamp(row.finished_at, tz=timezone.utc)
         return mapped_result(request.app.state, row.result_json), stamp
 
-    def attachment(content: str, media_type: str, job_id: str, ext: str) -> Response:
+    def attachment(content: str, media_type: str, filename: str) -> Response:
         return Response(
             content=content,
             media_type=media_type,
-            headers={
-                "Content-Disposition": f'attachment; filename="strideopt-plan-{job_id}.{ext}"'
-            },
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
         )
 
-    @app.get(
+    @jobs.get(
         "/api/plans/{job_id}/export.csv",
         response_class=Response,
         responses={200: {"content": {"text/csv": {}}}},
     )
     def export_csv(job_id: str, request: Request) -> Response:
         result, _ = finished_plan(job_id, request)
-        return attachment(to_csv(result), "text/csv; charset=utf-8", job_id, "csv")
+        return attachment(
+            to_csv(result), "text/csv; charset=utf-8", f"strideopt-plan-{job_id}.csv"
+        )
 
-    @app.get(
+    @jobs.get(
         "/api/plans/{job_id}/export.ics",
         response_class=Response,
         responses={200: {"content": {"text/calendar": {}}}},
@@ -376,10 +414,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def export_ics(job_id: str, request: Request) -> Response:
         result, stamp = finished_plan(job_id, request)
         return attachment(
-            to_ics(job_id, result, stamp), "text/calendar; charset=utf-8", job_id, "ics"
+            to_ics(job_id, result, stamp), "text/calendar; charset=utf-8",
+            f"strideopt-plan-{job_id}.ics",
         )
 
-    @app.get("/api/plans/{job_id}", response_model=JobStatusOut)
+    @jobs.get("/api/plans/{job_id}", response_model=JobStatusOut)
     def get_plan(job_id: str, request: Request) -> JobStatusOut:
         state = request.app.state
         store: JobStore = state.store
@@ -404,6 +443,103 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             progress=row.progress,
             error=row.error,
             result=result,
+        )
+
+    if settings.mode == "server":
+        app.include_router(jobs)
+    else:
+        def plans_synchronously() -> None:
+            raise HTTPException(status_code=404, detail=SYNC_ONLY)
+
+        for method, path in (
+            ("POST", "/api/plans"),
+            ("GET", "/api/plans/{job_id}"),
+            ("GET", "/api/plans/{job_id}/export.csv"),
+            ("GET", "/api/plans/{job_id}/export.ics"),
+        ):
+            app.add_api_route(
+                path, plans_synchronously, methods=[method], include_in_schema=False
+            )
+
+    def json_response(body: bytes, cache: str) -> Response:
+        return Response(body, media_type="application/json", headers={CACHE_HEADER: cache})
+
+    @app.post(
+        "/api/plans/run", response_model=PlanRunOut, responses={422: {"model": RunRefusalOut}}
+    )
+    def run_plan(req: ProfileRequest, request: Request) -> Response:
+        """Plan inside the request. FastAPI runs this sync route in a worker thread, so
+        waiting for the lock and planning never block the event loop."""
+        state = request.app.state
+        path = events_db()
+        try:
+            with events_session(path) as session:
+                profile = check_profile(req, session, state.config, state.catalogue)
+            check_caps(req, settings.max_block_weeks, settings.max_weekly_hours)
+        except ProfileInvalid as exc:
+            if exc.field is None:
+                raise HTTPException(status_code=422, detail=str(exc))
+            refusal = RunRefusalOut(detail=str(exc), field=exc.field)
+            return JSONResponse(status_code=422, content=refusal.model_dump())
+        # The cache is looked up after validation and the caps, before the planning lock, so
+        # a hit never waits for a plan in progress.
+        key = run_key(
+            profile, settings.eps_scale,
+            fingerprints.config(state.config), fingerprints.catalogue(state.catalogue),
+            fingerprints.events_db(path),
+        )
+        stored = run_cache.get(key)
+        if stored is not None:
+            return json_response(stored, "hit")
+        lock: threading.Lock = state.run_lock
+        if not lock.acquire(timeout=settings.run_queue_s):
+            raise HTTPException(status_code=503, detail=BUSY)
+        try:
+            result = plan_with_deadline(
+                profile, path, state.config, state.catalogue,
+                eps_scale=settings.eps_scale, timeout_s=settings.run_timeout_s,
+            )
+        except JobTimedOut:
+            raise HTTPException(
+                status_code=504,
+                detail=f"planning took longer than {settings.run_timeout_s:g} s",
+            )
+        except NoFeasibleSchedule as exc:
+            raise HTTPException(status_code=422, detail=no_feasible_text(exc))
+        except EventNotFound as exc:  # removed from the database since it was validated
+            raise HTTPException(status_code=422, detail=str(exc))
+        finally:
+            lock.release()
+        body = PlanRunOut(
+            goal_event_id=profile.goal_event_id,
+            result=to_http_result(result, state.config.value("eps_fitness_minutes")),
+        ).model_dump_json().encode("utf-8")
+        run_cache.put(key, body)  # only a successful plan gets here; every error raised above
+        return json_response(body, "miss")
+
+    @app.post(
+        "/api/exports/plan.csv",
+        response_class=Response,
+        responses={200: {"content": {"text/csv": {}}}},
+    )
+    def export_posted_csv(result: PlanResultOut) -> Response:
+        return attachment(to_csv(result), "text/csv; charset=utf-8", "strideopt-plan.csv")
+
+    @app.post(
+        "/api/exports/plan.ics",
+        response_class=Response,
+        responses={200: {"content": {"text/calendar": {}}}},
+    )
+    def export_posted_ics(result: PlanResultOut) -> Response:
+        # The plan has no job id: its uids come from the plan itself, so exporting the
+        # same plan again updates the calendar's events rather than duplicating them.
+        canonical = json.dumps(
+            result.model_dump(mode="json"), sort_keys=True, separators=(",", ":")
+        )
+        plan_id = hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:32]
+        return attachment(
+            to_ics(plan_id, result, datetime.now(timezone.utc)),
+            "text/calendar; charset=utf-8", "strideopt-plan.ics",
         )
 
     return app

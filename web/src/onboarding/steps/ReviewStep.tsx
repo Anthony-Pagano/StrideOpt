@@ -1,8 +1,15 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
-import { useCreatePlan, useEvents } from "../../api/queries";
+import { ApiError } from "../../api/client";
+import { useCreatePlan, useEvents, useRunPlan } from "../../api/queries";
+import type { Profile } from "../../api/types";
+import { isSyncMode } from "../../app/apiMode";
+import { FailedView } from "../../generating/FailedScreen";
+import { PlanningScreen } from "../../generating/PlanningScreen";
+import { classifyRunError } from "../../generating/runErrors";
 import { fieldSentence } from "../../lib/field";
 import { formatClock, formatSegmentDuration } from "../../lib/format";
+import { savePlan } from "../../plan/planStore";
 import { ErrorAlert } from "../../ui/ErrorAlert";
 import { buildProfile } from "../profile";
 import {
@@ -12,7 +19,7 @@ import {
   type BenchmarksData,
   type StepId,
 } from "../state";
-import { WizardLayout } from "../WizardLayout";
+import { WizardLayout, type StepErrorState } from "../WizardLayout";
 
 const FORM_ID = "review-form";
 const NOT_PROVIDED = "Not provided";
@@ -64,12 +71,75 @@ export function ReviewStep() {
   const { data } = useWizard();
   const navigate = useNavigate();
   const events = useEvents();
+  const sync = isSyncMode();
   const create = useCreatePlan();
+  const run = useRunPlan();
+  const runFailure = run.isError ? classifyRunError(run.error).kind : null;
+  const pending = sync ? run.isPending : create.isPending;
   const alertBox = useRef<HTMLDivElement>(null);
-  const error = create.error;
+  const error = sync ? (runFailure === "form" ? run.error : null) : create.error;
   useEffect(() => {
     if (error) alertBox.current?.focus();
   }, [error]);
+
+  // Sync mode: one request plans; the plan is kept in this browser and shown from there.
+  const runPlan = (profile: Profile) => {
+    run.mutate(profile, {
+      onSuccess: (plan) => {
+        const { id } = savePlan(plan);
+        void navigate(`/plans/${id}`);
+      },
+      onError: (e) => {
+        const failure = classifyRunError(e);
+        if (failure.kind === "step") {
+          const state: StepErrorState = { apiError: e.message };
+          void navigate(`/setup/${failure.step}`, { state });
+        }
+      },
+    });
+  };
+
+  if (sync && run.isPending) {
+    return (
+      <PlanningScreen
+        onCancel={run.cancel}
+      />
+    );
+  }
+  const onFailedScreen =
+    runFailure === "failed" || runFailure === "infeasible" || runFailure === "timeout";
+  if (sync && onFailedScreen) {
+    const profile = run.variables;
+    const message = run.error instanceof ApiError ? run.error.message : "Something went wrong.";
+    // The same answers cannot give a schedule (infeasible), or will likely time out again
+    // (timeout): offer a way back to them, the only way out for the former.
+    const changeAnswers =
+      runFailure === "failed" ? null : (
+        <button
+          type="button"
+          onClick={() => {
+            run.reset();
+          }}
+          className="rounded bg-blue-700 px-4 py-2 text-white"
+        >
+          Change my answers
+        </button>
+      );
+    return (
+      <FailedView
+        error={message}
+        onTryAgain={
+          runFailure === "infeasible"
+            ? undefined
+            : () => {
+                if (profile) runPlan(profile);
+              }
+        }
+      >
+        {changeAnswers}
+      </FailedView>
+    );
+  }
 
   if (!isComplete(data)) return null;
   const { goal, dates, hours, athlete, benchmarks, recent } = data;
@@ -78,6 +148,10 @@ export function ReviewStep() {
   const field = event ? fieldSentence(event) : null;
 
   const onSubmit = () => {
+    if (sync) {
+      runPlan(buildProfile(data));
+      return;
+    }
     create.mutate(buildProfile(data), {
       onSuccess: (job) => {
         void navigate(`/plans/${job.job_id}`);
@@ -93,8 +167,8 @@ export function ReviewStep() {
       onBack={() => {
         void navigate("/setup/recent");
       }}
-      nextLabel={create.isPending ? "Generating…" : "Generate plan"}
-      nextDisabled={create.isPending}
+      nextLabel={pending ? "Generating…" : "Generate plan"}
+      nextDisabled={pending}
     >
       <form
         id={FORM_ID}

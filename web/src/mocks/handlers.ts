@@ -1,5 +1,12 @@
-import { http, HttpResponse, type RequestHandler } from "msw";
-import type { Day, EventSummary, JobCreated, JobStatus, PlanResult } from "../api/types";
+import { delay, http, HttpResponse, type RequestHandler } from "msw";
+import type {
+  Day,
+  EventSummary,
+  JobCreated,
+  JobStatus,
+  PlanResult,
+  PlanRun,
+} from "../api/types";
 import { addDays } from "../lib/dates";
 import { demoPlanFor, MOCK_EVENTS, MOCK_STRATA } from "./data";
 import { mockOutcome, mockTimeline } from "./timeline";
@@ -7,6 +14,8 @@ import { mockOutcome, mockTimeline } from "./timeline";
 const FAILED_AT_MS = 2500;
 const FAILED_PROGRESS = 0.6;
 const FAILED_ERROR = "mock: no feasible schedule";
+const RUN_FAILED_ERROR = "no feasible schedule: mock";
+const POSTED_UID_PREFIX = "posted-plan";
 
 interface MockJob {
   createdAt: number;
@@ -85,6 +94,39 @@ export function listEvents(events: EventSummary[], all: boolean): EventSummary[]
   return generic.length > 0 ? generic : events;
 }
 
+async function readJson(request: Request): Promise<unknown> {
+  try {
+    return await request.json();
+  } catch {
+    return null;
+  }
+}
+
+/** Enough of a `PlanResultOut` for the mock's exports: its days. */
+function isPlanResult(body: unknown): body is PlanResult {
+  return typeof body === "object" && body !== null && Array.isArray((body as PlanResult).days);
+}
+
+/**
+ * Reads a plan request (`POST /api/plans` or `/api/plans/run`) as the mock checks it: its race,
+ * and the outcome its goal time triggers; or the 422 the API would answer.
+ */
+async function readPlanRequest(
+  request: Request,
+): Promise<{ event: EventSummary; outcome: "plan" | "failed" } | Response> {
+  const fields = readGoal(await readJson(request));
+  if (!fields || typeof fields.goalSeconds !== "number") {
+    return detail(422, "body: mock could not read goal_time_seconds");
+  }
+  const event = MOCK_EVENTS.find((e) => e.id === fields.eventId);
+  if (!event) return detail(422, "goal_event_id: unknown event");
+  const outcome = mockOutcome(fields.goalSeconds);
+  if (outcome === "invalid") {
+    return detail(422, "goal_time_seconds: mock validation error");
+  }
+  return { event, outcome };
+}
+
 const DEMO_JOB_PREFIX = "demo-";
 
 /** A plan job's id: derived from the race's distance (event type), as in `demo-marathon`. */
@@ -111,11 +153,19 @@ function demoJobFromId(jobId: string): MockJob | undefined {
  * inside this closure, and their status follows `mockTimeline` from `now()` at creation. A plan
  * job's id comes from its distance (`demo-<event type>`), so a link to it survives a reload: in a
  * page that did not create it, that id is the distance's finished plan. A failing (:02) job gets
- * a random id and lives only in the page.
+ * a random id and lives only in the page. For sync mode, `POST /api/plans/run` answers after
+ * `runDelayMs` with the same precomputed plan (a :02 goal gets 422 "no feasible schedule: …"), and
+ * `POST /api/exports/plan.{kind}` turns a posted plan into the same files as a job's exports.
  */
-export function createHandlers(opts: { baseUrl: string; now?: () => number }): RequestHandler[] {
+export function createHandlers(opts: {
+  baseUrl: string;
+  now?: () => number;
+  /** How long `POST /api/plans/run` takes to answer (the browser mock waits, so it can be seen). */
+  runDelayMs?: number;
+}): RequestHandler[] {
   const base = opts.baseUrl.replace(/\/+$/, "");
   const now = opts.now ?? Date.now;
+  const runDelayMs = opts.runDelayMs ?? 0;
   const jobs = new Map<string, MockJob>();
 
   function findJob(jobId: string): MockJob | undefined {
@@ -161,6 +211,21 @@ export function createHandlers(opts: { baseUrl: string; now?: () => number }): R
     return new HttpResponse(body, { status: 200, headers });
   }
 
+  /**
+   * A posted plan's export, as `POST /api/exports/plan.{kind}` answers it: the same file as a
+   * job's export, named `strideopt-plan.{kind}`.
+   */
+  function postedExportResponse(body: unknown, kind: "csv" | "ics"): Response {
+    if (!isPlanResult(body)) return detail(422, "body: mock could not read the plan");
+    const headers = {
+      "Content-Type": kind === "csv" ? "text/csv; charset=utf-8" : "text/calendar; charset=utf-8",
+      "Content-Disposition": `attachment; filename="strideopt-plan.${kind}"`,
+    };
+    const file =
+      kind === "csv" ? toCsv(body.days) : toIcs(POSTED_UID_PREFIX, body.days, now());
+    return new HttpResponse(file, { status: 200, headers });
+  }
+
   return [
     http.get(`${base}/api/health`, () => HttpResponse.json({ status: "ok" })),
 
@@ -180,22 +245,9 @@ export function createHandlers(opts: { baseUrl: string; now?: () => number }): R
     }),
 
     http.post(`${base}/api/plans`, async ({ request }) => {
-      let body: unknown;
-      try {
-        body = await request.json();
-      } catch {
-        body = null;
-      }
-      const fields = readGoal(body);
-      if (!fields || typeof fields.goalSeconds !== "number") {
-        return detail(422, "body: mock could not read goal_time_seconds");
-      }
-      const event = MOCK_EVENTS.find((e) => e.id === fields.eventId);
-      if (!event) return detail(422, "goal_event_id: unknown event");
-      const outcome = mockOutcome(fields.goalSeconds);
-      if (outcome === "invalid") {
-        return detail(422, "goal_time_seconds: mock validation error");
-      }
+      const read = await readPlanRequest(request);
+      if (read instanceof Response) return read;
+      const { event, outcome } = read;
       const failed = outcome === "failed";
       const jobId = failed ? crypto.randomUUID() : demoJobId(event.event_type);
       jobs.set(jobId, {
@@ -206,6 +258,24 @@ export function createHandlers(opts: { baseUrl: string; now?: () => number }): R
       const created: JobCreated = { job_id: jobId };
       return HttpResponse.json(created, { status: 202 });
     }),
+
+    http.post(`${base}/api/plans/run`, async ({ request }) => {
+      const read = await readPlanRequest(request);
+      if (read instanceof Response) return read;
+      const { event, outcome } = read;
+      if (runDelayMs > 0) await delay(runDelayMs);
+      if (outcome === "failed") return detail(422, RUN_FAILED_ERROR);
+      const run: PlanRun = { goal_event_id: event.id, result: demoPlanFor(event) };
+      return HttpResponse.json(run);
+    }),
+
+    http.post(`${base}/api/exports/plan.csv`, async ({ request }) =>
+      postedExportResponse(await readJson(request), "csv"),
+    ),
+
+    http.post(`${base}/api/exports/plan.ics`, async ({ request }) =>
+      postedExportResponse(await readJson(request), "ics"),
+    ),
 
     http.get<{ jobId: string }>(`${base}/api/plans/:jobId/export.csv`, ({ params }) =>
       exportResponse(params.jobId, "csv"),

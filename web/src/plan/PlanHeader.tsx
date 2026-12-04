@@ -1,5 +1,4 @@
 import type { PlanResult } from "../api/types";
-import { isMockMode } from "../app/mockMode";
 import { sampleAthleteFor, sampleAthleteLine } from "../demo/sampleAthletes";
 import { headline } from "./outcome";
 
@@ -22,11 +21,14 @@ export function PlanHeader({
   field: string;
 }) {
   const { text } = headline(result);
-  const athlete = isMockMode() ? sampleAthleteFor(eventType) : null;
+  // Read inline, not through a helper: a build replaces it with a constant, so a build without
+  // the mock (the live site) drops the demo lines and the sample athletes.
+  const mock = import.meta.env.VITE_USE_MOCK === "true";
+  const athlete = mock ? sampleAthleteFor(eventType) : null;
   return (
     <header className="space-y-1">
       <h2 className="text-lg font-semibold">{text}</h2>
-      {isMockMode() ? (
+      {mock ? (
         <p className="text-sm">
           Demo: the optimiser's plan for a sample athlete at this distance, computed in advance.
           Of your answers, only the race's distance is used.

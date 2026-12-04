@@ -256,6 +256,113 @@
           }
         }
       }
+    },
+    "/api/plans/run": {
+      "post": {
+        "summary": "Run Plan",
+        "description": "Plan inside the request. FastAPI runs this sync route in a worker thread, so\nwaiting for the lock and planning never block the event loop.",
+        "operationId": "run_plan_api_plans_run_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanRunOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunRefusalOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/exports/plan.csv": {
+      "post": {
+        "summary": "Export Posted Csv",
+        "operationId": "export_posted_csv_api_exports_plan_csv_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanResultOut"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/csv": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/exports/plan.ics": {
+      "post": {
+        "summary": "Export Posted Ics",
+        "operationId": "export_posted_ics_api_exports_plan_ics_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanResultOut"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/calendar": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -719,6 +826,25 @@
         ],
         "title": "PlanResultOut"
       },
+      "PlanRunOut": {
+        "properties": {
+          "goal_event_id": {
+            "type": "string",
+            "title": "Goal Event Id"
+          },
+          "result": {
+            "$ref": "#/components/schemas/PlanResultOut"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "goal_event_id",
+          "result"
+        ],
+        "title": "PlanRunOut",
+        "description": "A plan made inside the request (POST /api/plans/run)."
+      },
       "ProfileRequest": {
         "properties": {
           "goal_event_id": {
@@ -865,6 +991,36 @@
         "additionalProperties": false,
         "type": "object",
         "title": "RunBenchmarks"
+      },
+      "RunRefusalOut": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "block_weeks",
+                  "weekly_hours"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "RunRefusalOut",
+        "description": "A 422 from POST /api/plans/run: `field` names the input a deployment's cap refuses\n(block length or weekly hours) and is absent from every other 422."
       },
       "SearchMetaOut": {
         "properties": {

@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { apiBaseUrl } from "../api/client";
+import { apiBaseUrl, downloadExport } from "../api/client";
 import { createHandlers } from "../mocks/handlers";
 import { SAMPLE_PLAN } from "../test/samplePlans";
 import { mockServer } from "../mocks/server";
@@ -59,7 +59,7 @@ describe("ExportButtons", () => {
   it("Download CSV calls the export endpoint and saves strideopt-plan-<id>.csv", async () => {
     const id = await jobId();
     const user = userEvent.setup();
-    render(<ExportButtons jobId={id} />);
+    render(<ExportButtons download={(kind) => downloadExport(id, kind)} />);
     await user.click(screen.getByRole("button", { name: "Download CSV" }));
     await vi.waitFor(() => {
       expect(saved).toEqual([`strideopt-plan-${id}.csv`]);
@@ -79,7 +79,7 @@ describe("ExportButtons", () => {
       ),
     );
     const user = userEvent.setup();
-    render(<ExportButtons jobId={id} />);
+    render(<ExportButtons download={(kind) => downloadExport(id, kind)} />);
     await user.click(screen.getByRole("button", { name: "Download CSV" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("plan is not finished");
     expect(saved).toEqual([]);
@@ -113,7 +113,7 @@ describe("ExportButtons", () => {
       }),
     );
     const user = userEvent.setup();
-    render(<ExportButtons jobId={id} />);
+    render(<ExportButtons download={(kind) => downloadExport(id, kind)} />);
     const csv = screen.getByRole("button", { name: "Download CSV" });
     const ics = screen.getByRole("button", { name: "Download calendar (.ics)" });
     await user.click(csv);
