@@ -10,9 +10,11 @@ from api_fixtures import profile_body
 from fastapi.testclient import TestClient
 
 import api.events_db as events_db
+import api.worker as worker
 from api.main import create_app
 from api.schemas import PlanRunOut
 from api.settings import Settings
+from optimiser.search.problem import NoFeasibleSchedule
 
 SYNC_ONLY = {"detail": "this deployment plans synchronously: use POST /api/plans/run"}
 
@@ -138,6 +140,68 @@ def test_vercel_entrypoint_is_a_serverless_app(monkeypatch, tmp_path):
     app = importlib.reload(vercel_app).app
     assert app.state.settings.mode == "serverless"
     assert app.state.settings.run_timeout_s == 100.0
+    assert app.state.settings.max_block_weeks == 24
+    assert app.state.settings.max_weekly_hours == 20.0
     c = TestClient(app)
     assert c.post("/api/plans", json=profile_body()).json() == SYNC_ONLY
     assert c.get("/api/events/ironman_70_3/strata").status_code == 200
+
+
+# A 25-week block at 21 h: over both of serverless mode's default caps (24 weeks, 20 h).
+OVER_WEEKS = {"race_date": "2027-06-28"}  # 2027-01-04 + 25 weeks
+AT_WEEKS = {"race_date": "2027-06-21"}  # + 24 weeks
+
+
+@pytest.fixture
+def no_planning(monkeypatch):
+    """Planning fails at once with a known text: a 422 carrying it means the caps let it through."""
+    def boom(*a, **k):
+        raise NoFeasibleSchedule("not planned in this test")
+
+    monkeypatch.setattr(worker, "make_plan", boom)
+    return {"detail": "no feasible schedule: not planned in this test"}
+
+
+@pytest.fixture
+def capped(serverless_settings, api_settings) -> Settings:
+    defaults = Settings.from_env({"STRIDEOPT_MODE": "serverless"})
+    return replace(
+        serverless_settings,
+        events_db=api_settings.events_db,
+        max_block_weeks=defaults.max_block_weeks,
+        max_weekly_hours=defaults.max_weekly_hours,
+    )
+
+
+@pytest.mark.parametrize(
+    "changes,detail",
+    [
+        (OVER_WEEKS, "blocks longer than 24 weeks are not available on this deployment"),
+        ({"weekly_hours_ceiling": 21}, "weekly hours above 20 are not available on this deployment"),
+        ({"weekly_hours_ceiling": 20.5}, "weekly hours above 20 are not available on this deployment"),
+    ],
+)
+def test_run_refuses_profiles_beyond_the_caps(capped, no_planning, changes, detail):
+    with TestClient(create_app(capped)) as c:
+        r = c.post("/api/plans/run", json=profile_body(**changes))
+    assert r.status_code == 422
+    assert r.json() == {"detail": detail}
+
+
+def test_run_accepts_profiles_at_the_caps(capped, no_planning):
+    with TestClient(create_app(capped)) as c:
+        r = c.post("/api/plans/run", json=profile_body(weekly_hours_ceiling=20, **AT_WEEKS))
+    assert r.json() == no_planning
+
+
+def test_server_mode_has_no_caps(client, no_planning):
+    for changes in (OVER_WEEKS, {"weekly_hours_ceiling": 21}):
+        r = client.post("/api/plans/run", json=profile_body(**changes))
+        assert r.json() == no_planning
+
+
+def test_profile_rules_come_before_the_caps(capped):
+    with TestClient(create_app(capped)) as c:
+        r = c.post("/api/plans/run", json=profile_body(race_date="2028-01-04"))
+    assert r.status_code == 422
+    assert "at most 52 weeks" in r.json()["detail"]

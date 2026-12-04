@@ -41,6 +41,8 @@ def test_settings_defaults():
         mode="server",
         run_timeout_s=240.0,
         run_queue_s=30.0,
+        max_block_weeks=None,
+        max_weekly_hours=None,
     )
 
 
@@ -49,6 +51,7 @@ def test_serverless_settings_put_the_events_db_in_the_temp_directory():
     assert s.mode == "serverless"
     assert s.events_db.parent == Path(tempfile.gettempdir())
     assert s.run_timeout_s == 240.0 and s.run_queue_s == 30.0
+    assert s.max_block_weeks == 24 and s.max_weekly_hours == 20.0
     explicit = Settings.from_env({"STRIDEOPT_MODE": "serverless", "STRIDEOPT_EVENTS_DB": "x.db"})
     assert explicit.events_db == Path("x.db")
 
@@ -56,6 +59,17 @@ def test_serverless_settings_put_the_events_db_in_the_temp_directory():
 def test_run_settings_from_env():
     s = Settings.from_env({"STRIDEOPT_RUN_TIMEOUT_S": "100", "STRIDEOPT_RUN_QUEUE_S": "5.5"})
     assert s.run_timeout_s == 100.0 and s.run_queue_s == 5.5
+
+
+@pytest.mark.parametrize("mode", ["server", "serverless"])
+def test_caps_from_env(mode):
+    s = Settings.from_env({
+        "STRIDEOPT_MODE": mode,
+        "STRIDEOPT_MAX_BLOCK_WEEKS": "16",
+        "STRIDEOPT_MAX_WEEKLY_HOURS": "12.5",
+    })
+    assert s.max_block_weeks == 16 and isinstance(s.max_block_weeks, int)
+    assert s.max_weekly_hours == 12.5
 
 
 @pytest.mark.parametrize(
@@ -69,6 +83,10 @@ def test_run_settings_from_env():
         ("STRIDEOPT_RUN_TIMEOUT_S", "0"),
         ("STRIDEOPT_RUN_TIMEOUT_S", "soon"),
         ("STRIDEOPT_RUN_QUEUE_S", "-3"),
+        ("STRIDEOPT_MAX_BLOCK_WEEKS", "0"),
+        ("STRIDEOPT_MAX_BLOCK_WEEKS", "12.5"),
+        ("STRIDEOPT_MAX_WEEKLY_HOURS", "-1"),
+        ("STRIDEOPT_MAX_WEEKLY_HOURS", "lots"),
     ],
 )
 def test_settings_rejects_bad_values(name, value):

@@ -65,10 +65,18 @@ the app logs a warning at startup naming that command.
 | `STRIDEOPT_MODE` | `server` | `server` or `serverless` (see "Two modes"). |
 | `STRIDEOPT_RUN_TIMEOUT_S` | `240` | Limit for one `POST /api/plans/run` plan, counted from when planning starts (below Vercel's 300 s). |
 | `STRIDEOPT_RUN_QUEUE_S` | `30` | How long a `POST /api/plans/run` waits for the planner while another plan runs in the same process. |
+| `STRIDEOPT_MAX_BLOCK_WEEKS` | `24` in serverless mode, none in server mode | Longest block `POST /api/plans/run` accepts, in whole weeks. |
+| `STRIDEOPT_MAX_WEEKLY_HOURS` | `20` in serverless mode, none in server mode | Highest `weekly_hours_ceiling` `POST /api/plans/run` accepts. |
 
 In serverless mode the default `STRIDEOPT_EVENTS_DB` is `strideopt-events.sqlite3` in the system temporary
 directory (`/tmp` on Vercel), and `STRIDEOPT_JOBS_DB`, `STRIDEOPT_MAX_WORKERS` and `STRIDEOPT_JOB_TIMEOUT_S` are
 unused.
+
+The two caps bound how long one plan can take on a public deployment: a valid 52-week block at 40 h took about
+103 s and 374 MB locally (on Vercel's single vCPU it could reach the run timeout), while the worst case measured at
+the caps is given under "eps_scale and speed". A profile beyond a cap gets 422 `"blocks longer than 24 weeks are
+not available on this deployment"` or `"weekly hours above 20 are not available on this deployment"`, after the
+usual profile checks. `STRIDEOPT_MAX_BLOCK_WEEKS` must be a whole number.
 
 A non-numeric value or one that is 0 or less stops startup with a message naming the variable; so does a
 `STRIDEOPT_MODE` other than `server` or `serverless`.
@@ -101,6 +109,9 @@ so a bad profile is a 422 at once). The route is a sync FastAPI route, so waitin
 thread and the event loop keeps answering other requests. The timeout is enforced as a job's is: the engine's
 progress callback (once per planned day) raises past the deadline, through the same function the worker uses
 (`plan_with_deadline` in `api/worker.py`).
+
+A plan keeps running, and holds its instance's lock, until it finishes or reaches the timeout even if the visitor
+leaves; the caps bound how long that can be.
 
 ## Generic races
 
@@ -152,12 +163,14 @@ out of its bundle; `engine/` (with its YAML config, catalogue JSON and fixture p
    `api/` are not turned into separate functions.
 2. Under **Environment Variables** add `STRIDEOPT_MODE=serverless` and
    `STRIDEOPT_CORS_ORIGINS=https://stride-opt.vercel.app`, then deploy.
-3. Rate limit the planner: in the API project open **Firewall → Configure → New Rule**; condition **Request
-   Path** equals `/api/plans/run` and **Method** equals `POST`; action **Rate Limit**, 5 requests per 600 s
-   (fixed window), keyed by IP; save, then **Review Changes → Publish**.
+3. Rate limit the planner. In the API project's Firewall settings, add a rate-limit rule (Vercel's labels may
+   differ from these): requests whose path is `/api/plans/run` and method is `POST`; at most 5 requests per IP
+   per 10 minutes; action: rate limit, answering 429. Save and publish the rule.
 4. Check it: `curl https://<api-project>.vercel.app/api/health` answers `{"status":"ok"}`, and
    `curl https://<api-project>.vercel.app/api/events` lists the four generic races (the first request after an
    idle spell also builds the events database, a few seconds).
+5. After the first deploy, check the deployment's **Functions** list: it should show one function (the FastAPI
+   app, `api/vercel_app.py`), not one per file in `api/`.
 
 ## Dependencies
 
@@ -207,6 +220,20 @@ An athlete below the event's reference training volume has wider ε box ranges a
 under-trained reported profile of the realistic-starting-estimate design (`cli/examples/profile_703_untrained.json`,
 106 days) took 1.8 s at scale 4, about 16–21 s at scale 2 (single runs on one machine) and 546 s (3.9 GB) at
 scale 1, close to the 600 s job limit.
+
+At serverless mode's caps (a 24-week block, 168 days, at 20 h), scale 2, the generic races, the contract
+example's benchmarks, one `plan_with_deadline` run per case in a fresh process on the development laptop
+(2026-12-04), with the peak memory of the whole process:
+
+| Race | Goal | Recent weekly hours (swim, bike, run) | Workouts | Time | Peak memory |
+|---|---|---|---|---|---|
+| `ironman_70_3` | 7:00 | 1.5, 4, 3 | 24 | about 32 s | 269 MB |
+| `ironman_70_3` | 5:00 | 1.5, 4, 3 | 133 | about 40 s | 274 MB |
+| `ironman_70_3` | 7:00 | 0.5, 1, 1 | 24 | about 43 s | 368 MB |
+| `ironman_70_3` | 5:00 | 0.5, 1, 1 | 70 | about 50 s | 365 MB |
+| `marathon` | 3:30 or 3:00 | 1.5, 4, 3 or 0, 0, 1 | 96–114 | under 1 s | 75 MB |
+
+The worst case, about 50 s, leaves room under the 240 s run timeout on a slower single vCPU.
 
 Speed and quality are engine work for M4 and later.
 

@@ -42,6 +42,21 @@ def format_errors(errors: Sequence[Mapping]) -> str:
     return "; ".join(parts)
 
 
+def check_caps(
+    req: ProfileRequest, max_block_weeks: int | None, max_weekly_hours: float | None
+) -> None:
+    """A deployment's limits on what it plans (None: no limit), beyond the profile rules."""
+    if max_block_weeks is not None:
+        if (req.race_date - req.block_start_date).days > max_block_weeks * 7:
+            raise ProfileInvalid(
+                f"blocks longer than {max_block_weeks} weeks are not available on this deployment"
+            )
+    if max_weekly_hours is not None and req.weekly_hours_ceiling > max_weekly_hours:
+        raise ProfileInvalid(
+            f"weekly hours above {max_weekly_hours:g} are not available on this deployment"
+        )
+
+
 def check_profile(
     req: ProfileRequest, session: Session, config: Config, catalogue: Catalogue
 ) -> Profile:

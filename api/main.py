@@ -42,7 +42,7 @@ from api.schemas import (
     StrataOut,
 )
 from api.settings import Settings
-from api.validation import ProfileInvalid, check_profile, format_errors
+from api.validation import ProfileInvalid, check_caps, check_profile, format_errors
 from api.worker import (
     JobTimedOut,
     ignore_sigint,
@@ -463,6 +463,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             with events_session(path) as session:
                 profile = check_profile(req, session, state.config, state.catalogue)
+            check_caps(req, settings.max_block_weeks, settings.max_weekly_hours)
         except ProfileInvalid as exc:
             raise HTTPException(status_code=422, detail=str(exc))
         lock: threading.Lock = state.run_lock

@@ -31,6 +31,16 @@ def _number(env: Mapping[str, str], name: str, default: float, *, integer: bool 
     return value
 
 
+def _cap(
+    env: Mapping[str, str], name: str, default: float | None, *, integer: bool = False
+) -> int | float | None:
+    """An optional limit: `default` (None: no limit) unless the variable is set."""
+    if env.get(name) is None:
+        return default
+    value = _number(env, name, 0, integer=integer)
+    return int(value) if integer else float(value)
+
+
 def _mode(env: Mapping[str, str]) -> Mode:
     raw = env.get("STRIDEOPT_MODE", "server")
     if raw not in MODES:
@@ -51,15 +61,20 @@ class Settings:
     mode: Mode = "server"
     run_timeout_s: float = 240.0
     run_queue_s: float = 30.0
+    # Caps on what POST /api/plans/run accepts (None: no cap). They bound how long one plan
+    # can take on a public serverless deployment, where long blocks at high hours are slow.
+    max_block_weeks: int | None = None
+    max_weekly_hours: float | None = None
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] = os.environ) -> Settings:
         origins = env.get("STRIDEOPT_CORS_ORIGINS")
         mode = _mode(env)
+        serverless = mode == "serverless"
         # A serverless instance has no data/ directory of its own; its disk is temporary.
         default_events_db = (
             Path(tempfile.gettempdir()) / "strideopt-events.sqlite3"
-            if mode == "serverless"
+            if serverless
             else Path("data/events.sqlite3")
         )
         return cls(
@@ -76,4 +91,10 @@ class Settings:
             mode=mode,
             run_timeout_s=float(_number(env, "STRIDEOPT_RUN_TIMEOUT_S", 240.0)),
             run_queue_s=float(_number(env, "STRIDEOPT_RUN_QUEUE_S", 30.0)),
+            max_block_weeks=_cap(
+                env, "STRIDEOPT_MAX_BLOCK_WEEKS", 24 if serverless else None, integer=True
+            ),
+            max_weekly_hours=_cap(
+                env, "STRIDEOPT_MAX_WEEKLY_HOURS", 20.0 if serverless else None
+            ),
         )
