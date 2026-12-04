@@ -29,6 +29,13 @@ def test_cors_origins_from_env():
     assert s.cors_origins == ("http://a.test", "http://b.test")
 
 
+def test_cors_origins_drop_a_trailing_slash():
+    # A browser's Origin header never ends in "/": "https://a.test/" would match nothing.
+    origins = "https://a.test/, https://b.test//,https://c.test"
+    s = Settings.from_env({"STRIDEOPT_CORS_ORIGINS": origins})
+    assert s.cors_origins == ("https://a.test", "https://b.test", "https://c.test")
+
+
 def test_settings_defaults():
     s = Settings.from_env({})
     assert s == Settings(

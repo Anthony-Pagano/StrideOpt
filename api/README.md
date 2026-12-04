@@ -61,7 +61,7 @@ the app logs a warning at startup naming that command.
 | `STRIDEOPT_MAX_WORKERS` | `2` | Worker processes in the pool. |
 | `STRIDEOPT_JOB_TIMEOUT_S` | `600` | Per-job limit, counted from when the worker starts the job. |
 | `STRIDEOPT_EPS_SCALE` | `2` | Box-size multiplier passed to `make_plan` (eps mode). |
-| `STRIDEOPT_CORS_ORIGINS` | `http://localhost:5173` | Comma-separated allowed origins. |
+| `STRIDEOPT_CORS_ORIGINS` | `http://localhost:5173` | Comma-separated allowed origins; a trailing `/` is removed from each (a browser's `Origin` has none). |
 | `STRIDEOPT_MODE` | `server` | `server` or `serverless` (see "Two modes"). |
 | `STRIDEOPT_RUN_TIMEOUT_S` | `240` | Limit for one `POST /api/plans/run` plan, counted from when planning starts (below Vercel's 300 s). |
 | `STRIDEOPT_RUN_QUEUE_S` | `30` | How long a `POST /api/plans/run` waits for the planner while another plan runs in the same process. |

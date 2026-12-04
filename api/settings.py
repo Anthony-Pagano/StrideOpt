@@ -54,6 +54,13 @@ def _non_negative_int(env: Mapping[str, str], name: str, default: int) -> int:
     return value
 
 
+def _origins(raw: str) -> tuple[str, ...]:
+    """Comma-separated origins, without a trailing "/": a browser's Origin header never ends in
+    one, so "https://x.vercel.app/" would match nothing."""
+    origins = (o.strip().rstrip("/") for o in raw.split(","))
+    return tuple(o for o in origins if o)
+
+
 def _mode(env: Mapping[str, str]) -> Mode:
     raw = env.get("STRIDEOPT_MODE", "server")
     if raw not in MODES:
@@ -99,7 +106,7 @@ class Settings:
             job_timeout_s=float(_number(env, "STRIDEOPT_JOB_TIMEOUT_S", 600.0)),
             eps_scale=float(_number(env, "STRIDEOPT_EPS_SCALE", 2.0)),
             cors_origins=(
-                tuple(o.strip() for o in origins.split(",") if o.strip())
+                _origins(origins)
                 if origins is not None
                 else ("http://localhost:5173",)
             ),
