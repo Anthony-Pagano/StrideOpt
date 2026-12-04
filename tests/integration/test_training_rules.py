@@ -3,87 +3,43 @@
 
 Every plan is replayed and checked against every rule (`check_rules`), so a case passes only if the search
 honoured the weekly minimum, the taper caps, the late session caps, the ceiling and the acute:chronic limit. The
-numbers in the comments were measured on 2026-12-04 with the rules (and, for comparison, with `rules=None`, the
-search before them); they move with any placeholder in physio_v1.yaml, so they are reported, not pinned, except
-where a case asserts them.
+numbers in the comments were measured on 2026-12-05 with the rules and the production pick tolerance of 0 (decision
+TL-10; "with the 1 % pick" and "without the rules", `rules=None`, are the 2026-12-04 measurements of TL-8); they
+move with any placeholder in physio_v1.yaml, so they are reported, not pinned, except where a case asserts them.
+The profiles and the ratio replay live in `benchmarks/load_rules.py`, shared with the benchmark report's section 6.
 """
-import json
 from datetime import date
 
 import pytest
-from sqlalchemy.orm import Session
 
-from optimiser.catalogue.schema import load_catalogue
+from benchmarks.load_rules import CASES, IMPOSSIBLE, RUNNER_24H, TRIATHLETE_28H, plan_case
+from benchmarks.load_rules import max_ratios as _max_ratios
 from optimiser.config.loader import Config, load_config
-from optimiser.events.db import open_db
 from optimiser.model.physio_v1 import PhysioModelV1
-from optimiser.planning.plan import build_problem, make_plan
 from optimiser.planning.result import PlanResult
-from optimiser.profile.prepare import prepare_inputs
-from optimiser.profile.schema import Profile
 from optimiser.search.problem import monday_of, taper_weeks
-from physio_fixtures import EXAMPLE_PROFILE, fixture_db_path
-
-API_EPS_SCALE = 2.0
-EXAMPLE = json.loads(EXAMPLE_PROFILE.read_text())
-
-# The owner's 3:30 marathon test: the owner's own profile is not in the repository, so this is a recreational runner
-# like it (10 km in 47:00, 4 h of running a week, a 16-week block, an 8-hour ceiling).
-MARATHON = {"goal_event_id": "synthetic-marathon", "goal_time_seconds": 12600, "block_start_date": "2027-01-04",
-            "race_date": "2027-04-25", "weekly_hours_ceiling": 8, "gender": "M", "age_group": "30-34",
-            "benchmarks": {"run": {"ten_k_seconds": 2820}}, "recent_weekly_hours": {"swim": 0, "bike": 0, "run": 4}}
-# A beginner: no recent training in any sport and only a 30:00 5 km, before the 16-week 70.3.
-BEGINNER = EXAMPLE | {"goal_time_seconds": 21600, "recent_weekly_hours": {"swim": 0, "bike": 0, "run": 0},
-                      "benchmarks": {"bike": None, "swim": None, "run": {"five_k_seconds": 1800}}}
-# An impossible goal: a 50:00 10 km runner aiming at a 1:20:00 half marathon on a Wednesday (one taper step, split
-# across two calendar weeks).
-IMPOSSIBLE = {"goal_event_id": "synthetic-half-marathon", "goal_time_seconds": 4800, "block_start_date": "2027-01-25",
-              "race_date": "2027-04-21", "weekly_hours_ceiling": 7, "gender": "F", "age_group": "35-39",
-              "benchmarks": {"run": {"ten_k_seconds": 3000}}, "recent_weekly_hours": {"swim": 0, "bike": 0, "run": 3.5}}
-# A high-volume athlete: 16 recent hours against the example's 10-hour ceiling (0.67 x 16 h = 10.7 h).
-HIGH_VOLUME = EXAMPLE | {"recent_weekly_hours": {"swim": 3, "bike": 9, "run": 4}}
-# Athletes whose starting fatigue is too high to train their minimum in week 1, at the live site's 20-hour cap.
-TRIATHLETE_28H = EXAMPLE | {"recent_weekly_hours": {"swim": 5, "bike": 15, "run": 8}, "weekly_hours_ceiling": 20}
-RUNNER_24H = MARATHON | {"recent_weekly_hours": {"swim": 0, "bike": 0, "run": 24}, "weekly_hours_ceiling": 20}
+from physio_fixtures import fixture_db_path
 
 
 def _plan(body: dict, config: Config | None = None) -> tuple[PlanResult, object, PhysioModelV1]:
-    """The plan as the API makes it, with the search problem and model it was made from."""
-    config = config or load_config()
-    catalogue = load_catalogue()
-    engine = open_db(fixture_db_path(), create=False)
-    try:
-        with Session(engine) as session:
-            profile = Profile.model_validate(body)
-            result = make_plan(profile, session, config, catalogue, eps_scale=API_EPS_SCALE)
-            inputs = prepare_inputs(profile, session, config, catalogue)
-    finally:
-        engine.dispose()
-    model = PhysioModelV1(inputs, config)
-    return result, build_problem(inputs, model, config), model
+    """The plan as the API makes it (production configuration, ε scale 2), with the search problem and model it
+    was made from."""
+    return plan_case(body, fixture_db_path(), config)
 
 
 @pytest.fixture(scope="module")
 def plans() -> dict:
     """Each case planned once (about 25 s in all)."""
-    return {name: _plan(body) for name, body in (("marathon", MARATHON), ("beginner", BEGINNER), ("70.3", EXAMPLE),
-                                                ("impossible", IMPOSSIBLE), ("high volume", HIGH_VOLUME))}
-
-
-def weekly_minutes(result: PlanResult) -> dict[date, int]:
-    return {w.week_start: w.minutes_used for w in result.weekly_summary}
+    return {name: _plan(body) for name, body in CASES.items()}
 
 
 def max_ratios(problem, model: PhysioModelV1, result: PlanResult) -> list[float]:
     """The largest acute:chronic ratio over the fatigue components, for each day of the plan (spec §6.3)."""
-    by_id = {w.id: w for w in problem.workouts}
-    floors = [load_config().value("acwr_floor")[c] for c in model.components]
-    n, state, out = len(model.sports), model.initial_state(), []
-    for day in result.days:
-        steady = model.chronic.steady_fatigue(state[:n])
-        state = model.step(state, day.date, by_id[day.workout_id]).next_state
-        out.append(max(x / max(s, f) for x, s, f in zip(state[n:], steady, floors)))
-    return out
+    return _max_ratios(problem, model, result, load_config())
+
+
+def weekly_minutes(result: PlanResult) -> dict[date, int]:
+    return {w.week_start: w.minutes_used for w in result.weekly_summary}
 
 
 def check_rules(result: PlanResult, problem, model: PhysioModelV1) -> None:
@@ -122,7 +78,8 @@ def test_the_marathon_keeps_its_weeks_tapers_in_two_steps_and_runs_short_late(pl
     """Measured weekly hours with the rules: 2.75 (five weeks, the minimum of 0.67 x 4 h, rounded up to 165 min),
     6.25, 4, 4.5, 4.25, 4.5, 4.25, 4.5, 4.25, 5, then 3 (step-down) and 1.75 (race week); 2 sessions a week for five
     weeks, then 6-7; 60 hours; the longest run of the final 10 days 60 min; predicted 3:55:18 (14117.6 s), not
-    qualified. Without the rules: 0.5, 7, 4.5, 4, 4, 3.5, 0.5, 6.5, 4.25, 0.5, 6.75, 6, 6.75, 7, 4, 7.25; 73 hours;
+    qualified; largest daily acute:chronic ratio 1.498, one day at the cap (ratio >= 0.99 x 1.5). The same plan as
+    with the 1 % pick. Without the rules: 0.5, 7, 4.5, 4, 4, 3.5, 0.5, 6.5, 4.25, 0.5, 6.75, 6, 6.75, 7, 4, 7.25; 73 hours;
     five runs of 90-120 min in the final 10 days; predicted 3:54:52 (14091.6 s)."""
     result, problem, _ = plans["marathon"]
     weekly = hours(result)
@@ -137,8 +94,10 @@ def test_the_marathon_keeps_its_weeks_tapers_in_two_steps_and_runs_short_late(pl
 
 
 def test_a_beginner_plans_without_a_minimum(plans):
-    """Measured with the rules: 0.75, 0.75, 3, 3, 1.5, 1.25, 8.25, 6.75, 6, 5.25, 9.25, 6.75, 8.75, 7.5, 4 and 1.5
-    hours; 74.25 hours; predicted 7:20:02 (26402.0 s) against a starting estimate of 7:51:02. Without the rules:
+    """Measured with the rules: 0.75, 3, 3.5, 6.5, 5.75, 6.75, 5, 5, 9, 8.75, 9.25, 8.5, 10, 9.25, 7 and 4 hours;
+    102 hours, every sport (swim 26.75 h, bike 32.75, run 31, brick 11.5), the longest session of the final 10 days
+    a 120-min ride; predicted 7:15:42 (26142.4 s) against a starting estimate of 7:51:02; largest ratio 1.496, two
+    days at the cap. With the 1 % pick: 74.25 hours, 7:20:02 (26402.0 s). Without the rules:
     89.75 hours, the race week 0.75 h after a 9.75 h week with a 150-min brick and a 180-min ride in the final 10
     days, predicted 7:16:30 (26189.9 s)."""
     result, problem, _ = plans["beginner"]
@@ -148,37 +107,42 @@ def test_a_beginner_plans_without_a_minimum(plans):
 
 
 def test_the_16_week_70_3_has_no_near_empty_early_weeks(plans):
-    """Measured with the rules: 5.5 h in each of the first ten weeks (the minimum, 0.67 x 8 h -> 330 min), then
-    10, 8, 9.25, 9, 6.25 (step-down) and 3.5 (race week); 101 hours; predicted 5:31:00 (19859.7 s). The first ten
-    weeks are mostly cycling (all 5.5 h of weeks 1 and 3) and running; swimming appears in week 4 (0.75 h) and
-    weeks 13-15 (2.25, 3, 2.5 h): swimming is still crammed late, the trigger for phase 2 (per-sport rules). Without the rules: 0.5, 3.25, 4.5, 8.5, 6.25, 0.75, then 5.5-10 h, 0 in race week, 106.75 hours,
-    predicted 5:29:01 (19741.2 s)."""
+    """Measured with the rules: 5.5, 5.5, 5.5, 5.75, 5.5, 5.5, 5.5 (the minimum, 0.67 x 8 h -> 330 min), 6.5, 9,
+    8.25, 8.5, 9.75, 9.75, 10, then 8.5 (step-down) and 4.5 (race week); 113.5 hours; the longest session of the
+    final 10 days a 120-min ride; predicted 5:28:04 (19683.6 s); largest ratio 1.493, three days at the cap. The
+    first seven weeks are cycling (and 1 h of running in week 2); swimming starts in week 8 (2.25, 3, 1, 0.5 h, none
+    in weeks 12-14, then 3.75 and 0.5): the sports are still unbalanced, the trigger for phase 2 (per-sport rules).
+    With the 1 % pick: 101 hours, 5:31:00 (19859.7 s). Without the rules: 0.5, 3.25, 4.5, 8.5, 6.25, 0.75, then
+    5.5-10 h, 0 in race week, 106.75 hours, predicted 5:29:01 (19741.2 s)."""
     result, _, _ = plans["70.3"]
     weekly = hours(result)
     assert min(weekly[:14]) >= 5.5
     assert weekly[-1] < weekly[-2] < max(weekly[:14])
 
 
-def test_an_impossible_goal_picks_a_cheaper_plan_within_one_percent(plans):
-    """Measured: the pick predicts 1:58:11 (7090.9 s) at a cost of 2.530; the strictly fastest plan (pick tolerance
-    0) 1:58:07 (7087.0 s) at 2.539. Both train 2.5 h a week (the minimum) for eleven weeks, then 1.5 and 0.5. No
-    week reaches the 1.5 limit (largest ratio 1.024). Without the rules: 0.5 h a week for nine weeks, then 3.5,
-    5.75, 3.5 and an empty race week, predicted 1:58:22 (7101.7 s)."""
+def test_an_impossible_goal_picks_the_fastest_plan_and_the_1_percent_pick_a_cheaper_one(plans):
+    """Production (pick tolerance 0, decision TL-10) picks the strictly fastest plan: 1:58:07 (7087.0 s) at a cost of
+    2.539. The pick mechanism at 1 % (the phase 2 value, TL-8) takes 1:58:11 (7090.9 s) at 2.530. Both train 2.5 h a
+    week (the minimum) for eleven weeks, then 1.5 and 0.5; 29.5 hours. No day reaches the 1.5 limit (largest ratio
+    1.024). Without the rules: 0.5 h a week for nine weeks, then 3.5, 5.75, 3.5 and an empty race week, predicted
+    1:58:22 (7101.7 s)."""
     result, problem, model = plans["impossible"]
-    fastest, _, _ = _plan(IMPOSSIBLE, load_config().with_values({"pick_tolerance": 0.0}))
-    assert not result.qualified and not fastest.qualified
-    assert fastest.predicted_finish_seconds <= result.predicted_finish_seconds
-    assert result.predicted_finish_seconds <= fastest.predicted_finish_seconds * 1.01
-    # the pick is not the strictly fastest plan: it gives up a little time for a lower cost
-    assert result.predicted_finish_seconds > fastest.predicted_finish_seconds
-    assert result.total_fatigue_cost < fastest.total_fatigue_cost
+    assert problem.rules.pick_tolerance == 0
+    within, _, _ = _plan(IMPOSSIBLE, load_config().with_values({"pick_tolerance": 0.01}))
+    assert not result.qualified and not within.qualified
+    # production: no plan of the search is faster; the 1 % pick gives up a little time for a lower cost
+    assert result.predicted_finish_seconds < within.predicted_finish_seconds <= result.predicted_finish_seconds * 1.01
+    assert within.total_fatigue_cost < result.total_fatigue_cost
     assert max(max_ratios(problem, model, result)) <= 1.5
 
 
 def test_a_high_volume_athlete_meets_the_capped_minimum_and_the_ratio_in_week_one(plans):
     """16 recent hours against a 10-hour ceiling: the minimum of 0.67 x 16 h is capped at the ceiling, so every
-    full week before the taper is exactly 10 h. Measured: week 1 at 10 h with a largest ratio of 1.004; 152 hours,
-    6.5 and 5.5 h in the taper; predicted 5:40:19 (20418.7 s), cycling only until race week. Without the rules:
+    full week before the taper is exactly 10 h. Measured: week 1 at 10 h with a largest ratio of 1.004; 153.75
+    hours, 8.25 and 5.5 h in the taper, the longest session of the final 10 days a 90-min brick; predicted 5:37:13
+    (20232.7 s); largest ratio 1.489, one day at the cap. Cycling only for five weeks, swimming from week 6, running
+    from week 10. With the 1 % pick: 152 hours, 6.5 and 5.5 h in the taper, 5:40:19 (20418.7 s), cycling only until
+    race week. Without the rules:
     0.75 and 0.5 h in the first two weeks, 131.75 hours, predicted 5:36:59 (20218.6 s)."""
     result, problem, model = plans["high volume"]
     ceiling_units = problem.ceiling_minutes // 15
@@ -188,15 +152,16 @@ def test_a_high_volume_athlete_meets_the_capped_minimum_and_the_ratio_in_week_on
 
 
 @pytest.mark.parametrize("body, first, minimum, hours", [
-    (TRIATHLETE_28H, 1080, 1140, 286.0),
+    (TRIATHLETE_28H, 1080, 1140, 286.5),
     (RUNNER_24H, 960, 975, 245.25),
 ], ids=["70.3 at 28 h", "marathon at 24 h"])
 def test_a_minimum_the_start_cannot_reach_is_lowered_in_week_one(body, first, minimum, hours):
     """Starting fatigue near the model's caps (the triathlete's overall 1175 against 900; the runner's legs 905
     against 800) forces rest on the first days, so week 1 cannot reach 0.67 x the recent hours (1140 and 975 min).
     Week 1's minimum is lowered to what a feasible schedule from the start reaches (decision TL-9); before that there
-    was no plan. Measured: 286 h (18, then 19 h a week, predicted 5:47:56, 20876.3 s) and 245.25 h (16, then 16.25 h
-    a week, 4:15:22, 15322.0 s), at about 3 s and 0.5 s."""
+    was no plan. Measured with the pick tolerance at 0: 286.5 h (18, then 19 h a week, 11.75 and 9.75 in the taper,
+    predicted 5:45:59, 20758.6 s) and 245.25 h (16, then 16.25 h a week, 4:15:22, 15322.0 s), at about 2 s and 0.3 s;
+    with the 1 % pick (TL-9's measurement) 286 h and 5:47:56 (20876.3 s), the runner's plan the same."""
     result, problem, model = _plan(body)
     check_rules(result, problem, model)
     assert problem.rules.min_week_units[date(2027, 1, 4)] * 15 == first

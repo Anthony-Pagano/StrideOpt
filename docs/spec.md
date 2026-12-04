@@ -40,10 +40,10 @@ Ranking:
 | Situation | Return |
 |---|---|
 | ≥1 feasible schedule has predicted time ≤ goal | The qualifying schedule with the **lowest fatigue cost** |
-| None qualifies | Report "no qualifying schedule found" and return the schedule with the **best predicted time**; ties → lower cost. With week rules (§7.2.1): the **lowest-cost** schedule among those within `pick_tolerance` (1 %) of the best predicted time (§7.5) |
+| None qualifies | Report "no qualifying schedule found" and return the schedule with the **best predicted time**; ties → lower cost. This is the production pick (`pick_tolerance` 0, decision TL-10). The mechanism (§7.5): with `pick_tolerance` > 0, the **lowest-cost** schedule among those within that tolerance of the best predicted time; phase 2 of the training-load rules restores 1 % once per-sport session minimums exist |
 | Exact ties | Any one (deterministic tie-break, e.g. lowest workout-id sequence) |
 
-No percentage tolerance on the goal itself (the 1 % of §7.5 applies only when nothing qualifies). Example: goal 7:00 → a lower-cost 6:58 beats a higher-cost 6:45. If best options are 7:02 and 7:05, return 7:02.
+No percentage tolerance on the goal itself (`pick_tolerance` of §7.5, 0 in production, applies only when nothing qualifies). Example: goal 7:00 → a lower-cost 6:58 beats a higher-cost 6:45. If best options are 7:02 and 7:05, return 7:02.
 
 **Weekly ceiling consequence:** because cost is minimised, the optimiser may use fewer hours than the ceiling. The UI must say "uses X of your Y available hours" so light weeks don't look like bugs.
 
@@ -299,7 +299,7 @@ If a layer is empty, the search raises `NoFeasibleSchedule` naming the rule that
 | `min_week_units` | per calendar week, keyed by its Monday: the minimum total in 15-min units (absent: 0) | at the week's close (step 6) |
 | `week_cap_fraction` | per day: `None` or the fraction f of the chronic weekly minutes of the state the week's total may not exceed (the cap is never below the week's minimum, step 3) | when a workout adds minutes (step 3) |
 | `session_cap_minutes` | per day: `None` or a cap on a session's duration per sport (`run`, `bike`, `swim`, `brick`) | before anything else (step 1) |
-| `pick_tolerance` | relative tolerance of the final pick when no plan reaches the goal (0.01) | final selection (§7.5) |
+| `pick_tolerance` | relative tolerance of the final pick when no plan reaches the goal (0; phase 2 restores 0.01) | final selection (§7.5) |
 
 **Exactness.** Exact mode compares only labels with the same `week_minutes_used` (§7.3), and a label that dominates another is at least as fit. The week cap is an upper limit that rises with fitness (`chronic_weekly_minutes` is non-decreasing in every fitness, §6.3, and the maximum of a non-decreasing function and a constant is non-decreasing), so whatever the dominated label may add, the dominating one may too; the minimum and the session cap depend only on the calendar and the profile, never on the state. So dominance stays exact (design, "the principle that keeps the search exact"), and the brute force checks it on small instances.
 
@@ -314,7 +314,7 @@ If a layer is empty, the search raises `NoFeasibleSchedule` naming the rule that
   - A taper week the block starts partway through counts only its block days in its share; if no week has 4 block days (a block of a few days), every week of the block is in the race step. [PROPOSED]
   - Every minimum is capped at the ceiling and is 0 below the beginner floor; the week cap's fraction is set on every slot of the week, and step 3 keeps the cap at or above the minimum.
 - **Late sessions:** on the final `late_session_days` slots (10), a per-sport session cap by event type (`late_session_cap_minutes`, a coaching convention: 70.3 swim 60, bike 120, run 75, brick 90; marathon run 90; half marathon run 75; 10 km run 60). The caps apply to every athlete, beginners included, as do the taper's week caps.
-- **Final pick:** `pick_tolerance` 0.01 (§7.5).
+- **Final pick:** `pick_tolerance` 0 (§7.5): the best predicted time, ties → lower cost, as before the rules. The owner's decision of 2026-12-05 (TL-10): at 0.01 the pick dropped whole sports in the triathlon cases (the reported untrained 70.3 case had no swims). Phase 2 restores 0.01 once per-sport session minimums exist, re-checking the reported case.
 
 Examples, 2 steps (block days end the day before race day):
 
@@ -354,7 +354,7 @@ Predicted time precision ≈ a few minutes (~1 % of a 7 h goal). Document this i
 After layer D−1, apply `overnight`, compute `race_performance` for every label, then apply §2:
 
 - if some label's time ≤ goal: among those, the least cost; ties → the faster, then the first label;
-- otherwise, with T* the fastest time over all labels: among the labels with time ≤ T* · (1 + `pick_tolerance`), the least cost; ties → the faster, then the first label. Without week rules `pick_tolerance` is 0: the best-time plan, ties → lower cost, exactly as before.
+- otherwise, with T* the fastest time over all labels: among the labels with time ≤ T* · (1 + `pick_tolerance`), the least cost; ties → the faster, then the first label. At `pick_tolerance` 0 (production, TL-10; and always without week rules) that is the best-time plan, ties → lower cost, exactly as before the rules; a tolerance > 0 (phase 2 restores 1 %) picks the least cost within it.
 
 Reconstruct the schedule via backpointers. All three searches apply this rule (the DP and the array search share the code; brute force applies it over every schedule).
 
@@ -453,7 +453,7 @@ No fatigue inputs, no per-workout rationale. [DECISION]
 | # | Decision | Label |
 |---|---|---|
 | 1 | One full-block schedule; no re-planning in V1 | DECISION |
-| 2 | Qualify → min fatigue cost; else closest predicted time; no tolerance on the goal (with week rules, the least cost within 1 % of the closest time, §7.5) | DECISION |
+| 2 | Qualify → min fatigue cost; else closest predicted time; no tolerance on the goal (`pick_tolerance` 0 in production, TL-10; at a tolerance > 0, the least cost within it of the closest time, §7.5; phase 2 restores 1 %) | DECISION |
 | 3 | Qualify on expressed race-day performance (fatigue counts against performance) | DECISION |
 | 4 | Athlete model is Markovian; state equality = all carried-forward quantities | DECISION |
 | 5 | Fatigue cost built slot by slot from current fatigue levels | DECISION |

@@ -35,14 +35,15 @@ def test_exact_plan_on_a_tiny_problem_matches_the_prototype():
     # bike fitness also cuts the run's carry-over, so one ride beats four rest days
     # (was all rest: 19596.5068 s, cost 0.44131, miss 1596.5068; that schedule now predicts 19943.30 s).
     # With the week rules (spec §7.2.1) the four days before a Friday race are the race step, whose minimum of
-    # 0.40 x 8 h x 4/7 = 110 min is two of this catalogue's rides (120 min), and the pick takes the cheapest plan
-    # within 1 % of the fastest: two easy rides. Before the rules: bike_threshold_60 then three rest days,
-    # 19934.6118 s, cost 0.606186.
-    assert [d.workout_id for d in r.days] == ["rest", "rest", "bike_easy_60", "bike_easy_60"]
+    # 0.40 x 8 h x 4/7 = 110 min is two of this catalogue's rides (120 min); the pick takes the fastest plan
+    # (pick_tolerance 0, decision TL-10): a threshold ride, then an easy one. With the 1 % pick (TL-8) it was the
+    # cheapest plan within 1 % of the fastest: two easy rides on the last two days, 19961.7562 s, cost 0.515358.
+    # Before the rules: bike_threshold_60 then three rest days, 19934.6118 s, cost 0.606186.
+    assert [d.workout_id for d in r.days] == ["bike_threshold_60", "bike_easy_60", "rest", "rest"]
     assert (r.qualified, r.goal_seconds) == (False, 18000)
-    assert r.predicted_finish_seconds == pytest.approx(19961.7562, abs=1e-3)
-    assert r.total_fatigue_cost == pytest.approx(0.515358, abs=1e-5)
-    assert r.miss_seconds == pytest.approx(1961.7562, abs=1e-3)
+    assert r.predicted_finish_seconds == pytest.approx(19935.3837, abs=1e-3)
+    assert r.total_fatigue_cost == pytest.approx(0.688853, abs=1e-5)
+    assert r.miss_seconds == pytest.approx(1935.3837, abs=1e-3)
     assert (r.search_meta.mode, r.search_meta.eps_scale, r.search_meta.retries, r.search_meta.layers) == ("exact", None, 0, 4)
 
 def test_plan_shape_for_a_full_week():

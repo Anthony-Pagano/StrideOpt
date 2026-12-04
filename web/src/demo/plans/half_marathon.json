@@ -1,13 +1,13 @@
 {
   "qualified": false,
   "goal_seconds": 6900.0,
-  "predicted_finish_seconds": 7093.733025639334,
-  "miss_seconds": 193.7330256393343,
+  "predicted_finish_seconds": 7087.757817878864,
+  "miss_seconds": 187.75781787886444,
   "baseline_finish_seconds": 6846.030284600469,
   "predicted_splits": {
-    "run": 7093.733025639334
+    "run": 7087.757817878864
   },
-  "total_fatigue_cost": 2.4702265960302374,
+  "total_fatigue_cost": 2.473005199110288,
   "days": [
     {
       "date": "2027-02-01",
@@ -843,24 +843,32 @@
     },
     {
       "date": "2027-04-23",
-      "sport": "rest",
-      "workout_id": null,
-      "name": "Rest",
-      "duration_min": 0,
-      "segments_absolute": []
+      "sport": "run",
+      "workout_id": "run_easy_30",
+      "name": "Easy run",
+      "duration_min": 30,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 1800,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
     },
     {
       "date": "2027-04-24",
       "sport": "run",
-      "workout_id": "run_endurance_75",
-      "name": "Endurance run",
-      "duration_min": 75,
+      "workout_id": "run_easy_45",
+      "name": "Easy run",
+      "duration_min": 45,
       "segments_absolute": [
         {
-          "label": "Endurance run",
-          "duration_s": 4500,
+          "label": "Easy run",
+          "duration_s": 2700,
           "distance_m": null,
-          "target": "6:58/km",
+          "target": "7:22/km",
           "repeats": 1
         }
       ]
@@ -1232,9 +1240,9 @@
     },
     {
       "parameter": "pick_tolerance",
-      "value": 0.01,
+      "value": 0.0,
       "status": "decision",
-      "source": "the owner's choice (training-load rules design, rule 5): when no plan reaches the goal, the least-cost plan whose predicted finish is within 1 % of the fastest plan's is picked (spec §7.5)"
+      "source": "the owner's decision of 2026-12-05 (training-load rules design, rule 5; decision TL-10): 0 in phase 1, so when no plan reaches the goal the plan with the best predicted finish is picked, ties to the lower cost (spec §7.5), as before the rules. At 0.01 (the least-cost plan within 1 % of the fastest, decision TL-8) the pick dropped whole sports in the triathlon cases: the reported untrained 70.3 case had no swims. Phase 2 restores 0.01 once per-sport session minimums exist"
     },
     {
       "parameter": "race_carryover_z",

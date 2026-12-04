@@ -45,7 +45,7 @@ def test_the_example_triathletes_rules():
     assert rules.week_cap_fraction[days - 6:] == pytest.approx((0.5 * 6 / 7,) * 6)        # race step, pro rata
     assert rules.session_cap_minutes[:days - 10] == (None,) * (days - 10)
     assert all(caps == TRI_CAPS for caps in rules.session_cap_minutes[days - 10:])
-    assert rules.pick_tolerance == 0.01
+    assert rules.pick_tolerance == 0.0                    # phase 1: the best predicted time (decision TL-10)
 
 
 def test_build_problem_carries_the_rules():

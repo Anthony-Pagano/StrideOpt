@@ -200,6 +200,6 @@ late_session_cap_minutes:
   status: assumption
   source: "coaching convention: the longest session of each sport (a brick has its own entry) allowed in the final late_session_days days, by event type; the marathon's 90 minutes of running is the design's example (training-load rules design, rule 4), the rest are placeholders in the same spirit; not validated"
 pick_tolerance:
-  value: 0.01
+  value: 0.0
   status: decision
-  source: "the owner's choice (training-load rules design, rule 5): when no plan reaches the goal, the least-cost plan whose predicted finish is within 1 % of the fastest plan's is picked (spec §7.5)"
+  source: "the owner's decision of 2026-12-05 (training-load rules design, rule 5; decision TL-10): 0 in phase 1, so when no plan reaches the goal the plan with the best predicted finish is picked, ties to the lower cost (spec §7.5), as before the rules. At 0.01 (the least-cost plan within 1 % of the fastest, decision TL-8) the pick dropped whole sports in the triathlon cases: the reported untrained 70.3 case had no swims. Phase 2 restores 0.01 once per-sport session minimums exist"

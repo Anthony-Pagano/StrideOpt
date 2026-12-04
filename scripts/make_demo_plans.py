@@ -57,7 +57,8 @@ OUT_DIR = Path(__file__).resolve().parents[1] / "web" / "src" / "demo"
 # and the runner with 3 h of recent running gives 2-5 such weeks before a 12-week half
 # marathon (ceilings of 6-8 h) and 5-10 before a 16-week marathon (7-9 h). That was before the
 # week rules (decision TL-8): every full week outside the taper now trains at least 67 % of the
-# recent hours, and the runners' plans hold that minimum for most of their weeks.
+# recent hours, and the 10 km and half marathon plans hold that minimum for most of their weeks (the
+# marathon's no longer does since the final pick became the fastest plan, decision TL-10).
 SAMPLE_ATHLETES: dict[str, dict[str, Any]] = {
     "10k": {
         "goal_event_id": "10k",
