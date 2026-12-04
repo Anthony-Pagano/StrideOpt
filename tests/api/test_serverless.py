@@ -174,18 +174,41 @@ def capped(serverless_settings, api_settings) -> Settings:
 
 
 @pytest.mark.parametrize(
-    "changes,detail",
+    "changes,detail,field",
     [
-        (OVER_WEEKS, "blocks longer than 24 weeks are not available on this deployment"),
-        ({"weekly_hours_ceiling": 21}, "weekly hours above 20 are not available on this deployment"),
-        ({"weekly_hours_ceiling": 20.5}, "weekly hours above 20 are not available on this deployment"),
+        (
+            OVER_WEEKS,
+            "blocks longer than 24 weeks are not available on this deployment",
+            "block_weeks",
+        ),
+        (
+            {"weekly_hours_ceiling": 21},
+            "weekly hours above 20 are not available on this deployment",
+            "weekly_hours",
+        ),
+        (
+            {"weekly_hours_ceiling": 20.5},
+            "weekly hours above 20 are not available on this deployment",
+            "weekly_hours",
+        ),
     ],
 )
-def test_run_refuses_profiles_beyond_the_caps(capped, no_planning, changes, detail):
+def test_run_refuses_profiles_beyond_the_caps(capped, no_planning, changes, detail, field):
+    """A cap's refusal names the input it refuses, so a client can open the step that sets it."""
     with TestClient(create_app(capped)) as c:
         r = c.post("/api/plans/run", json=profile_body(**changes))
     assert r.status_code == 422
-    assert r.json() == {"detail": detail}
+    assert r.json() == {"detail": detail, "field": field}
+
+
+def test_cap_refusals_are_declared_in_the_openapi_schema(capped):
+    with TestClient(create_app(capped)) as c:
+        spec = c.get("/openapi.json").json()
+    declared = spec["paths"]["/api/plans/run"]["post"]["responses"]["422"]
+    ref = declared["content"]["application/json"]["schema"]["$ref"]
+    schema = spec["components"]["schemas"][ref.rsplit("/", 1)[-1]]
+    assert schema["required"] == ["detail"]
+    assert set(schema["properties"]) == {"detail", "field"}
 
 
 def test_run_accepts_profiles_at_the_caps(capped, no_planning):
@@ -205,3 +228,4 @@ def test_profile_rules_come_before_the_caps(capped):
         r = c.post("/api/plans/run", json=profile_body(race_date="2028-01-04"))
     assert r.status_code == 422
     assert "at most 52 weeks" in r.json()["detail"]
+    assert "field" not in r.json()  # only a cap's refusal names a field

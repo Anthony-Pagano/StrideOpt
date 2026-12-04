@@ -390,6 +390,17 @@ export interface components {
             /** Ten K Seconds */
             ten_k_seconds?: number | null;
         };
+        /**
+         * RunRefusalOut
+         * @description A 422 from POST /api/plans/run: `field` names the input a deployment's cap refuses
+         *     (block length or weekly hours) and is absent from every other 422.
+         */
+        RunRefusalOut: {
+            /** Detail */
+            detail: string;
+            /** Field */
+            field?: ("block_weeks" | "weekly_hours") | null;
+        };
         /** SearchMetaOut */
         SearchMetaOut: {
             /** Mode */
@@ -697,13 +708,13 @@ export interface operations {
                     "application/json": components["schemas"]["PlanRunOut"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unprocessable Entity */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["RunRefusalOut"];
                 };
             };
         };

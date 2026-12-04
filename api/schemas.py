@@ -126,6 +126,17 @@ class PlanResultOut(_Model):
     field: FieldUsedOut | None = None  # None for a plan stored before the field was recorded
 
 
+CapField = Literal["block_weeks", "weekly_hours"]
+
+
+class RunRefusalOut(_Model):
+    """A 422 from POST /api/plans/run: `field` names the input a deployment's cap refuses
+    (block length or weekly hours) and is absent from every other 422."""
+
+    detail: str
+    field: CapField | None = None
+
+
 class PlanRunOut(_Model):
     """A plan made inside the request (POST /api/plans/run)."""
 

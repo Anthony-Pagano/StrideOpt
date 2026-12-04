@@ -284,11 +284,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "Unprocessable Entity",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/RunRefusalOut"
                 }
               }
             }
@@ -991,6 +991,36 @@
         "additionalProperties": false,
         "type": "object",
         "title": "RunBenchmarks"
+      },
+      "RunRefusalOut": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "block_weeks",
+                  "weekly_hours"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "RunRefusalOut",
+        "description": "A 422 from POST /api/plans/run: `field` names the input a deployment's cap refuses\n(block length or weekly hours) and is absent from every other 422."
       },
       "SearchMetaOut": {
         "properties": {

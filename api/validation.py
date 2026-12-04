@@ -7,7 +7,7 @@ from collections.abc import Mapping, Sequence
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
-from api.schemas import GENDER_TO_ENGINE, ProfileRequest
+from api.schemas import GENDER_TO_ENGINE, CapField, ProfileRequest
 from optimiser.catalogue.schema import Catalogue
 from optimiser.config.loader import Config, ConfigError
 from optimiser.events.db import Event
@@ -21,7 +21,12 @@ MAX_BLOCK_DAYS = 52 * 7
 
 
 class ProfileInvalid(Exception):
-    """The profile cannot be planned; str(e) is the 422 message."""
+    """The profile cannot be planned; str(e) is the 422 message, and `field` names the input a
+    deployment's cap refuses (None for every other reason)."""
+
+    def __init__(self, message: str, field: CapField | None = None) -> None:
+        super().__init__(message)
+        self.field = field
 
 
 NOT_JSON = "request body is not valid JSON"
@@ -49,11 +54,13 @@ def check_caps(
     if max_block_weeks is not None:
         if (req.race_date - req.block_start_date).days > max_block_weeks * 7:
             raise ProfileInvalid(
-                f"blocks longer than {max_block_weeks} weeks are not available on this deployment"
+                f"blocks longer than {max_block_weeks} weeks are not available on this deployment",
+                field="block_weeks",
             )
     if max_weekly_hours is not None and req.weekly_hours_ceiling > max_weekly_hours:
         raise ProfileInvalid(
-            f"weekly hours above {max_weekly_hours:g} are not available on this deployment"
+            f"weekly hours above {max_weekly_hours:g} are not available on this deployment",
+            field="weekly_hours",
         )
 
 

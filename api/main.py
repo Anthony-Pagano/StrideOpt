@@ -40,6 +40,7 @@ from api.schemas import (
     PlanResultOut,
     PlanRunOut,
     ProfileRequest,
+    RunRefusalOut,
     StrataOut,
 )
 from api.settings import Settings
@@ -463,7 +464,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def json_response(body: bytes, cache: str) -> Response:
         return Response(body, media_type="application/json", headers={CACHE_HEADER: cache})
 
-    @app.post("/api/plans/run", response_model=PlanRunOut)
+    @app.post(
+        "/api/plans/run", response_model=PlanRunOut, responses={422: {"model": RunRefusalOut}}
+    )
     def run_plan(req: ProfileRequest, request: Request) -> Response:
         """Plan inside the request. FastAPI runs this sync route in a worker thread, so
         waiting for the lock and planning never block the event loop."""
@@ -474,7 +477,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 profile = check_profile(req, session, state.config, state.catalogue)
             check_caps(req, settings.max_block_weeks, settings.max_weekly_hours)
         except ProfileInvalid as exc:
-            raise HTTPException(status_code=422, detail=str(exc))
+            if exc.field is None:
+                raise HTTPException(status_code=422, detail=str(exc))
+            refusal = RunRefusalOut(detail=str(exc), field=exc.field)
+            return JSONResponse(status_code=422, content=refusal.model_dump())
         # The cache is looked up after validation and the caps, before the planning lock, so
         # a hit never waits for a plan in progress.
         key = run_key(
