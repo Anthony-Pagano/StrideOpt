@@ -304,7 +304,8 @@ def _eps_retries(config: Config) -> int:
 def _solve_eps(problem: SearchProblem, model: PhysioModelV1, scale: float, max_retries: int,
                progress: Progress | None, use_batch: bool = True) -> tuple[SearchResult, float, int]:
     """Search in eps mode, halving the scale after each NoFeasibleSchedule a finer eps might avoid (not one
-    raised by a rule whose refusals do not depend on the state, `STATE_FREE_RULES`).
+    raised by a rule whose refusals do not depend on the state, `STATE_FREE_RULES`, nor by the one-session
+    rule in the block's first week, where every mode has only the partial plan that rests from the start).
 
     Each attempt uses the batch search when the model supports it, and the reference search when the
     batch search refuses that attempt's eps as too fine for its group key (EpsTooFine).
@@ -316,7 +317,8 @@ def _solve_eps(problem: SearchProblem, model: PhysioModelV1, scale: float, max_r
         try:
             return _solve_eps_once(problem, eps, progress, batch), scale, retries
         except NoFeasibleSchedule as exc:
-            if retries >= max_retries or exc.rule in STATE_FREE_RULES:     # no finer eps can help
+            if (retries >= max_retries or exc.rule in STATE_FREE_RULES
+                    or (exc.rule == "one_session" and exc.first_week)):    # no finer eps can help
                 raise
         retries += 1
         scale /= 2

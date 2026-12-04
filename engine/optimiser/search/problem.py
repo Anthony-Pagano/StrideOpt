@@ -11,11 +11,14 @@ class NoFeasibleSchedule(Exception):
     """No schedule satisfies the plan rules (spec §7.2); the message names the rule that ended the search.
 
     `rule` is the rule that emptied the layer (`rule_text`'s names), or None when the search does not
-    name one (brute force)."""
+    name one (brute force). `first_week` is True when that layer is in the block's first calendar week,
+    where the one-session rule refuses every mode alike (`empty_layer_message`). Both are instance
+    attributes, so they survive pickling."""
 
-    def __init__(self, message: str, rule: str | None = None) -> None:
+    def __init__(self, message: str, rule: str | None = None, first_week: bool = False) -> None:
         super().__init__(message)
         self.rule = rule
+        self.first_week = first_week
 
 
 @dataclass(frozen=True)
@@ -116,6 +119,9 @@ class SearchProblem[S, W: WorkoutLike]:
         ids = [w.id for w in self.workouts]
         if len(set(ids)) != len(ids):
             raise ValueError("duplicate workout id in workouts")
+        resting = [w.id for w in self.workouts if w.duration_min == 0]
+        if len(resting) > 1:        # rest is the only 0-minute workout (empty_layer_message's premise 2)
+            raise ValueError(f"workouts must have at most one 0-minute workout (rest), got {resting}")
         for w in self.workouts:
             if w.duration_min < 0 or w.duration_min % 15 != 0:
                 raise ValueError(
@@ -204,7 +210,11 @@ def empty_layer_message(cause: str, day: date, eps_mode: bool, rule: str | None 
     whose refusals do not depend on the state, or the one-session rule in the block's first week
     (`first_week`: the week holds the block's first day). That rule empties a layer only when no partial
     plan trained that week, and in the first week every mode has the one partial plan that rests from
-    the start, so exact mode and every eps refuse alike."""
+    the start, so exact mode and every eps refuse alike. The proof rests on two premises: (1) rest is
+    feasible from every state (true of the physio model, which checks nothing for rest, and of the toy
+    model, whose rest adds no load), so a partial plan that trained can rest to the week's end; (2) rest
+    is the only 0-minute workout, so every partial plan with no minutes this week is the same all-rest
+    path, kept by every mode and the parent of every first training day. `SearchProblem` enforces (2)."""
     hint = eps_mode and rule not in STATE_FREE_RULES and not (rule == "one_session" and first_week)
     if rule == "minimum":
         return (f"no schedule meets {cause} (the plan rules up to {day.isoformat()} left no partial plan); "

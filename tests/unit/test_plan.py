@@ -120,6 +120,37 @@ def test_eps_mode_does_not_retry_when_no_eps_can_help(monkeypatch):
         plan(3, SMALL)
     assert len(calls) == 1
 
+@pytest.mark.parametrize("first_week, attempts", [(True, 1), (False, 3)])
+def test_eps_mode_does_not_retry_a_first_week_one_session_error(monkeypatch, first_week, attempts):
+    # in the block's first week every mode has only the partial plan that rests from the start, so a finer eps cannot
+    # change the one-session rule's refusal there (review M1); in a later week it can, so the retries stay
+    calls = []
+    def empty(problem, eps, progress=None):
+        calls.append(1)
+        raise NoFeasibleSchedule("the one-session rule", "one_session", first_week)
+    monkeypatch.setattr(plan_module, "solve_batch", empty)
+    with pytest.raises(NoFeasibleSchedule, match="one-session rule"):
+        plan(3, SMALL)
+    assert len(calls) == attempts
+
+def test_the_search_marks_a_first_week_error_and_it_survives_pickling():
+    # a ceiling below every session over a full first week: both eps searches mark the error as the first week's
+    import pickle
+    from optimiser.search.batch import solve_batch
+    from optimiser.search.dp import solve
+    from optimiser.search.problem import SearchProblem
+    from physio_fixtures import physio_inputs
+    inputs = physio_inputs()
+    model = PhysioModelV1(inputs, physio_config())
+    p = SearchProblem(model=model, workouts=inputs.workouts, start_date=inputs.profile.block_start_date, num_days=7,
+                      ceiling_minutes=0, goal_seconds=inputs.profile.goal_time_seconds,
+                      initial_state=model.initial_state())
+    for search in (lambda: solve(p, "eps", model.default_eps(2.0)), lambda: solve_batch(p, model.default_eps(2.0))):
+        with pytest.raises(NoFeasibleSchedule) as raised:
+            search()
+        copy = pickle.loads(pickle.dumps(raised.value))
+        assert (copy.rule, copy.first_week, str(copy)) == ("one_session", True, str(raised.value))
+
 def test_batch_and_reference_search_give_the_same_plan(monkeypatch):
     slow = plan(7, eps_scale=2.0, use_batch=False)
     seen = _engine_spy(monkeypatch)
