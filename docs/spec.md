@@ -278,7 +278,7 @@ For each label in layer d, for each workout w in the catalogue (filtered to spor
 
 1. **Session cap** *(week rules)*: if day d has a session cap for w's sport (`w.sport`; a brick uses its own entry) and `w.duration > cap` → skip.
 2. **Ceiling:** if `week_minutes_used + w.duration > ceiling` → skip.
-3. **Week cap** *(week rules)*: if day d has a week-cap fraction f, w's duration is above 0, and `week_minutes_used + w.duration > max(f · model.chronic_weekly_minutes(state), minimum)` → skip, where `minimum` is the week's minimum in minutes (`15 · min_week_units[Monday of day d's week]`, 0 when absent). `state` is the label's state, **before** the step; the comparison is in minutes (`15 · units` against the float cap, compared exactly). Rest adds no minutes and is never checked. The cap never falls below the week's minimum, so a detrained state, whose chronic minutes are low, can still meet the minimum (subject to the ceiling, the model and the catalogue's durations).
+3. **Week cap** *(week rules)*: if day d has a week-cap fraction f, w's duration is above 0, and `week_minutes_used + w.duration > max(f · model.chronic_weekly_minutes(state), minimum, floor)` → skip, where `minimum` is the week's minimum in minutes (`15 · min_week_units[Monday of day d's week]`, 0 when absent) and `floor` the week's cap floor (`15 · week_cap_floor_units[Monday]`, 0 when absent; `WeekRules.cap_floor_minutes` gives the larger of the two). `state` is the label's state, **before** the step; the comparison is in minutes (`15 · units` against the float cap, compared exactly). Rest adds no minutes and is never checked. The cap never falls below the week's minimum, so a detrained state, whose chronic minutes are low, can still meet the minimum (subject to the ceiling, the model and the catalogue's durations), nor below the floor, so it always has room for one session (decisions TL-11 and TL-13).
 4. `r = model.step(state, day_d, w)`; if not feasible → skip.
 5. New label: (r.next_state with updated week_minutes_used, cost + r.cost, backpointer → (d, label_id, w.id)).
 6. **Week close** (day d is Sunday, or d = D−1, the block's last day, which closes the final partial week):
@@ -288,7 +288,7 @@ For each label in layer d, for each workout w in the catalogue (filtered to spor
 
 Insert new labels into layer d+1 using the pruning rule of the active mode (§7.3).
 
-If a layer is empty, the search raises `NoFeasibleSchedule` naming the rule that removed the last candidates: the first of steps 1–4 that no (label, workout) pair passed, or else the close check that dropped the last labels (the weekly minimum, noting when the week cap refused a workout in that week, or the one-session rule), with the week's Monday. ε-mode adds that ε merging may have caused it (§7.3). Brute force names, for each schedule or partial schedule it refused, the first rule that refused it (as a set over all of them).
+If a layer is empty, the search raises `NoFeasibleSchedule` naming the rule that removed the last candidates: the first of steps 1–4 that no (label, workout) pair passed, or else the close check that dropped the last labels (the weekly minimum, noting when the week cap refused a workout in that week, or the one-session rule), with the week's Monday. The one-session rule's message also notes when the week cap refused a workout in that week. ε-mode adds that ε merging may have caused it (§7.3), except when the rule was the session cap, whose refusals do not depend on the state: then no ε and no mode changes the outcome, the message says so, and `make_plan` does not retry at a finer ε (`NoFeasibleSchedule.rule` carries the rule; decision TL-14). Brute force names, for each schedule or partial schedule it refused, the first rule that refused it (as a set over all of them).
 
 #### 7.2.1 Week rules [PROPOSED; design `docs/superpowers/specs/2026-12-04-training-load-rules-design.md`, rules 1, 3, 4 and 5]
 
@@ -297,11 +297,12 @@ If a layer is empty, the search raises `NoFeasibleSchedule` naming the rule that
 | Field | Meaning | Checked |
 |---|---|---|
 | `min_week_units` | per calendar week, keyed by its Monday: the minimum total in 15-min units (absent: 0) | at the week's close (step 6) |
-| `week_cap_fraction` | per day: `None` or the fraction f of the chronic weekly minutes of the state the week's total may not exceed (the cap is never below the week's minimum, step 3) | when a workout adds minutes (step 3) |
+| `week_cap_fraction` | per day: `None` or the fraction f of the chronic weekly minutes of the state the week's total may not exceed (the cap is never below the week's minimum or its floor, step 3) | when a workout adds minutes (step 3) |
+| `week_cap_floor_units` | per calendar week, keyed by its Monday: the least the week cap can be, in 15-min units (absent: 0) | with the week cap (step 3) |
 | `session_cap_minutes` | per day: `None` or a cap on a session's duration per sport (`run`, `bike`, `swim`, `brick`) | before anything else (step 1) |
 | `pick_tolerance` | relative tolerance of the final pick when no plan reaches the goal (0; phase 2 restores 0.01) | final selection (§7.5) |
 
-**Exactness.** Exact mode compares only labels with the same `week_minutes_used` (§7.3), and a label that dominates another is at least as fit. The week cap is an upper limit that rises with fitness (`chronic_weekly_minutes` is non-decreasing in every fitness, §6.3, and the maximum of a non-decreasing function and a constant is non-decreasing), so whatever the dominated label may add, the dominating one may too; the minimum and the session cap depend only on the calendar and the profile, never on the state. So dominance stays exact (design, "the principle that keeps the search exact"), and the brute force checks it on small instances.
+**Exactness.** Exact mode compares only labels with the same `week_minutes_used` (§7.3), and a label that dominates another is at least as fit. The week cap is an upper limit that rises with fitness (`chronic_weekly_minutes` is non-decreasing in every fitness, §6.3, and the maximum of a non-decreasing function and constants is non-decreasing; the minimum and the floor are constants of the problem), so whatever the dominated label may add, the dominating one may too; the minimum and the session cap depend only on the calendar and the profile, never on the state. So dominance stays exact (design, "the principle that keeps the search exact"), and the brute force checks it on small instances.
 
 **What the caller fills in** (`build_problem(inputs, model, config)` in `planning/plan.py`, through `week_rules`; every number is in config with its status and source, decisions TL-6 and TL-7):
 
@@ -313,6 +314,7 @@ If a layer is empty, the search raises `NoFeasibleSchedule` naming the rule that
   - With 2 steps, the calendar week before the race step is the **step-down** week: week cap 0.80 × share (`taper_cap_fraction.step_down`), minimum 0.40 × recent weekly minutes × share. With 1 step there is none. (`taper_weeks(start_date, race_day, steps)` lists them; more steps add step-down weeks further back.)
   - A taper week the block starts partway through counts only its block days in its share; if no week has 4 block days (a block of a few days), every week of the block is in the race step. [PROPOSED]
   - Every minimum is capped at the ceiling and is 0 below the beginner floor; the week cap's fraction is set on every slot of the week, and step 3 keeps the cap at or above the minimum.
+  - **Cap floor:** every taper week's cap floor is the shortest non-rest session of the problem's catalogue that one of the week's days allows (after that day's session caps), not pro rata: one session, whatever the athlete's fitness, so an athlete with little or no fitness in the race's sports still has room to train in a capped week (decision TL-11). [PROPOSED]
 - **Late sessions:** on the final `late_session_days` slots (10), a per-sport session cap by event type (`late_session_cap_minutes`, a coaching convention: 70.3 swim 60, bike 120, run 75, brick 90; marathon run 90; half marathon run 75; 10 km run 60). The caps apply to every athlete, beginners included, as do the taper's week caps.
 - **Final pick:** `pick_tolerance` 0 (§7.5): the best predicted time, ties → lower cost, as before the rules. The owner's decision of 2026-12-05 (TL-10): at 0.01 the pick dropped whole sports in the triathlon cases (the reported untrained 70.3 case had no swims). Phase 2 restores 0.01 once per-sport session minimums exist, re-checking the reported case.
 
@@ -326,7 +328,7 @@ Examples, 2 steps (block days end the day before race day):
 | Thu 25 Mar 2027 | Mon–Wed (3 < 4) | 15 Mar: 7, plus 22 Mar: 3 (share 3/7) | 8 Mar: 7 | 17 days |
 | Fri 26 Mar 2027 | Mon–Thu (4 ≥ 4) | 22 Mar: 4, share 4/7 | 15 Mar: 7 | 11 days |
 
-With 1 step the race step is the same and there is no step-down week.
+With 1 step the race step is the same and there is no step-down week. So the taper's length depends on the race's weekday: Sunday to Saturday, 13, 14, 15, 16, 17, 11 and 12 days with 2 steps, and 6, 7, 8, 9, 10, 4 and 5 days with 1 (the race step's own days in either case); the owner confirmed this definition on 2026-12-05 (decision TL-12).
 
 ### 7.3 Pruning modes
 

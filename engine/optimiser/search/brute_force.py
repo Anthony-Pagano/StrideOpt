@@ -31,6 +31,7 @@ def brute_force(problem: SearchProblem, max_schedules: int = 10_000_000) -> Sear
 
     rules = problem.rules
     minimum = [rules.min_week_units.get(monday_of(day), 0) * 15 if rules else 0 for day in group_last_day]
+    cap_floor = [rules.cap_floor_minutes(monday_of(day)) if rules else 0.0 for day in group_last_day]
     fraction = [rules.week_cap_fraction[d] if rules else None for d in range(d_total)]
     session_caps = [rules.session_cap_minutes[d] if rules else None for d in range(d_total)]
     tolerance = rules.pick_tolerance if rules else 0.0
@@ -86,7 +87,7 @@ def brute_force(problem: SearchProblem, max_schedules: int = 10_000_000) -> Sear
             if fraction[d] is not None and durations[c] > 0:
                 if chronic is None:
                     chronic = model.chronic_weekly_minutes(state)
-                if not total <= max(fraction[d] * chronic, float(minimum[g])):     # never below the minimum
+                if not total <= max(fraction[d] * chronic, cap_floor[g]):    # never below the minimum or floor
                     broken.add(("week_cap", day))
                     continue
             step = model.step(state, day, w)

@@ -21,7 +21,8 @@ def simulate(problem, schedule) -> tuple[float, float]:
                 assert w.duration_min <= caps[w.sport], f"{wid} on {day} is over the session cap"
             f = rules.week_cap_fraction[d]
             if f is not None and w.duration_min > 0:
-                least = rules.min_week_units.get(day - timedelta(days=day.weekday()), 0) * 15
+                monday = day - timedelta(days=day.weekday())
+                least = max(rules.min_week_units.get(monday, 0), rules.week_cap_floor_units.get(monday, 0)) * 15
                 assert entry[0] + w.duration_min <= max(f * model.chronic_weekly_minutes(state), least), \
                     f"{wid} on {day} takes the week over the week cap"
         r = model.step(state, day, w)

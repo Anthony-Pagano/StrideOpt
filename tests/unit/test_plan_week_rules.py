@@ -46,6 +46,18 @@ def test_the_example_triathletes_rules():
     assert rules.session_cap_minutes[:days - 10] == (None,) * (days - 10)
     assert all(caps == TRI_CAPS for caps in rules.session_cap_minutes[days - 10:])
     assert rules.pick_tolerance == 0.0                    # phase 1: the best predicted time (decision TL-10)
+    # each taper week's cap floor: one shortest session, 30 min (decision TL-11), whatever the recent hours
+    assert rules.week_cap_floor_units == {date(2027, 4, 12): 2, date(2027, 4, 19): 2}
+    assert week_rules(physio_inputs(**recent()), load_config()).week_cap_floor_units == rules.week_cap_floor_units
+
+
+def test_the_cap_floor_is_the_shortest_session_the_weeks_days_allow():
+    # with only 60- and 90-min rides the floor is 60 min; a 45-min late cap leaves no ride in the race step
+    # (the last 10 days), so that week has no floor, and the step-down week keeps its 60 min from its first days
+    inputs = with_workouts(physio_inputs(), "bike_easy_60", "bike_endurance_90")
+    assert week_rules(inputs, load_config()).week_cap_floor_units == {date(2027, 4, 12): 4, date(2027, 4, 19): 4}
+    config = load_config().with_values({"late_session_cap_minutes": {"ironman_70_3": {"bike": 45}}})
+    assert week_rules(inputs, config).week_cap_floor_units == {date(2027, 4, 12): 4}
 
 
 def test_build_problem_carries_the_rules():

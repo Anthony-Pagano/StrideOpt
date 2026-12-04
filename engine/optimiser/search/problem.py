@@ -1,6 +1,6 @@
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any, NamedTuple
 
@@ -8,7 +8,14 @@ from optimiser.model.interface import AthleteModel, WorkoutLike
 
 
 class NoFeasibleSchedule(Exception):
-    """No schedule satisfies the plan rules (spec §7.2); the message names the rule that ended the search."""
+    """No schedule satisfies the plan rules (spec §7.2); the message names the rule that ended the search.
+
+    `rule` is the rule that emptied the layer (`rule_text`'s names), or None when the search does not
+    name one (brute force)."""
+
+    def __init__(self, message: str, rule: str | None = None) -> None:
+        super().__init__(message)
+        self.rule = rule
 
 
 @dataclass(frozen=True)
@@ -18,22 +25,26 @@ class WeekRules:
     `min_week_units` maps the Monday of a calendar week to the least total, in 15-min units, the week
     must reach when it closes (its Sunday, or the block's last day); a week with no entry has none.
     `week_cap_fraction` and `session_cap_minutes` hold one entry per slot: `None`, or the fraction of
-    the chronic weekly minutes of the state before the step that the week's total may not exceed (the
-    cap is never below the week's minimum), or a session cap in minutes per sport (keyed by
-    `workout.sport`; a sport with no key is not capped). `pick_tolerance` is the relative tolerance
-    of the final pick when no plan reaches the goal (§7.5).
+    the chronic weekly minutes of the state before the step that the week's total may not exceed, or a
+    session cap in minutes per sport (keyed by `workout.sport`; a sport with no key is not capped).
+    `week_cap_floor_units` maps a Monday to a floor, in 15-min units, under that week's cap (absent: 0):
+    the cap is `max(fraction × chronic, minimum, floor)` (`cap_floor_minutes`), so it is never below
+    the week's minimum nor below one shortest session (decision TL-11). `pick_tolerance` is the
+    relative tolerance of the final pick when no plan reaches the goal (§7.5).
     """
     min_week_units: Mapping[date, int]
     week_cap_fraction: tuple[float | None, ...]
     session_cap_minutes: tuple[Mapping[str, int] | None, ...]
     pick_tolerance: float
+    week_cap_floor_units: Mapping[date, int] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        for monday, units in self.min_week_units.items():
-            if not isinstance(monday, date) or monday.weekday() != 0:
-                raise ValueError(f"min_week_units must be keyed by Mondays, got {monday!r}")
-            if isinstance(units, bool) or not isinstance(units, int) or units < 0:
-                raise ValueError(f"min_week_units must be non-negative integers, got {units!r} for {monday}")
+        for name in ("min_week_units", "week_cap_floor_units"):
+            for monday, units in getattr(self, name).items():
+                if not isinstance(monday, date) or monday.weekday() != 0:
+                    raise ValueError(f"{name} must be keyed by Mondays, got {monday!r}")
+                if isinstance(units, bool) or not isinstance(units, int) or units < 0:
+                    raise ValueError(f"{name} must be non-negative integers, got {units!r} for {monday}")
         for f in self.week_cap_fraction:
             if f is not None and (isinstance(f, bool) or not isinstance(f, (int, float))
                                   or not math.isfinite(f) or f < 0):
@@ -46,6 +57,12 @@ class WeekRules:
         t = self.pick_tolerance
         if isinstance(t, bool) or not isinstance(t, (int, float)) or not math.isfinite(t) or t < 0:
             raise ValueError(f"pick_tolerance must be finite and >= 0, got {t!r}")
+
+    def cap_floor_minutes(self, monday: date) -> float:
+        """The least the week cap of the week starting on `monday` can be, in minutes: the larger of the
+        week's minimum and its cap floor. A constant of the problem, so the cap stays non-decreasing in
+        fitness (spec §7.2.1, "Exactness")."""
+        return 15.0 * max(self.min_week_units.get(monday, 0), self.week_cap_floor_units.get(monday, 0))
 
 
 class TaperWeek(NamedTuple):
@@ -163,26 +180,39 @@ def rule_text(problem: SearchProblem, rule: str, day: date, capped_week: bool = 
         return f"the taper cap for the week of {week}"
     if rule == "model":
         return f"the athlete model's feasibility rules on {day.isoformat()}"
+    capped = " (the taper cap refused workouts that week)" if capped_week else ""
     if rule == "minimum":
         units = problem.rules.min_week_units.get(monday_of(day), 0) if problem.rules else 0
-        text = f"the weekly minimum of {units * 15} min for the week of {week}"
-        return text + (" (the taper cap refused workouts that week)" if capped_week else "")
+        return f"the weekly minimum of {units * 15} min for the week of {week}{capped}"
     if rule == "one_session":
-        return f"the one-session-per-full-week rule for the week of {week}"
+        return f"the one-session-per-full-week rule for the week of {week}{capped}"
     raise ValueError(f"unknown rule {rule!r}")
+
+
+# The rules whose refusals do not depend on the labels' states: when one of them empties a layer, every
+# label of every mode is refused alike, so neither exact mode nor a finer eps can find a plan.
+STATE_FREE_RULES = frozenset({"session_cap"})
 
 
 def empty_layer_message(cause: str, day: date, eps_mode: bool, rule: str | None = None) -> str:
     """The `NoFeasibleSchedule` message of a layer the rule `rule` emptied; `cause` is its `rule_text`.
 
-    A weekly minimum comes from the profile (spec §7.2.1), so its message says what changes it and does
-    not suggest another eps or exact mode."""
+    A weekly minimum comes from the profile (spec §7.2.1), so its message says what changes it. In eps
+    mode the message adds that eps merging may be the cause (it can discard the only partial plans able
+    to meet a weekly rule, and `make_plan` retries at a finer eps), except for a rule whose refusals do not
+    depend on the state, where no mode can help."""
+    hint = eps_mode and rule not in STATE_FREE_RULES
     if rule == "minimum":
         return (f"no schedule meets {cause} (the plan rules up to {day.isoformat()} left no partial plan); "
                 f"the minimum comes from the recent weekly training and the weekly ceiling, so a lower "
-                f"recent-training figure or a higher ceiling changes it")
-    if eps_mode:
+                f"recent-training figure or a higher ceiling changes it"
+                + ("; eps merging can also discard the only partial plans able to reach it, so exact mode "
+                   "(or a finer eps) may find one" if hint else ""))
+    if hint:
         return (f"eps mode found no schedule satisfying the plan rules up to {day.isoformat()}: "
                 f"{cause} left no partial plan; eps merging can discard the only labels able to meet "
                 f"the weekly rules, so exact mode (or a finer eps) may find one")
+    if eps_mode:
+        return (f"eps mode found no schedule satisfying the plan rules up to {day.isoformat()}: "
+                f"{cause} left no partial plan; it does not depend on the state, so no eps or mode changes it")
     return f"no schedule satisfies the plan rules up to {day.isoformat()}: {cause} left no partial plan"

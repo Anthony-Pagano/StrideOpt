@@ -25,7 +25,8 @@ from optimiser.model.batch import BatchModel, EpsTooFine
 from optimiser.search.batch import solve_batch
 from optimiser.search.dp import solve
 from optimiser.search.problem import (
-    NoFeasibleSchedule, SearchProblem, SearchResult, WeekRules, monday_of, taper_weeks, weekly_minutes)
+    STATE_FREE_RULES, NoFeasibleSchedule, SearchProblem, SearchResult, WeekRules, monday_of, taper_weeks,
+    weekly_minutes)
 
 _REPLAY_REL_TOLERANCE = 1e-9   # floating-point agreement between search and replay, not a modelling value
 _REPLAY_ABS_TOLERANCE = 1e-6
@@ -64,7 +65,10 @@ def week_rules(inputs: PlanInputs, config: Config, model: PhysioModelV1) -> Week
     at or above the computed value, never above the ceiling pro rata to the week's block days (if
     nothing reaches the value within it, the largest total that fits); below the beginner floor there
     is none. The first weeks' minimums are then lowered to what the athlete can train from the
-    starting state (`_within_reach_of_the_start`). The caps apply to every athlete.
+    starting state (`_within_reach_of_the_start`). The caps apply to every athlete. Every taper week's
+    cap has a floor of the shortest non-rest session the catalogue offers on one of its days (after the
+    late session caps), whatever the athlete's fitness, so a taper week always has room for one session
+    (decision TL-11).
     """
     profile, event = inputs.profile, inputs.event_type
     p = _rule_parameters(config, event.name)
@@ -88,6 +92,12 @@ def week_rules(inputs: PlanInputs, config: Config, model: PhysioModelV1) -> Week
 
     late = MappingProxyType(dict(p.late_caps))
     caps = tuple(late if d >= days - p.late_days else None for d in range(days))
+    floors = {}                                         # Monday -> the taper week's cap floor, in units
+    for week in taper:
+        shortest = min((u for d in _slots_of(week.monday, start, days)
+                        for u in _durations(inputs.workouts, caps[d]) if u > 0), default=0)
+        if shortest > 0:
+            floors[week.monday] = shortest
     minimums: dict[date, int] = {}
     if recent >= p.beginner_minutes:
         for monday, (target, slots) in targets.items():
@@ -100,7 +110,7 @@ def week_rules(inputs: PlanInputs, config: Config, model: PhysioModelV1) -> Week
         minimums = _within_reach_of_the_start(model, inputs.workouts, start, days, profile.ceiling_minutes // 15,
                                               caps, tapered, minimums)
     return WeekRules(min_week_units=minimums, week_cap_fraction=tuple(fractions),
-                     session_cap_minutes=caps, pick_tolerance=p.tolerance)
+                     session_cap_minutes=caps, pick_tolerance=p.tolerance, week_cap_floor_units=floors)
 
 
 def _within_reach_of_the_start(model: PhysioModelV1, workouts: Sequence[Any], start: date, days: int,
@@ -290,7 +300,8 @@ def _eps_retries(config: Config) -> int:
 
 def _solve_eps(problem: SearchProblem, model: PhysioModelV1, scale: float, max_retries: int,
                progress: Progress | None, use_batch: bool = True) -> tuple[SearchResult, float, int]:
-    """Search in eps mode, halving the scale after each NoFeasibleSchedule.
+    """Search in eps mode, halving the scale after each NoFeasibleSchedule a finer eps might avoid (not one
+    raised by a rule whose refusals do not depend on the state, `STATE_FREE_RULES`).
 
     Each attempt uses the batch search when the model supports it, and the reference search when the
     batch search refuses that attempt's eps as too fine for its group key (EpsTooFine).
@@ -301,8 +312,8 @@ def _solve_eps(problem: SearchProblem, model: PhysioModelV1, scale: float, max_r
         eps = model.default_eps(scale)
         try:
             return _solve_eps_once(problem, eps, progress, batch), scale, retries
-        except NoFeasibleSchedule:
-            if retries >= max_retries:
+        except NoFeasibleSchedule as exc:
+            if retries >= max_retries or exc.rule in STATE_FREE_RULES:     # no finer eps can help
                 raise
         retries += 1
         scale /= 2

@@ -66,7 +66,7 @@ def solve_batch(problem: SearchProblem, eps: Any,
         if day.weekday() == 0:
             week_capped = False
         fraction = rules.week_cap_fraction[d] if rules is not None else None
-        floor = rules.min_week_units.get(monday_of(day), 0) * 15.0 if rules is not None else 0.0
+        floor = rules.cap_floor_minutes(monday_of(day)) if rules is not None else 0.0
         session_caps = rules.session_cap_minutes[d] if rules is not None else None
         chronic: np.ndarray | None = None
         passed = [0] * len(_STAGES)
@@ -84,7 +84,7 @@ def solve_batch(problem: SearchProblem, eps: Any,
             passed[0] += week.size
             eligible = np.flatnonzero(week + units[c] <= ceiling)       # weekly ceiling
             passed[1] += eligible.size
-            # week cap, from the state before the step and never below the week's minimum
+            # week cap, from the state before the step and never below the week's minimum or cap floor
             if fraction is not None and units[c] > 0 and eligible.size:
                 if chronic is None:
                     chronic = model.chronic_weekly_minutes_batch(states)
@@ -152,7 +152,8 @@ def solve_batch(problem: SearchProblem, eps: Any,
 
         # 5. an empty layer ends the search
         if parent.size == 0:
-            raise NoFeasibleSchedule(empty_layer_message(rule_text(problem, cause, day, week_capped), day, True, cause))
+            raise NoFeasibleSchedule(
+                empty_layer_message(rule_text(problem, cause, day, week_capped), day, True, cause), cause)
 
         # 6. backpointers (a parent indexes the previous layer, which has states.shape[0] rows)
         check_parent_index(states.shape[0])

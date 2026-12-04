@@ -109,6 +109,17 @@ def test_eps_mode_gives_up_after_the_configured_retries(monkeypatch):
         plan(3, SMALL)
     assert len(calls) == 3                                   # the first attempt + search_eps_retries (2)
 
+def test_eps_mode_does_not_retry_when_no_eps_can_help(monkeypatch):
+    # a session cap that refuses every workout does not depend on the state: no finer eps changes it (TL-14)
+    calls = []
+    def capped(problem, eps, progress=None):
+        calls.append(1)
+        raise NoFeasibleSchedule("the late long-session cap", "session_cap")
+    monkeypatch.setattr(plan_module, "solve_batch", capped)
+    with pytest.raises(NoFeasibleSchedule, match="long-session cap"):
+        plan(3, SMALL)
+    assert len(calls) == 1
+
 def test_batch_and_reference_search_give_the_same_plan(monkeypatch):
     slow = plan(7, eps_scale=2.0, use_batch=False)
     seen = _engine_spy(monkeypatch)

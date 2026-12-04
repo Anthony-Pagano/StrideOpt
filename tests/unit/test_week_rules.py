@@ -14,13 +14,13 @@ MON = date(2026, 1, 5)
 def outcome(r):
     return (r.qualified, r.schedule, r.total_cost, r.predicted_seconds)
 
-def rules_for(p, minimums=None, fractions=None, caps=None, tolerance=0.0):
+def rules_for(p, minimums=None, fractions=None, caps=None, tolerance=0.0, floors=None):
     """Week rules for problem `p`: `fractions` and `caps` map a slot to its entry, the rest are None."""
     fractions, caps = fractions or {}, caps or {}
     return WeekRules(min_week_units=minimums or {},
                      week_cap_fraction=tuple(fractions.get(d) for d in range(p.num_days)),
                      session_cap_minutes=tuple(caps.get(d) for d in range(p.num_days)),
-                     pick_tolerance=tolerance)
+                     pick_tolerance=tolerance, week_cap_floor_units=floors or {})
 
 def with_rules(p, **kw):
     return dataclasses.replace(p, rules=rules_for(p, **kw))
@@ -42,6 +42,8 @@ def each_search(p):
 @pytest.mark.parametrize("change, message", [
     ({"min_week_units": {date(2026, 1, 6): 1}}, "Mondays"),
     ({"min_week_units": {MON: -1}}, "non-negative"),
+    ({"week_cap_floor_units": {date(2026, 1, 6): 2}}, "week_cap_floor_units must be keyed by Mondays"),
+    ({"week_cap_floor_units": {MON: 1.5}}, "week_cap_floor_units must be non-negative integers"),
     ({"week_cap_fraction": (-0.5, None, None)}, "week_cap_fraction"),
     ({"week_cap_fraction": (float("inf"), None, None)}, "week_cap_fraction"),
     ({"session_cap_minutes": ({"run": -15}, None, None)}, "session_cap_minutes"),
@@ -141,6 +143,23 @@ def test_week_cap_counts_the_whole_week_so_far():
     assert each_search(with_rules(p, fractions={0: 0.5, 1: 0.5}))[1].count("hard") == 1
     assert each_search(with_rules(p, fractions={0: 0.7, 1: 0.7}))[1] == ("hard", "hard")
 
+def test_the_week_cap_never_falls_below_its_floor():
+    # fitness 0: 0 chronic minutes, so 0.5 of them caps the week at 0 and the hard session is refused (all rest).
+    # A floor of one hard session (4 units) lets one in, whatever the state; a second still has to fit the cap
+    p = tiny_problem(2000)
+    capped = {d: 0.5 for d in range(3)}
+    assert each_search(with_rules(p, fractions=capped)) == (True, ("rest",) * 3, 0, 1000)
+    r = each_search(with_rules(dataclasses.replace(p, goal_seconds=990), fractions=capped, floors={MON: 4}))
+    assert r == (True, ("rest", "rest", "hard"), 6, 988)
+    assert each_search(with_rules(p, fractions=capped, floors={MON: 3})) == (True, ("rest",) * 3, 0, 1000)
+
+def test_the_cap_floor_and_the_minimum_combine_as_their_maximum():
+    p = with_rules(tiny_problem(2000), minimums={MON: 4}, fractions={d: 0.0 for d in range(3)}, floors={MON: 2})
+    assert p.rules.cap_floor_minutes(MON) == 60.0
+    assert each_search(p) == (True, ("rest", "rest", "hard"), 6, 988)
+    assert rules_for(tiny_problem(2000), minimums={MON: 1}, floors={MON: 3}).cap_floor_minutes(MON) == 45.0
+    assert rules_for(tiny_problem(2000)).cap_floor_minutes(MON) == 0.0
+
 def test_week_cap_never_refuses_rest():
     p = with_rules(tiny_problem(2000), fractions={0: 0.0, 1: 0.0, 2: 0.0})
     assert each_search(p) == (True, ("rest",) * 3, 0, 1000)
@@ -200,19 +219,20 @@ def raises_naming(p, text, eps_note=True):
 
 def test_message_names_the_weekly_minimum():
     p = with_rules(tiny_problem(2000, num_days=7), minimums={MON: 12})    # 180 min under a 120-min ceiling
-    raises_naming(p, r"the weekly minimum of 180 min for the week of 2026-01-05", eps_note=False)
+    raises_naming(p, r"the weekly minimum of 180 min for the week of 2026-01-05")
 
 def test_a_weekly_minimum_message_says_what_changes_it():
-    # the minimum comes from the profile: the message names it and its week, says what changes it, and does not
-    # suggest a finer eps or exact mode, in any search
+    # the minimum comes from the profile: the message names it and its week and says what changes it. eps
+    # merging can also cause it (make_plan retries at a finer eps), so in eps mode it says so; exact mode does not
     p = with_rules(tiny_problem(2000, num_days=7), minimums={MON: 12})
-    for run in (SEARCHES["exact"], SEARCHES["eps"]):       # the array search: test_array_search_names_the_same_rule
+    for name in ("exact", "eps"):                          # the array search: test_array_search_names_the_same_rule
         with pytest.raises(NoFeasibleSchedule) as error:
-            run(p)
+            SEARCHES[name](p)
         text = str(error.value)
         assert text.startswith("no schedule meets the weekly minimum of 180 min for the week of 2026-01-05")
         assert "a lower recent-training figure or a higher ceiling changes it" in text
-        assert "eps" not in text.replace("eps_", "") and "exact mode" not in text
+        assert ("exact mode (or a finer eps) may find one" in text) == (name == "eps")
+        assert error.value.rule == "minimum"
 
 def test_the_week_cap_never_falls_below_the_weeks_minimum():
     # fitness 0: 0 chronic minutes, so 0.5 of them caps the week at 0, below its 60-min minimum. The cap
@@ -232,8 +252,26 @@ def test_message_names_the_taper_cap():
     raises_naming(p, "the taper cap for the week of 2026-01-05")
 
 def test_message_names_the_session_cap():
+    # the session cap does not depend on the state: no mode and no eps can help, so the message suggests neither
     p = with_rules(dataclasses.replace(tiny_problem(2000), workouts=(HARD,)), caps={0: {"toy": 30}})
-    raises_naming(p, "the late long-session cap on 2026-01-05")
+    raises_naming(p, "the late long-session cap on 2026-01-05", eps_note=False)
+    with pytest.raises(NoFeasibleSchedule, match="no eps or mode changes it") as error:
+        SEARCHES["eps"](p)
+    assert error.value.rule == "session_cap"
+
+def test_one_session_message_names_the_taper_cap():
+    # fitness 0 caps a full week at 0 min: the hard session is refused every day, and the one-session rule empties
+    # the layer. The message says the taper cap refused workouts; a floor of one session lifts it (decision TL-11)
+    p = tiny_problem(2000, num_days=7)
+    capped = {d: 0.5 for d in range(7)}
+    capped_p = with_rules(p, fractions=capped)
+    for name in ("exact", "eps"):
+        with pytest.raises(NoFeasibleSchedule, match=r"one-session-per-full-week rule for the week of 2026-01-05 "
+                                                     r"\(the taper cap refused workouts that week\)"):
+            SEARCHES[name](capped_p)
+    with pytest.raises(NoFeasibleSchedule, match="one-session-per-full-week rule.*the taper cap for the week of"):
+        brute_force(capped_p)                                 # brute force lists every rule that refused a schedule
+    assert each_search(with_rules(p, fractions=capped, floors={MON: 4}))[1].count("hard") == 1
 
 def test_message_names_the_ceiling():
     p = dataclasses.replace(tiny_problem(2000, ceiling_minutes=45, num_days=2), workouts=(HARD,))
@@ -284,7 +322,7 @@ def test_array_search_names_the_same_rule():
         solve_batch(p, eps)
     assert str(got.value) == str(ref.value)
     assert "weekly minimum of 45 min for the week of 2027-01-04 (the taper cap refused" in str(got.value)
-    assert "a higher ceiling changes it" in str(got.value) and "exact mode" not in str(got.value)
+    assert "a higher ceiling changes it" in str(got.value) and "exact mode (or a finer eps)" in str(got.value)
 
 def test_a_detrained_state_can_still_meet_a_taper_weeks_minimum():
     # no fitness: 0 chronic minutes, so 0.5 of them would cap the week at 0, under its 180-min minimum;

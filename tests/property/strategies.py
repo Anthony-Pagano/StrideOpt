@@ -98,10 +98,13 @@ def full_week_toy_problems(draw) -> SearchProblem:
 @st.composite
 def week_rules(draw, start: date, num_days: int, sports: tuple[str, ...], max_min_units: int,
                fractions: tuple[float, ...]) -> WeekRules:
-    """Random week rules for a block: each slot may carry a week cap and session caps, each week a minimum."""
+    """Random week rules for a block: each slot may carry a week cap and session caps, each week a minimum
+    and a cap floor."""
     mondays = sorted({start + timedelta(days=d) - timedelta(days=(start + timedelta(days=d)).weekday())
                       for d in range(num_days)})
     minimums = {m: draw(st.integers(0, max_min_units)) for m in mondays if draw(st.booleans())}
+    # about one week in three carries a cap floor (decision TL-11), of up to two hours
+    floors = {m: draw(st.integers(0, 8)) for m in mondays if draw(st.integers(0, 2)) == 0}
     # about one slot in three carries a week cap, and one in three session caps
     cap_fraction = tuple(draw(st.sampled_from((None, None) + fractions)) if draw(st.booleans()) else None
                          for _ in range(num_days))
@@ -111,7 +114,8 @@ def week_rules(draw, start: date, num_days: int, sports: tuple[str, ...], max_mi
         for _ in range(num_days))
     return WeekRules(min_week_units=minimums, week_cap_fraction=cap_fraction,
                      session_cap_minutes=session_caps,
-                     pick_tolerance=draw(st.sampled_from([0.0, 0.0, 0.005, 0.01, 0.05])))
+                     pick_tolerance=draw(st.sampled_from([0.0, 0.0, 0.005, 0.01, 0.05])),
+                     week_cap_floor_units=floors)
 
 
 @st.composite
