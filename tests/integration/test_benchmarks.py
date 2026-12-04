@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from benchmarks import diagnostics, eps_gap, report, scaling, speedup
+from benchmarks import diagnostics, eps_gap, load_rules, report, scaling, speedup
 from benchmarks.problems import FIXTURE_PREFIX
 
 _BUILD = {}
@@ -114,6 +114,17 @@ def test_diagnostics_quick(results):
                                  "threshold", "final_week_days"}
     assert out["sessions_per_week"][0]["week_start"] == out["weekly_hours"][0]["week_start"]
     assert out["baseline_finish_seconds"] == pytest.approx(19413.65, abs=1)   # was 19156.46: the example athlete trains 1.5 / 4 / 2.5 h against a 70.3 reference of 2 / 5 / 3
+    assert set(out["acute_chronic"]) == {"largest_ratio", "days_at_cap", "days_above_soft", "acwr_max", "acwr_soft",
+                                         "at_cap_fraction"}
+
+
+def test_load_rules_quick(results):
+    out = results["load_rules"]
+    assert out["planned"] == out["cases"] == ["marathon", "beginner", "70.3", "impossible", "high volume"]
+    assert [x["case"] for x in out["rows"]] == out["cases"] and all(x["ok"] for x in out["rows"])
+    assert all(x["eps_scale"] == 2.0 and 0 < x["largest_ratio"] <= out["acwr_max"] for x in out["rows"])
+    sec6 = _section(report.render(results), "## 6.")
+    assert f"{load_rules.plans_at_cap(out['rows'])} of 5 plans reach the {out['acwr_max']:g} cap" in sec6
 
 
 def test_sport_share_distance_only_day():
@@ -132,6 +143,7 @@ def test_report_quick(results):
                     "## 3. Speed-up", "## 4. ε-mode against the optimum",
                     "### ε-mode against brute force on PhysioModelV1 blocks",
                     "### ε-mode vs exact mode on ToyModel instances", "## 5. Plan diagnostics",
+                    "## 6. Training-load regression cases: the acute:chronic ratio",
                     "## What these numbers do not show"):
         assert heading in text
     assert "quick run" in text and "no fit" in text and results["machine"]["commit"] in text
