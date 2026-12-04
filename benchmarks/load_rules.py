@@ -43,7 +43,7 @@ RUNNER_24H = MARATHON | {"recent_weekly_hours": {"swim": 0, "bike": 0, "run": 24
 # The five regression cases, in the order the tests and the report list them.
 CASES: dict[str, dict] = {"marathon": MARATHON, "beginner": BEGINNER, "70.3": EXAMPLE, "impossible": IMPOSSIBLE,
                           "high volume": HIGH_VOLUME}
-# --quick plans these: all five fit in the quick run's budget (about 25 s together).
+# --quick plans these: all five fit in the quick run's budget (about 17 s together, measured 2026-12-05).
 QUICK_CASES = tuple(CASES)
 
 

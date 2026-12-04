@@ -198,8 +198,8 @@ Without `--quick` and `--out`, the same command measures at full size and rewrit
   is out of reach the fastest plan is picked, as before the rules. A cheaper pick within 1 % of the fastest is built
   but off: it left a 70.3 plan without swims (decisions TL-8, TL-10), and returns with per-sport rules, the next
   step. Measured side effects: ε-mode's plans often sit at the weekly minimum for weeks, and a 70.3 plan can still
-  be almost all cycling for its first weeks; 4 of the 5 regression plans reach the 1.5 acute:chronic cap on at
-  least one day ([`benchmarks/report.md`](benchmarks/report.md), section 6).
+  be almost all cycling for its first weeks. How many of the regression plans reach the 1.5 acute:chronic cap is
+  in [`benchmarks/report.md`](benchmarks/report.md), section 6.
 - **A 16-week plan at the spec's box sizes took 210 s** in one run, against the spec's target of about one minute
   ([`benchmarks/report.md`](benchmarks/report.md), section 5). At the API's default scale of 2 a 16-week 70.3
   block took about 7 s ([`api/README.md`](api/README.md)), at the cost above.
