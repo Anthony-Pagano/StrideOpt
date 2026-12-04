@@ -67,6 +67,7 @@ the app logs a warning at startup naming that command.
 | `STRIDEOPT_RUN_QUEUE_S` | `30` | How long a `POST /api/plans/run` waits for the planner while another plan runs in the same process. |
 | `STRIDEOPT_MAX_BLOCK_WEEKS` | `24` in serverless mode, none in server mode | Longest block `POST /api/plans/run` accepts, in whole weeks. |
 | `STRIDEOPT_MAX_WEEKLY_HOURS` | `20` in serverless mode, none in server mode | Highest `weekly_hours_ceiling` `POST /api/plans/run` accepts. |
+| `STRIDEOPT_RUN_CACHE_SIZE` | `64` | Plans `POST /api/plans/run` keeps in memory (0: no cache); least recently used evicted. |
 
 In serverless mode the default `STRIDEOPT_EVENTS_DB` is `strideopt-events.sqlite3` in the system temporary
 directory (`/tmp` on Vercel), and `STRIDEOPT_JOBS_DB`, `STRIDEOPT_MAX_WORKERS` and `STRIDEOPT_JOB_TIMEOUT_S` are
@@ -95,6 +96,16 @@ A non-numeric value or one that is 0 or less stops startup with a message naming
 | `POST /api/plans/run` | Same body and 422s as `POST /api/plans`; plans inside the request (ε mode at `STRIDEOPT_EPS_SCALE`, with the same retries as a job) and returns `200 {"goal_event_id", "result"}`, `result` being what a finished job returns. Errors: 504 `"planning took longer than N s"`; 422 `"no feasible schedule: ..."` (a failed job's text); 503 `"the planner is busy; try again in a minute"` when another plan holds the planner for longer than `STRIDEOPT_RUN_QUEUE_S`. |
 | `POST /api/exports/plan.csv` | Body: a plan `result`. The same CSV as `export.csv`, as `strideopt-plan.csv`. |
 | `POST /api/exports/plan.ics` | Body: a plan `result`. The same ICS as `export.ics`, as `strideopt-plan.ics`, except the event uids (from a SHA-256 of the plan's canonical JSON, so the same plan gives the same uids) and `DTSTAMP` (the request time). |
+
+**Run cache.** `POST /api/plans/run` keeps each successful plan in memory, so an identical request returns the
+stored response at once, without waiting for the planner (the response header `X-StrideOpt-Cache` is `hit` or
+`miss`; the body is the stored one, including the original run's `search_meta.runtime_s`). The key is a SHA-256 of
+the canonical JSON of the validated profile (so spellings that validate alike share a key: key order, `18000` or
+`18000.0`, an omitted or null benchmark), the ε scale, the content of the model configuration and the workout
+catalogue, and a hash of the events database file. The cache is looked up after validation and the caps, so a
+request a deployment refuses is still refused; errors are never cached; two concurrent first requests for the same
+plan may both plan. Size: `STRIDEOPT_RUN_CACHE_SIZE`. On a serverless platform the cache lives in the memory of
+one instance, so only repeats that reach a warm instance are served from it.
 
 Exports: unknown id 404; job not `done` (queued, running or failed) 409. Every error body is
 `{"detail": "<string>"}`, including 422 (all problems joined in one string; a body that is not JSON gives

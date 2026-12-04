@@ -41,6 +41,19 @@ def _cap(
     return int(value) if integer else float(value)
 
 
+def _non_negative_int(env: Mapping[str, str], name: str, default: int) -> int:
+    raw = env.get(name)
+    if raw is None:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        raise SettingsError(f"{name} must be an integer, got {raw!r}") from None
+    if value < 0:
+        raise SettingsError(f"{name} must be 0 or more, got {raw!r}")
+    return value
+
+
 def _mode(env: Mapping[str, str]) -> Mode:
     raw = env.get("STRIDEOPT_MODE", "server")
     if raw not in MODES:
@@ -65,6 +78,8 @@ class Settings:
     # can take on a public serverless deployment, where long blocks at high hours are slow.
     max_block_weeks: int | None = None
     max_weekly_hours: float | None = None
+    # Entries of POST /api/plans/run's in-memory cache (0: no cache).
+    run_cache_size: int = 64
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] = os.environ) -> Settings:
@@ -97,4 +112,5 @@ class Settings:
             max_weekly_hours=_cap(
                 env, "STRIDEOPT_MAX_WEEKLY_HOURS", 20.0 if serverless else None
             ),
+            run_cache_size=_non_negative_int(env, "STRIDEOPT_RUN_CACHE_SIZE", 64),
         )

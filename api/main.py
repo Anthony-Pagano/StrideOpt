@@ -30,6 +30,7 @@ from api.events_db import FixtureOnFirstUse
 from api.exports import to_csv, to_ics
 from api.jobs import READ_GRACE_S, JobStore
 from api.mapping import to_http_result
+from api.run_cache import InputFingerprints, RunCache, run_key
 from api.schemas import (
     GENDER_FROM_ENGINE,
     EventOut,
@@ -74,6 +75,7 @@ RESTARTED = "server restarted"
 WORKER_DIED = "worker process stopped unexpectedly"
 INTERNAL_ERROR = "internal error while planning"
 SYNC_ONLY = "this deployment plans synchronously: use POST /api/plans/run"
+CACHE_HEADER = "X-StrideOpt-Cache"
 BUSY = "the planner is busy; try again in a minute"
 
 
@@ -251,6 +253,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="StrideOpt API", lifespan=lifespan)
     app.state.settings = settings
     app.state.run_lock = threading.Lock()  # POST /api/plans/run: one plan at a time
+    run_cache = RunCache(settings.run_cache_size)
+    fingerprints = InputFingerprints()
+    app.state.run_cache = run_cache
     fixture_db: FixtureOnFirstUse | None = None
     if settings.mode == "serverless":
         # Loaded here, not in the lifespan, which a serverless host may never run.
@@ -272,6 +277,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_origins=list(settings.cors_origins),
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=[CACHE_HEADER],
     )
 
     @app.exception_handler(RequestValidationError)
@@ -454,8 +460,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 path, plans_synchronously, methods=[method], include_in_schema=False
             )
 
+    def json_response(body: bytes, cache: str) -> Response:
+        return Response(body, media_type="application/json", headers={CACHE_HEADER: cache})
+
     @app.post("/api/plans/run", response_model=PlanRunOut)
-    def run_plan(req: ProfileRequest, request: Request) -> PlanRunOut:
+    def run_plan(req: ProfileRequest, request: Request) -> Response:
         """Plan inside the request. FastAPI runs this sync route in a worker thread, so
         waiting for the lock and planning never block the event loop."""
         state = request.app.state
@@ -466,6 +475,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             check_caps(req, settings.max_block_weeks, settings.max_weekly_hours)
         except ProfileInvalid as exc:
             raise HTTPException(status_code=422, detail=str(exc))
+        # The cache is looked up after validation and the caps, before the planning lock, so
+        # a hit never waits for a plan in progress.
+        key = run_key(
+            profile, settings.eps_scale,
+            fingerprints.config(state.config), fingerprints.catalogue(state.catalogue),
+            fingerprints.events_db(path),
+        )
+        stored = run_cache.get(key)
+        if stored is not None:
+            return json_response(stored, "hit")
         lock: threading.Lock = state.run_lock
         if not lock.acquire(timeout=settings.run_queue_s):
             raise HTTPException(status_code=503, detail=BUSY)
@@ -485,10 +504,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=422, detail=str(exc))
         finally:
             lock.release()
-        return PlanRunOut(
+        body = PlanRunOut(
             goal_event_id=profile.goal_event_id,
             result=to_http_result(result, state.config.value("eps_fitness_minutes")),
-        )
+        ).model_dump_json().encode("utf-8")
+        run_cache.put(key, body)  # only a successful plan gets here; every error raised above
+        return json_response(body, "miss")
 
     @app.post(
         "/api/exports/plan.csv",
