@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PlanRun } from "../api/types";
+import type { PlanResult, PlanRun } from "../api/types";
 import { SAMPLE_PLAN } from "../test/samplePlans";
 import {
   clearPlansInMemory,
@@ -7,6 +7,7 @@ import {
   MAX_STORED_PLANS,
   savePlan,
   STORAGE_KEY,
+  STORED_PLAN_VERSION,
 } from "./planStore";
 
 const RUN: PlanRun = { goal_event_id: "ironman_70_3", result: SAMPLE_PLAN };
@@ -98,5 +99,68 @@ describe("planStore", () => {
     expect(storedIds()).toEqual([id]);
     localStorage.setItem(STORAGE_KEY, JSON.stringify([{ id: "bad" }, { id }]));
     expect(findPlan("bad")).toBeUndefined();
+  });
+
+  describe("entries it cannot show", () => {
+    function entry(
+      id: string,
+      overrides: Record<string, unknown> = {},
+      result: unknown = SAMPLE_PLAN,
+    ) {
+      return {
+        id,
+        schema_version: STORED_PLAN_VERSION,
+        plan: { goal_event_id: "ironman_70_3", result, created_at: "2026-12-04T10:00:00.000Z" },
+        ...overrides,
+      };
+    }
+
+    function store(entries: unknown[]): void {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+    }
+
+    it("stores each entry with the current schema version", () => {
+      const { id } = savePlan(RUN);
+      expect(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]")).toEqual([
+        expect.objectContaining({ id, schema_version: STORED_PLAN_VERSION }),
+      ]);
+    });
+
+    it.each([
+      ["another schema version", entry("bad", { schema_version: STORED_PLAN_VERSION + 1 })],
+      ["no schema version", entry("bad", { schema_version: undefined })],
+    ])("an entry with %s is absent and removed; the others stay", (_name, bad) => {
+      store([bad, entry("good")]);
+      expect(findPlan("bad")).toBeUndefined();
+      expect(storedIds()).toEqual(["good"]);
+      expect(findPlan("good")?.plan.result).toEqual(SAMPLE_PLAN);
+    });
+
+    const noField: Partial<PlanResult> = { ...SAMPLE_PLAN };
+    delete noField.field;
+    it.each([
+      ["no result", null],
+      ["days missing", { ...SAMPLE_PLAN, days: undefined }],
+      ["weekly_summary not an array", { ...SAMPLE_PLAN, weekly_summary: {} }],
+      ["predicted_splits an array", { ...SAMPLE_PLAN, predicted_splits: [] }],
+      ["model_provenance missing", { ...SAMPLE_PLAN, model_provenance: undefined }],
+      ["field missing", noField],
+      ["field not an object", { ...SAMPLE_PLAN, field: "synthetic" }],
+    ])("a result with %s is absent and removed", (_name, result) => {
+      store([entry("bad", {}, result), entry("good")]);
+      expect(findPlan("bad")).toBeUndefined();
+      expect(storedIds()).toEqual(["good"]);
+    });
+
+    it("a result whose field is null is shown", () => {
+      store([entry("old-field", {}, { ...SAMPLE_PLAN, field: null })]);
+      expect(findPlan("old-field")?.persisted).toBe(true);
+    });
+
+    it("unparseable storage is cleared on the next read", () => {
+      localStorage.setItem(STORAGE_KEY, "{not json");
+      expect(findPlan("x")).toBeUndefined();
+      expect(localStorage.getItem(STORAGE_KEY)).toBe("[]");
+    });
   });
 });

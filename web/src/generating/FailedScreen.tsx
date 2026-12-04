@@ -5,7 +5,10 @@ import { buildProfile } from "../onboarding/profile";
 import { firstIncompleteStep, isComplete, useWizard } from "../onboarding/state";
 import { ErrorAlert } from "../ui/ErrorAlert";
 
-/** "We couldn't build a plan": the reason, anything else to say, and "Try again". */
+/**
+ * "We couldn't build a plan": the reason, anything else (an alert, other actions), and "Try
+ * again" when `onTryAgain` is given.
+ */
 export function FailedView({
   error,
   onTryAgain,
@@ -13,7 +16,7 @@ export function FailedView({
   children,
 }: {
   error: string | null;
-  onTryAgain: () => void;
+  onTryAgain?: () => void;
   busy?: boolean;
   children?: ReactNode;
 }) {
@@ -29,14 +32,16 @@ export function FailedView({
       </h1>
       {error !== null && <p>{error}</p>}
       {children}
-      <button
-        type="button"
-        onClick={onTryAgain}
-        disabled={busy}
-        className="rounded bg-blue-700 px-4 py-2 text-white disabled:opacity-50"
-      >
-        Try again
-      </button>
+      {onTryAgain ? (
+        <button
+          type="button"
+          onClick={onTryAgain}
+          disabled={busy}
+          className="rounded bg-blue-700 px-4 py-2 text-white disabled:opacity-50"
+        >
+          Try again
+        </button>
+      ) : null}
     </section>
   );
 }

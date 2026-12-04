@@ -16,37 +16,79 @@ export interface FoundPlan {
 
 export const STORAGE_KEY = "strideopt.plans";
 export const MAX_STORED_PLANS = 10;
+/**
+ * The shape of a stored entry and its plan. Bump it whenever either changes: an entry with
+ * another version (made by an older or newer deploy) is treated as absent and removed.
+ */
+export const STORED_PLAN_VERSION = 1;
 
 interface Entry {
   id: string;
+  schema_version: number;
   plan: StoredPlan;
 }
 
 // Plans that could not be written to localStorage, kept for the life of the page.
 const inMemory = new Map<string, StoredPlan>();
 
-function isEntry(value: unknown): value is Entry {
-  if (typeof value !== "object" || value === null) return false;
-  const { id, plan } = value as Record<string, unknown>;
-  if (typeof id !== "string" || typeof plan !== "object" || plan === null) return false;
-  const { goal_event_id, result, created_at } = plan as Record<string, unknown>;
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Enough of a `PlanResultOut` for the plan view to render it: the parts it reads. */
+function isPlanResult(value: unknown): value is PlanResult {
+  if (!isRecord(value)) return false;
   return (
-    typeof goal_event_id === "string" &&
-    typeof created_at === "string" &&
-    typeof result === "object" &&
-    result !== null
+    Array.isArray(value.days) &&
+    Array.isArray(value.weekly_summary) &&
+    isRecord(value.predicted_splits) &&
+    Array.isArray(value.model_provenance) &&
+    (value.field === null || isRecord(value.field))
   );
 }
 
-/** The stored plans, newest first; empty when storage is unavailable or unreadable. */
-function readEntries(): Entry[] {
+function isEntry(value: unknown): value is Entry {
+  if (!isRecord(value)) return false;
+  const { id, schema_version, plan } = value;
+  if (typeof id !== "string" || schema_version !== STORED_PLAN_VERSION || !isRecord(plan)) {
+    return false;
+  }
+  return (
+    typeof plan.goal_event_id === "string" &&
+    typeof plan.created_at === "string" &&
+    isPlanResult(plan.result)
+  );
+}
+
+/**
+ * The stored plans that can be shown, newest first (empty when storage is unavailable or
+ * unreadable), and whether storage also held entries that cannot.
+ */
+function readEntries(): { entries: Entry[]; unusable: boolean } {
+  let raw: string | null;
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (raw === null) return [];
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter(isEntry) : [];
+    raw = window.localStorage.getItem(STORAGE_KEY);
   } catch {
-    return [];
+    return { entries: [], unusable: false };
+  }
+  if (raw === null) return { entries: [], unusable: false };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { entries: [], unusable: true };
+  }
+  if (!Array.isArray(parsed)) return { entries: [], unusable: true };
+  const entries = parsed.filter(isEntry);
+  return { entries, unusable: entries.length < parsed.length };
+}
+
+/** Rewrites storage with only `entries`, dropping what cannot be shown; best effort. */
+function prune(entries: Entry[]): void {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+  } catch {
+    // Storage unavailable: the unusable entries are skipped on every read anyway.
   }
 }
 
@@ -78,16 +120,22 @@ export function savePlan(run: PlanRun, now: Date = new Date()): { id: string; pe
     result: run.result,
     created_at: now.toISOString(),
   };
-  if (writeEntries({ id, plan }, readEntries())) return { id, persisted: true };
+  const entry: Entry = { id, schema_version: STORED_PLAN_VERSION, plan };
+  if (writeEntries(entry, readEntries().entries)) return { id, persisted: true };
   inMemory.set(id, plan);
   return { id, persisted: false };
 }
 
-/** The plan kept under `id`, or undefined when this browser has none. */
+/**
+ * The plan kept under `id`, or undefined when this browser has none or only one it cannot show
+ * (another schema version, or malformed), which is then removed.
+ */
 export function findPlan(id: string): FoundPlan | undefined {
   const memory = inMemory.get(id);
   if (memory) return { plan: memory, persisted: false };
-  const entry = readEntries().find((e) => e.id === id);
+  const { entries, unusable } = readEntries();
+  if (unusable) prune(entries);
+  const entry = entries.find((e) => e.id === id);
   return entry ? { plan: entry.plan, persisted: true } : undefined;
 }
 

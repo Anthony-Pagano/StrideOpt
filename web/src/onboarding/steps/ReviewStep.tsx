@@ -102,17 +102,32 @@ export function ReviewStep() {
   if (sync && run.isPending) {
     return (
       <PlanningScreen
-        onCancel={() => {
-          run.reset();
-        }}
+        onCancel={run.cancel}
       />
     );
   }
-  if (sync && runFailure === "failed") {
+  if (sync && (runFailure === "failed" || runFailure === "infeasible")) {
     const profile = run.variables;
+    const message = run.error instanceof ApiError ? run.error.message : "Something went wrong.";
+    // The same answers cannot give a schedule: offer a way back to them instead of a retry.
+    if (runFailure === "infeasible") {
+      return (
+        <FailedView error={message}>
+          <button
+            type="button"
+            onClick={() => {
+              run.reset();
+            }}
+            className="rounded bg-blue-700 px-4 py-2 text-white"
+          >
+            Change my answers
+          </button>
+        </FailedView>
+      );
+    }
     return (
       <FailedView
-        error={run.error instanceof ApiError ? run.error.message : "Something went wrong."}
+        error={message}
         onTryAgain={() => {
           if (profile) runPlan(profile);
         }}

@@ -99,6 +99,20 @@ describe("apiFetch", () => {
   });
 });
 
+describe("rate limiting", () => {
+  it.each([
+    ["a non-JSON body", () => new Response("<html>Too Many Requests</html>", { status: 429 })],
+    ["a JSON detail", () => json({ detail: "slow down" }, 429)],
+  ])("any 429 (%s) asks the visitor to wait a minute", async (_name, reply) => {
+    fetchMock.mockResolvedValue(reply());
+    const e = await failure(apiFetch("/api/plans/run", { method: "POST", body: "{}" }));
+    expect(e.status).toBe(429);
+    expect(e.message).toBe(
+      "Too many plans have been requested just now. Please wait a minute and try again.",
+    );
+  });
+});
+
 describe("downloadExport", () => {
   it("saves strideopt-plan-{id}.csv", async () => {
     fetchMock.mockResolvedValue(new Response("a,b", { status: 200 }));

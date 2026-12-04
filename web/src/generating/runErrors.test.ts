@@ -23,9 +23,14 @@ describe("classifyRunError", () => {
     [
       "no feasible schedule",
       new ApiError("no feasible schedule: nothing fits", 422),
-      { kind: "failed" },
+      { kind: "infeasible" },
     ],
     ["busy", new ApiError("the planner is busy; try again in a minute", 503), { kind: "failed" }],
+    [
+      "rate limited",
+      new ApiError("Too many plans have been requested just now.", 429),
+      { kind: "failed" },
+    ],
     ["a timeout", new ApiError("planning took longer than 240 s", 504), { kind: "failed" }],
     [
       "a server error",

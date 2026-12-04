@@ -17,6 +17,9 @@ export class ApiError extends Error {
 }
 
 const EXPORT_NOT_FOUND = "This plan doesn't exist or has expired.";
+// Vercel's rate limit answers 429 with a body of its own, not `{"detail": ...}`.
+export const TOO_MANY_REQUESTS =
+  "Too many plans have been requested just now. Please wait a minute and try again.";
 
 async function request(url: string, init: RequestInit): Promise<Response> {
   try {
@@ -31,6 +34,7 @@ async function errorFromResponse(res: Response, notFoundMessage?: string): Promi
   if (status === 500) {
     return new ApiError("The server had a problem. Please try again.", status);
   }
+  if (status === 429) return new ApiError(TOO_MANY_REQUESTS, status);
   if (status === 404 && notFoundMessage !== undefined) {
     return new ApiError(notFoundMessage, status);
   }

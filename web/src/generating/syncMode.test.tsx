@@ -10,7 +10,7 @@ import { DEMO_PLANS } from "../mocks/data";
 import { createHandlers } from "../mocks/handlers";
 import { mockServer } from "../mocks/server";
 import type { WizardData } from "../onboarding/state";
-import { clearPlansInMemory, STORAGE_KEY } from "../plan/planStore";
+import { clearPlansInMemory, STORAGE_KEY, STORED_PLAN_VERSION } from "../plan/planStore";
 import { NOT_SAVED_NOTICE, STORED_PLAN_NOT_FOUND } from "../plan/StoredPlanRoute";
 import { renderApp } from "../test/render";
 import { PlanningScreen, STILL_PLANNING_AFTER_MS } from "./PlanningScreen";
@@ -20,9 +20,8 @@ const PLANNING = "Planning your block… this can take up to a minute.";
 const STILL_PLANNING = "Still planning — long blocks take longer.";
 const SYNTHETIC = "Compared against a synthetic field of finishers, not real race results.";
 // Rendering the precomputed 70.3 plan takes a while in jsdom, more so with every test file
-// running at once: allow for it, in each wait for the plan and in each test that shows one.
+// running at once: each wait for the plan allows for it (the test timeout is project-wide).
 const PLAN_WAIT = { timeout: 10_000 };
-const PLAN_TEST_TIMEOUT_MS = 20_000;
 const TRIATHLON_PLAN = DEMO_PLANS.ironman_70_3;
 if (!TRIATHLON_PLAN) throw new Error("no precomputed 70.3 plan");
 
@@ -83,7 +82,7 @@ async function planHeader(): Promise<HTMLElement> {
   return header;
 }
 
-describe("generating in sync mode", { timeout: PLAN_TEST_TIMEOUT_MS }, () => {
+describe("generating in sync mode", () => {
   it("posts the profile once and shows the planning screen, with no progress, until the plan", async () => {
     let release = () => {};
     const held = new Promise<void>((resolve) => {
@@ -148,6 +147,22 @@ describe("generating in sync mode", { timeout: PLAN_TEST_TIMEOUT_MS }, () => {
     expect(storedIds()).toEqual([]);
   });
 
+  it("Cancel aborts the request in flight", async () => {
+    const signals: AbortSignal[] = [];
+    const realFetch = globalThis.fetch;
+    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      const url = input instanceof Request ? input.url : input.toString();
+      if (url.endsWith("/api/plans/run") && init?.signal) signals.push(init.signal);
+      return realFetch(input, init);
+    });
+    mockServer.use(http.post("*/api/plans/run", () => new Promise<never>(() => {})));
+    const { user } = await generate();
+    await user.click(await screen.findByRole("button", { name: "Cancel" }));
+    expect(signals).toHaveLength(1);
+    expect(signals[0]?.aborted).toBe(true);
+    expect(await screen.findByRole("button", { name: "Generate plan" })).toBeEnabled();
+  });
+
   it("a validation 422 returns to the form with its detail, as a job request's does", async () => {
     await generate(25203);
     const alert = await screen.findByRole("alert");
@@ -187,6 +202,11 @@ describe("generating in sync mode", { timeout: PLAN_TEST_TIMEOUT_MS }, () => {
       "planning took longer than 240 s",
     ],
     ["a network error", () => HttpResponse.error(), /Can't reach the StrideOpt API/],
+    [
+      "Vercel's rate limit (429, not JSON)",
+      () => new HttpResponse("Too Many Requests", { status: 429 }),
+      "Too many plans have been requested just now. Please wait a minute and try again.",
+    ],
   ])("%s shows the failed screen; Try again re-sends the same profile", async (_name, reply, text) => {
     mockServer.use(http.post("*/api/plans/run", reply, { once: true }));
     const bodies = recordRunRequests();
@@ -201,12 +221,18 @@ describe("generating in sync mode", { timeout: PLAN_TEST_TIMEOUT_MS }, () => {
     expect(bodies[1]).toEqual(bodies[0]);
   });
 
-  it("no feasible schedule (422) shows the failed screen with the API's message", async () => {
-    await generate(25202);
+  it("no feasible schedule (422) offers no retry, only a way back to the answers, kept", async () => {
+    const { user } = await generate(25202);
     expect(
       await screen.findByRole("heading", { name: "We couldn't build a plan" }),
-    ).toBeInTheDocument();
+    ).toHaveFocus();
     expect(screen.getByText("no feasible schedule: mock")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Change my answers" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Review" })).toBeInTheDocument();
+    expect(screen.getByText("7:00:02")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Generate plan" })).toBeEnabled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("when the browser cannot store the plan, it is shown with a notice, once, under the header", async () => {
@@ -222,7 +248,7 @@ describe("generating in sync mode", { timeout: PLAN_TEST_TIMEOUT_MS }, () => {
   });
 });
 
-describe("showing a stored plan", { timeout: PLAN_TEST_TIMEOUT_MS }, () => {
+describe("showing a stored plan", () => {
   async function storedPlanId(): Promise<string> {
     const { unmount } = await generate();
     await planHeader();
@@ -250,6 +276,31 @@ describe("showing a stored plan", { timeout: PLAN_TEST_TIMEOUT_MS }, () => {
     expect(
       await screen.findByRole("dialog", { name: workout.name }, PLAN_WAIT),
     ).toBeInTheDocument();
+  });
+
+  it.each([
+    ["from another schema version", { schema_version: STORED_PLAN_VERSION + 1 }, {}],
+    ["with a malformed result", {}, { weekly_summary: undefined }],
+  ])("a stored plan %s shows Plan not found and is removed", async (_name, entryChange, resultChange) => {
+    const id = await storedPlanId();
+    const [good] = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]") as {
+      plan: { result: object };
+    }[];
+    if (!good) throw new Error("no stored plan");
+    const bad = {
+      ...good,
+      id: "bad",
+      ...entryChange,
+      plan: { ...good.plan, result: { ...good.plan.result, ...resultChange } },
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify([bad, good]));
+    const { unmount } = renderApp("/plans/bad");
+    expect(await screen.findByRole("heading", { name: "Plan not found" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(STORED_PLAN_NOT_FOUND);
+    expect(storedIds()).toEqual([id]);
+    unmount();
+    renderApp(`/plans/${id}`);
+    expect(await within(await planHeader()).findByText("Race: 70.3 triathlon")).toBeVisible();
   });
 
   it("an unknown id says plans are kept only in the browser that made them", async () => {
