@@ -1329,7 +1329,7 @@
       "parameter": "beginner_floor_weekly_hours",
       "value": 2,
       "status": "assumption",
-      "source": "placeholder: below this many recent weekly hours in the event's sports there is no weekly minimum outside the taper and no taper minimum from the recent hours (the one-session rule still applies), so a beginner is not held to a routine they do not have yet (training-load rules design, rules 1 and 3); instead each taper week with at least 2 block days asks for one shortest session, its cap floor (the owner's decision of 2026-12-05, decision TL-15); not validated"
+      "source": "placeholder: below this many recent weekly hours in the event's sports there is no weekly minimum outside the taper and no taper minimum from the recent hours (the one-session rule still applies), so a beginner is not held to a routine they do not have yet (training-load rules design, rules 1 and 3); instead each taper week but race eve alone asks for one shortest session, its cap floor (the owner's decision of 2026-12-05, decision TL-15); not validated"
     },
     {
       "parameter": "beginner_z",
@@ -1748,7 +1748,7 @@
       "parameter": "taper_min_fraction",
       "value": 0.4,
       "status": "assumption",
-      "source": "week rule (spec §7.2.1): every taper week trains at least this fraction of the athlete's recent weekly hours in the event's sports, pro rata to its days before race day and capped at the ceiling, except a taper week of 1 day before race day (race eve alone before a Tuesday race, or a block's 1-day first week), which has no minimum (the owner's decision of 2026-12-05, decision TL-13); the owner's addition (training-load rules design, rule 3), the lower end of the meta-analysis's 41-60 % cut taken as a floor; not validated"
+      "source": "week rule (spec §7.2.1): every taper week trains at least this fraction of the athlete's recent weekly hours in the event's sports, pro rata to its days before race day and capped at the ceiling, except a taper week whose only day before race day is race eve (before a Tuesday race, or a 1-day block), which has no minimum (the owner's decision of 2026-12-05, decision TL-13); the owner's addition (training-load rules design, rule 3), the lower end of the meta-analysis's 41-60 % cut taken as a floor; not validated"
     },
     {
       "parameter": "taper_steps",

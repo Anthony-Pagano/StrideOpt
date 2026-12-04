@@ -8,7 +8,6 @@ TL-10; "with the 1 % pick" and "without the rules", `rules=None`, are the 2026-1
 move with any placeholder in physio_v1.yaml, so they are reported, not pinned, except where a case asserts them.
 The profiles and the ratio replay live in `benchmarks/load_rules.py`, shared with the benchmark report's section 6.
 """
-from collections import Counter
 from datetime import date
 
 import pytest
@@ -220,7 +219,9 @@ def test_a_capped_taper_week_always_has_room_for_a_session(name):
 # 14825.7 -> 14830.6 s (exact 14777.6 s) and on a Wednesday 14662.0 -> 14667.5 s (two 30-min runs, the Sunday and
 # race eve, one per calendar week of the race step); 70.3 beginner 28261.9 -> 28267.7 s (exact 28234.2 s, two 30-min
 # swims). Each other plan is one 30-min run on race eve, which by the model is slower than resting: exact mode
-# trains earlier in the week and is faster than rest, but ε merging keeps the latest session (M3-16, TL-15).
+# trains earlier in the week and is faster than rest, but ε merging keeps the latest session (M3-16, TL-15). Since
+# only race eve alone is exempt (TL-13), the marathon and the 70.3 beginner from Sunday 18 April also have a minimum
+# in that Sunday's 1-day step-down week: a 30-min run on the Sunday and one on race eve, 14805.9 s and 28269.8 s.
 SHORT_BLOCKS = {
     "10 km in 7 days at 1 h": TEN_K | {"block_start_date": "2027-04-18",
                                        "recent_weekly_hours": {"swim": 0, "bike": 0, "run": 1}},
@@ -240,14 +241,14 @@ SHORT_BLOCKS = {
 
 @pytest.mark.parametrize("name", list(SHORT_BLOCKS))
 def test_a_low_volume_athlete_trains_in_every_taper_week_of_a_short_block(name):
-    """Every taper week with at least 2 block days asks for one shortest session below the beginner floor, so the
-    production plan (ε scale 2) is not all rest and each such week trains."""
+    """Every taper week but race eve alone asks for one shortest session below the beginner floor, so the production
+    plan (ε scale 2) is not all rest and each such week trains."""
     result, problem, model = _plan(SHORT_BLOCKS[name])
     check_rules(result, problem, model)
     assert any(d.duration_min > 0 for d in result.days)
-    block_days = Counter(monday_of(d.date) for d in result.days)
+    race_eve = result.days[-1].date
     for monday, floor in problem.rules.week_cap_floor_units.items():           # the taper weeks
-        if block_days[monday] >= 2:
+        if [d.date for d in result.days if monday_of(d.date) == monday] != [race_eve]:
             assert problem.rules.min_week_units[monday] == floor
             assert weekly_minutes(result)[monday] > 0
 

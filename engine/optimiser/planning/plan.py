@@ -25,8 +25,8 @@ from optimiser.model.batch import BatchModel, EpsTooFine
 from optimiser.search.batch import solve_batch
 from optimiser.search.dp import solve
 from optimiser.search.problem import (
-    STATE_FREE_RULES, NoFeasibleSchedule, SearchProblem, SearchResult, WeekRules, monday_of, taper_weeks,
-    weekly_minutes)
+    STATE_FREE_RULES, NoFeasibleSchedule, SearchProblem, SearchResult, TaperWeek, WeekRules, monday_of,
+    taper_weeks, weekly_minutes)
 
 _REPLAY_REL_TOLERANCE = 1e-9   # floating-point agreement between search and replay, not a modelling value
 _REPLAY_ABS_TOLERANCE = 1e-6
@@ -63,16 +63,16 @@ def week_rules(inputs: PlanInputs, config: Config, model: PhysioModelV1) -> Week
     The athlete's recent weekly minutes count only the event's sports. Every minimum is the smallest
     weekly total the week's days can make from the catalogue's durations (after the late session caps)
     at or above the computed value, never above the ceiling pro rata to the week's block days (if
-    nothing reaches the value within it, the largest total that fits). A taper week with fewer than 2
-    block days (race eve alone before a Tuesday race, or a block's 1-day first week) has no minimum, for
-    every athlete: race eve is never forced, though the search may still train there (decision TL-13).
-    Below the beginner floor there is no minimum outside the taper, and each taper week with at least 2
-    block days asks for its cap floor, one shortest session (decision TL-15). The first weeks'
-    minimums are then lowered to what the athlete can train from the starting state
-    (`_within_reach_of_the_start`). The caps apply to every athlete. Every taper week's
-    cap has a floor of the shortest non-rest session the catalogue offers on one of its days (after the
-    late session caps), whatever the athlete's fitness, so a taper week always has room for one session
-    (decision TL-11).
+    nothing reaches the value within it, the largest total that fits). A taper week whose only block day
+    is race eve (`_race_eve_alone`: before a Tuesday race, or a 1-day block) has no minimum, for every
+    athlete: race eve is never forced, though the search may still train there (decision TL-13); a
+    block's 1-day first week that is not race eve (a Sunday start) keeps its minimum. Below the beginner
+    floor there is no minimum outside the taper, and every other taper week asks for its cap floor, one
+    shortest session (decision TL-15). The first weeks' minimums are then lowered to what the athlete
+    can train from the starting state (`_within_reach_of_the_start`). The caps apply to every athlete.
+    Every taper week's cap has a floor of the shortest non-rest session the catalogue offers on one of
+    its days (after the late session caps), whatever the athlete's fitness, so a taper week always has
+    room for one session (decision TL-11).
     """
     profile, event = inputs.profile, inputs.event_type
     p = _rule_parameters(config, event.name)
@@ -86,7 +86,7 @@ def week_rules(inputs: PlanInputs, config: Config, model: PhysioModelV1) -> Week
         share = week.slots / 7
         for d in _slots_of(week.monday, start, days):
             fractions[d] = (p.race_step_cap if week.race_step else p.step_down_cap) * share
-        if week.slots >= 2:                             # a 1-day taper week has none: race eve is never forced
+        if not _race_eve_alone(week, profile.race_date):       # race eve is never forced (TL-13)
             targets[week.monday] = (p.taper_min * recent * share, week.slots)
     tapered = {week.monday for week in taper}
     monday = monday_of(start)
@@ -105,7 +105,7 @@ def week_rules(inputs: PlanInputs, config: Config, model: PhysioModelV1) -> Week
             floors[week.monday] = shortest
     if recent < p.beginner_minutes:                     # below the beginner floor: one session per taper week
         targets = {week.monday: (15.0 * floors[week.monday], week.slots) for week in taper
-                   if week.slots >= 2 and week.monday in floors}
+                   if not _race_eve_alone(week, profile.race_date) and week.monday in floors}
     minimums: dict[date, int] = {}
     for monday, (target, slots) in targets.items():
         units = _reachable_minimum(target, profile.ceiling_minutes * slots / 7,
@@ -172,6 +172,12 @@ def _within_reach_of_the_start(model: PhysioModelV1, workouts: Sequence[Any], st
             break
         monday += timedelta(days=7)
     return out
+
+
+def _race_eve_alone(week: TaperWeek, race_date: date) -> bool:
+    """Whether the taper week's only block day is race eve (the day before race day): the Monday before a
+    Tuesday race, or a 1-day block. Such a week never has a minimum (decisions TL-13 and TL-15)."""
+    return week.slots == 1 and week.monday == monday_of(race_date - timedelta(days=1))
 
 
 def _slots_of(monday: date, start: date, days: int) -> list[int]:

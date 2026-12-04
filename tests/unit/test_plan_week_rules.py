@@ -105,12 +105,23 @@ def test_a_lone_race_eve_never_has_a_minimum():
     assert rules("2027-04-21", 2).min_week_units[date(2027, 4, 19)] == 2      # 0.40 x 120 x 2/7 = 13.7 -> 30
 
 
-def test_a_1_day_step_down_week_has_no_minimum():
-    # a 70.3 (two taper steps) from Sunday 2027-04-18 at the example's 8 h: the step-down week is that Sunday alone,
-    # so it has no minimum (TL-15's list); the race step keeps 0.40 x 480 x 6/7 = 164.6 -> 165 min
-    rules = week_rules(physio_inputs(block_start_date="2027-04-18"), load_config())
-    assert rules.min_week_units == {date(2027, 4, 19): 11}
+@pytest.mark.parametrize("hours, minimum", [(8, 2), (1, 2)])         # the example's 8 h, and below the floor
+def test_a_sunday_start_1_day_taper_week_keeps_its_minimum(hours, minimum):
+    # a 70.3 (two taper steps) from Sunday 2027-04-18: the step-down week is that Sunday alone, which is not race
+    # eve, so it keeps its minimum (the coordinator's ruling on the owner's race-eve rule, TL-13 and TL-15): at 8 h
+    # 0.40 x 480 x 1/7 = 27.4 -> 30 min, below the floor its cap floor, one 30-min session
+    rules = week_rules(physio_inputs(block_start_date="2027-04-18", **recent(swim=hours / 4, bike=hours / 2,
+                                                                             run=hours / 4)), load_config())
+    assert rules.min_week_units[date(2027, 4, 12)] == minimum
     assert rules.week_cap_floor_units == {date(2027, 4, 12): 2, date(2027, 4, 19): 2}
+
+
+@pytest.mark.parametrize("hours", [1, 8])
+def test_a_1_day_block_is_race_eve_alone_and_has_no_minimum(hours):
+    rules = week_rules(physio_inputs(block_start_date="2027-04-24", **recent(swim=hours / 4, bike=hours / 2,
+                                                                             run=hours / 4)), load_config())
+    assert rules.min_week_units == {}
+    assert rules.week_cap_floor_units == {date(2027, 4, 19): 2}            # a session there stays allowed
 
 
 def test_a_below_floor_taper_minimum_is_capped_at_the_ceiling_pro_rata():
