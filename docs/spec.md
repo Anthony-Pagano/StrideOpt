@@ -282,13 +282,13 @@ For each label in layer d, for each workout w in the catalogue (filtered to spor
 4. `r = model.step(state, day_d, w)`; if not feasible → skip.
 5. New label: (r.next_state with updated week_minutes_used, cost + r.cost, backpointer → (d, label_id, w.id)).
 6. **Week close** (day d is Sunday, or d = D−1, the block's last day, which closes the final partial week):
-   - *(week rules)* drop labels with `week_minutes_used < min_week_units[Monday of day d's week]` (a week with no entry has minimum 0);
+   - *(week rules)* drop labels with `week_minutes_used < 15 · min_week_units[Monday of day d's week]` (a week with no entry has minimum 0);
    - on a Sunday that closes a full week (its Monday is a slot, d ≥ 6), drop labels with `week_minutes_used == 0`;
    - on a Sunday, reset the counter to 0.
 
 Insert new labels into layer d+1 using the pruning rule of the active mode (§7.3).
 
-If a layer is empty, the search raises `NoFeasibleSchedule` naming the rule that removed the last candidates: the first of steps 1–4 that no (label, workout) pair passed, or else the close check that dropped the last labels (the weekly minimum, noting when the week cap refused a workout in that week, or the one-session rule), with the week's Monday. ε-mode adds that ε merging may have caused it (§7.3). Brute force names every rule that refused some schedule.
+If a layer is empty, the search raises `NoFeasibleSchedule` naming the rule that removed the last candidates: the first of steps 1–4 that no (label, workout) pair passed, or else the close check that dropped the last labels (the weekly minimum, noting when the week cap refused a workout in that week, or the one-session rule), with the week's Monday. ε-mode adds that ε merging may have caused it (§7.3). Brute force names, for each schedule or partial schedule it refused, the first rule that refused it (as a set over all of them).
 
 #### 7.2.1 Week rules [PROPOSED; design `docs/superpowers/specs/2026-12-04-training-load-rules-design.md`, rules 1, 3, 4 and 5]
 
@@ -298,7 +298,6 @@ If a layer is empty, the search raises `NoFeasibleSchedule` naming the rule that
 |---|---|---|
 | `min_week_units` | per calendar week, keyed by its Monday: the minimum total in 15-min units (absent: 0) | at the week's close (step 6) |
 | `week_cap_fraction` | per day: `None` or the fraction f of the chronic weekly minutes of the state the week's total may not exceed (the cap is never below the week's minimum, step 3) | when a workout adds minutes (step 3) |
-| `taper_steps` | the number of taper steps the caller built the caps from (1 or 2 by event type, §7.2.1 below); the search does not read it | — |
 | `session_cap_minutes` | per day: `None` or a cap on a session's duration per sport (`run`, `bike`, `swim`, `brick`) | before anything else (step 1) |
 | `pick_tolerance` | relative tolerance of the final pick when no plan reaches the goal (0.01) | final selection (§7.5) |
 
@@ -368,7 +367,7 @@ Store backpointers per layer compactly (workout id as uint8, parent index as uin
 
 ### 7.8 Brute force (reference)
 
-`search/brute_force.py`: enumerate all K^D schedules for tiny instances, keep those that pass every rule of §7.2 (the week cap is checked during enumeration, against the state before each step and the week's running total; the other weekly rules on the finished schedule), and apply §7.5. Used only by tests and the speedup benchmark.
+`search/brute_force.py`: enumerate all K^D schedules for tiny instances, keep those that pass every rule of §7.2 (the session cap and the week cap are checked during enumeration, the week cap against the state before each step and the week's running total; the ceiling, the minimum and the one-session rule on the finished schedule), and apply §7.5. Used only by tests and the speedup benchmark.
 
 ---
 

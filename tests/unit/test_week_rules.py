@@ -1,6 +1,6 @@
 """The week rules of spec §7.2.1 in all three searches, on hand-built instances, and the final pick (§7.5)."""
 import dataclasses, math, pytest
-from datetime import date
+from datetime import date, timedelta
 from toy_fixtures import HARD, MODEL, REST, tiny_problem
 from physio_fixtures import physio_inputs, tri_model
 from optimiser.model.toy import ToyEps, ToyWorkout
@@ -20,7 +20,7 @@ def rules_for(p, minimums=None, fractions=None, caps=None, tolerance=0.0):
     return WeekRules(min_week_units=minimums or {},
                      week_cap_fraction=tuple(fractions.get(d) for d in range(p.num_days)),
                      session_cap_minutes=tuple(caps.get(d) for d in range(p.num_days)),
-                     taper_steps=2, pick_tolerance=tolerance)
+                     pick_tolerance=tolerance)
 
 def with_rules(p, **kw):
     return dataclasses.replace(p, rules=rules_for(p, **kw))
@@ -45,7 +45,6 @@ def each_search(p):
     ({"week_cap_fraction": (-0.5, None, None)}, "week_cap_fraction"),
     ({"week_cap_fraction": (float("inf"), None, None)}, "week_cap_fraction"),
     ({"session_cap_minutes": ({"run": -15}, None, None)}, "session_cap_minutes"),
-    ({"taper_steps": 0}, "taper_steps"),
     ({"pick_tolerance": -0.01}, "pick_tolerance"),
     ({"pick_tolerance": float("nan")}, "pick_tolerance"),
 ])
@@ -259,7 +258,7 @@ def test_array_search_applies_the_minimum_and_the_week_cap_as_the_reference_does
         assert w.duration_min == 0 or week + w.duration_min <= limit
         capped = capped or week + 60 > limit                               # a bike session would be refused
         week += w.duration_min
-        state = p.model.step(state, p.start_date, w).next_state
+        state = p.model.step(state, p.start_date + timedelta(days=d), w).next_state
     assert week >= 180 and capped                                          # the minimum held, the cap bit
 
 def test_array_search_names_the_same_rule():

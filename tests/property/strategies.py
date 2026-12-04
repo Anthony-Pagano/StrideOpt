@@ -110,7 +110,7 @@ def week_rules(draw, start: date, num_days: int, sports: tuple[str, ...], max_mi
         if draw(st.integers(0, 2)) == 0 else None
         for _ in range(num_days))
     return WeekRules(min_week_units=minimums, week_cap_fraction=cap_fraction,
-                     session_cap_minutes=session_caps, taper_steps=draw(st.integers(1, 2)),
+                     session_cap_minutes=session_caps,
                      pick_tolerance=draw(st.sampled_from([0.0, 0.0, 0.005, 0.01, 0.05])))
 
 
@@ -131,3 +131,27 @@ def full_week_toy_problems_with_rules(draw) -> SearchProblem:
     rules = draw(week_rules(problem.start_date, problem.num_days, ("toy",),
                             max_min_units=min(6, problem.ceiling_units), fractions=(0.2, 0.5, 0.8, 1.0, 1.5)))
     return dataclasses.replace(problem, rules=rules)
+
+
+@st.composite
+def unreachable_goal_toy_problems(draw) -> SearchProblem:
+    """Toy problems with a goal no plan reaches and a pick tolerance up to 0.1, so the final pick within
+    the tolerance of the fastest decides every draw that has a plan. Rest and two to four workouts over
+    four to seven days give plans enough choice that the tolerance often changes the pick; half the
+    draws carry random week rules too."""
+    model = draw(toy_models())
+    workouts = (ToyWorkout("rest", 0, 0, 0),) + tuple(
+        ToyWorkout(f"w{i}", draw(st.integers(1, 6)) * 15, draw(st.integers(1, 5)), draw(st.integers(1, 6)))
+        for i in range(1, draw(st.integers(3, 5))))
+    num_days = draw(st.integers(4, 7))
+    start = date(2026, 1, 1) + timedelta(days=draw(st.integers(0, 364)))
+    tolerance = draw(st.sampled_from([0.0, 0.01, 0.02, 0.05, 0.1]) | st.floats(0.0, 0.1))
+    if draw(st.booleans()):
+        rules = draw(week_rules(start, num_days, ("toy",), max_min_units=4, fractions=(0.5, 0.8, 1.0, 1.5)))
+    else:
+        rules = WeekRules(min_week_units={}, week_cap_fraction=(None,) * num_days,
+                          session_cap_minutes=(None,) * num_days, pick_tolerance=0.0)
+    return SearchProblem(model=model, workouts=workouts, start_date=start, num_days=num_days,
+                         ceiling_minutes=draw(st.integers(120, 300)), goal_seconds=0,
+                         initial_state=model.initial_state(None, None),
+                         rules=dataclasses.replace(rules, pick_tolerance=tolerance))

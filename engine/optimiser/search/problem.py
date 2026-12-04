@@ -20,14 +20,12 @@ class WeekRules:
     `week_cap_fraction` and `session_cap_minutes` hold one entry per slot: `None`, or the fraction of
     the chronic weekly minutes of the state before the step that the week's total may not exceed (the
     cap is never below the week's minimum), or a session cap in minutes per sport (keyed by
-    `workout.sport`; a sport with no key is not capped). `taper_steps` records how many taper steps
-    the caller built the caps from (`taper_weeks`); the search does not read it. `pick_tolerance` is
-    the relative tolerance of the final pick when no plan reaches the goal (§7.5).
+    `workout.sport`; a sport with no key is not capped). `pick_tolerance` is the relative tolerance
+    of the final pick when no plan reaches the goal (§7.5).
     """
     min_week_units: Mapping[date, int]
     week_cap_fraction: tuple[float | None, ...]
     session_cap_minutes: tuple[Mapping[str, int] | None, ...]
-    taper_steps: int
     pick_tolerance: float
 
     def __post_init__(self) -> None:
@@ -45,8 +43,6 @@ class WeekRules:
                 if isinstance(cap, bool) or not isinstance(cap, int) or cap < 0:
                     raise ValueError(
                         f"session_cap_minutes must be non-negative integers, got {cap!r} for {sport!r}")
-        if isinstance(self.taper_steps, bool) or not isinstance(self.taper_steps, int) or self.taper_steps < 1:
-            raise ValueError(f"taper_steps must be an integer of at least 1, got {self.taper_steps!r}")
         t = self.pick_tolerance
         if isinstance(t, bool) or not isinstance(t, (int, float)) or not math.isfinite(t) or t < 0:
             raise ValueError(f"pick_tolerance must be finite and >= 0, got {t!r}")
