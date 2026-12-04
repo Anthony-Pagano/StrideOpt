@@ -60,7 +60,7 @@ PINNED: dict[str, Any] = {
     "acwr_max": 1.5,
     "acwr_soft": 1.3,
     "acwr_cost_weight": 1.0,
-    "acwr_floor": {"overall": 160, "legs": 120, "upper": 100},
+    "acwr_floor": {"overall": 240, "legs": 180, "upper": 150},
     "eps_fitness_minutes": {"swim": 1, "bike": 2, "run": 2},
     "eps_fatigue_boxes": {"overall": 15, "legs": 15, "upper": 5},
     "fitness_box_range_pct": {"slower": 5, "faster": 12},

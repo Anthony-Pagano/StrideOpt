@@ -114,6 +114,20 @@ def test_array_versions_equal_the_scalar_ones_bit_for_bit(name, data):
     assert [tuple(c[i] for c in columns) for i in range(rows)] == [m.chronic.steady_fatigue(s[:n]) for s in scalar]
 
 
+
+def test_a_gain_that_underflows_keeps_the_chronic_load_non_decreasing():
+    # at fitness 1000 the exponential gain exp(-1000 / 0.6) is 0: without the cap on the effective stimulus both coupled
+    # sports would be infinite, the solve would give NaN and the denominator would fall back to the floor
+    m = tri_model()
+    huge, fit = (1000.0, 1000.0, 1000.0), (1.0, 1.0, 1.0)
+    assert m.chronic.weekly_minutes(huge) >= m.chronic.weekly_minutes(fit)
+    steady_huge, steady_fit = m.chronic.steady_fatigue(huge), m.chronic.steady_fatigue(fit)
+    assert all(not math.isnan(x) and x >= y for x, y in zip(steady_huge, steady_fit))
+    rows = np.array([huge + (0.0,) * 3, fit + (0.0,) * 3])
+    assert m.chronic_weekly_minutes_batch(rows).tolist() == [m.chronic.weekly_minutes(huge), m.chronic.weekly_minutes(fit)]
+    columns = m.chronic.steady_fatigue_batch(rows[:, :3])
+    assert [tuple(c[i] for c in columns) for i in range(2)] == [steady_huge, steady_fit]
+
 def test_chronic_minutes_batch_checks_its_input():
     with pytest.raises(ValueError):
         tri_model().chronic_weekly_minutes_batch(np.zeros((2, 5)))
@@ -141,15 +155,15 @@ def test_steady_fatigue_of_the_example_triathlete_is_within_a_quarter_percent_of
 # ---- the ratio limit in step ------------------------------------------------------------------
 
 def test_the_ratio_limit_blocks_a_session_the_fatigue_caps_allow():
-    # a 0-hour athlete: the denominator is the floor (160 overall). Overall fatigue 260 decays to 225.4 overnight, and a
-    # 60-min easy ride adds 36: 261.4 / 160 = 1.63 > 1.5, far below the 900 cap.
+    # a 0-hour athlete: the denominator is the floor (240 overall). Overall fatigue 400 decays to 346.8 overnight, and a
+    # 60-min easy ride adds 36: 382.8 / 240 = 1.59 > 1.5, far below the 900 cap.
     m, unlimited = zero_hours_model(), zero_hours_model(**NO_LIMIT)
-    state = (0.0, 0.0, 0.0, 260.0, 0.0, 0.0)
+    state = (0.0, 0.0, 0.0, 400.0, 0.0, 0.0)
     ride = CAT.by_id("bike_easy_60")
     assert not m.step(state, DAY, ride).feasible
     assert unlimited.step(state, DAY, ride).feasible
     assert m.step(state, DAY, CAT.by_id("rest")).feasible          # rest is always feasible
-    assert m.step((0.0, 0.0, 0.0, 200.0, 0.0, 0.0), DAY, ride).feasible     # 209.4 / 160 = 1.31
+    assert m.step((0.0, 0.0, 0.0, 300.0, 0.0, 0.0), DAY, ride).feasible     # 296.1 / 240 = 1.23
 
 
 def test_a_fitter_athlete_may_carry_more_fatigue():
@@ -157,8 +171,8 @@ def test_a_fitter_athlete_may_carry_more_fatigue():
     m = tri_model()
     fit = m.initial_state()[:3]
     steady = m.chronic.steady_fatigue(fit)
-    assert steady[0] > 160
-    assert m.step(fit + (260.0, 0.0, 0.0), DAY, CAT.by_id("bike_easy_60")).feasible
+    assert steady[0] > PINNED["acwr_floor"]["overall"]
+    assert m.step(fit + (400.0, 0.0, 0.0), DAY, CAT.by_id("bike_easy_60")).feasible
 
 
 def test_the_floor_keeps_every_first_session_of_a_0_hour_athlete():
@@ -173,11 +187,11 @@ def test_the_floor_keeps_every_first_session_of_a_0_hour_athlete():
 
 def test_the_soft_cost_above_1_3():
     # a 0-hour athlete, so each ratio is the fatigue after the day over the floor; rest pays it too (the fatigue is
-    # experienced): a ride from 200 / 150 ends at 1.31 / 1.32, a rest day from 250 at 1.35 overall
+    # experienced): a ride from 340 / 240 ends at 1.38 / 1.29, a rest day from 380 at 1.37 overall
     weight = PINNED["acwr_cost_weight"]
     m, without = zero_hours_model(), zero_hours_model(acwr_cost_weight=0.0)
-    for state, w in (((0.0, 0.0, 0.0, 200.0, 150.0, 0.0), CAT.by_id("bike_easy_60")),
-                     ((0.0, 0.0, 0.0, 250.0, 0.0, 0.0), CAT.by_id("rest"))):
+    for state, w in (((0.0, 0.0, 0.0, 340.0, 240.0, 0.0), CAT.by_id("bike_easy_60")),
+                     ((0.0, 0.0, 0.0, 380.0, 0.0, 0.0), CAT.by_id("rest"))):
         r, base = m.step(state, DAY, w), without.step(state, DAY, w)
         assert r.next_state == base.next_state
         floors = PINNED["acwr_floor"]
@@ -195,8 +209,9 @@ def test_no_soft_cost_below_1_3():
 
 def test_step_batch_decides_the_ratio_like_step():
     m = zero_hours_model()
-    states = np.array([[0.0, 0.0, 0.0, x, y, 0.0] for x in (150.0, 200.0, 235.0, 236.0, 260.0)
-                       for y in (0.0, 140.0, 160.0)])
+    # overall 373.0 ends a ride at 359.4 / 240 = 1.497, 374.5 at 360.6 / 240 = 1.503
+    states = np.array([[0.0, 0.0, 0.0, x, y, 0.0] for x in (150.0, 300.0, 373.0, 374.5, 400.0)
+                       for y in (0.0, 200.0, 230.0)])
     for wid in ("bike_easy_60", "run_easy_45", "rest", "brick_90"):
         w = CAT.by_id(wid)
         feasible, nxt, costs = m.step_batch(states, w)

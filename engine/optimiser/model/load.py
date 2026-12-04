@@ -26,6 +26,10 @@ from optimiser.model.response import GainCurve
 
 _DAYS_PER_WEEK = 7
 _MINUTES_PER_HOUR = 60.0
+# The effective stimulus is capped here. Where the gain underflows to 0 the inversion gives +inf, and two
+# infinite stimuli in a coupled pair would solve to inf − inf = NaN, so the floor would be picked and the
+# denominator would drop. The cap is non-decreasing, and the solve and the sums stay finite under it.
+_MAX_EFFECTIVE = 1e300
 
 
 class ChronicLoad:
@@ -78,7 +82,8 @@ class ChronicLoad:
         for f, keep, curve in zip(fitness, self._keep, self._curves):
             if f > 0.0:
                 g = curve.gain(1.0, f)                  # gain per unit of stimulus at f
-                out.append(f * keep / g if g > 0.0 else math.inf)
+                e = f * keep / g if g > 0.0 else math.inf
+                out.append(e if e < _MAX_EFFECTIVE else _MAX_EFFECTIVE)
             else:
                 out.append(0.0)
         return out
@@ -125,6 +130,7 @@ class ChronicLoad:
                 f = fitness[:, i]
                 g = curve.gain_batch(1.0, f)
                 e = np.where(g > 0.0, f * keep / g, np.inf)
+                e = np.where(e < _MAX_EFFECTIVE, e, _MAX_EFFECTIVE)
                 out.append(np.where(f > 0.0, e, 0.0))
         return out
 

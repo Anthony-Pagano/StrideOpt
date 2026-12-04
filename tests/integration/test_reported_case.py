@@ -88,21 +88,20 @@ def test_the_reported_plan_trains_well_beyond_the_reported_fault(plan):
     """A floor under the plan at the API's scale, so a slide back towards the reported fault (one easy 30-minute
     run a week, and a predicted finish no better than resting) fails here, not only in the three-sessions check below.
 
-    Measured at scale 2 with the acute:chronic limit (2026-12-04, decision TL-5): 5.50 sessions per full week, 74.75
-    hours over the block, a predicted 6:12:30 (22349.7 s) against a starting estimate of 6:37:47 (23866.8 s), i.e. 25.3
+    Measured at scale 2 with the acute:chronic limit (2026-12-04, decision TL-5): 6.29 sessions per full week, 116.75
+    hours over the block, a predicted 6:02:31 (21751.4 s) against a starting estimate of 6:37:47 (23866.8 s), i.e. 35.3
     minutes faster, and sessions in four sports (swim, bike, run, brick). Before the limit (2026-12-03): 5.64 sessions,
-    116.75 hours, 6:03:13 (21792.7 s), 34.6 minutes faster; the floors were 100 hours and 30 minutes. At scale 4,
-    when this test was written (decision RS-8): 2.93 sessions, 48.5 hours, 6:12:54 (22374.0 s), 24.9 minutes faster,
-    and no swims.
+    116.75 hours, 6:03:13 (21792.7 s), 34.6 minutes faster. At scale 4, when this test was written (decision RS-8):
+    2.93 sessions, 48.5 hours, 6:12:54 (22374.0 s), 24.9 minutes faster, and no swims.
     """
     assert mean_sessions_per_full_week(plan) >= 5
-    assert sum(day.duration_min for day in plan.days) / 60 >= 65
-    assert plan.baseline_finish_seconds - plan.predicted_finish_seconds >= 20 * 60
+    assert sum(day.duration_min for day in plan.days) / 60 >= 100
+    assert plan.baseline_finish_seconds - plan.predicted_finish_seconds >= 30 * 60
     assert len({day.sport for day in plan.days if day.sport != "rest"}) >= 3
 
 
 def test_the_reported_case_averages_three_sessions_a_week(plan):
-    # acceptance 8, first half. Measured 5.50 at scale 2 with the acute:chronic limit (5.64 before it, and 4.50 at
+    # acceptance 8, first half. Measured 6.29 at scale 2 with the acute:chronic limit (5.64 before it, and 4.50 at
     # scale 1); it failed at scale 4 (2.93, ε-mode under-training, decision M3-16) and was a strict expected failure
     # until the API's default became 2 (RS-8).
     assert mean_sessions_per_full_week(plan) >= 3
