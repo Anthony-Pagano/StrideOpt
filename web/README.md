@@ -91,13 +91,9 @@ The unit tests that need known round numbers (a 7:00 goal, 2 minutes under or 3 
 
 ## Deploying on Vercel
 
-The site is two Vercel projects from this repository: this web app and the API (its own steps are in `api/README.md`, "Deploying the API on Vercel"). Deploy the API project first, since the web build needs its URL.
+The site is two Vercel projects from this repository: this web app and the API. The owner's steps for both, in order, are in [`docs/deploying.md`](../docs/deploying.md); deploy the API project first, since the web build needs its URL.
 
-`vercel.json` in this folder builds the live site as a static single-page app: `npm ci`, then `npm run build:live` (sync mode; neither the mock nor its precomputed plans are in the bundle, and the demo banner never shows), serving `dist/`, with a rewrite that sends every path except `/assets/…` and `/mockServiceWorker.js` to `index.html`, so a deep link such as `/plans/<id>` loads the app (the exception for the mock's service worker is no longer needed and does no harm). Settings in the web project:
-
-1. **Root Directory**: `web`.
-2. **Environment Variables**: `VITE_API_BASE_URL` = the API project's URL, such as `https://<api-project>.vercel.app` (no trailing slash needed). It is read at build time, so after setting or changing it, **redeploy** the web project. If it is unset, the build fails with "VITE_API_BASE_URL is not set…" rather than shipping a site that calls `localhost`.
-3. The API project must allow the web app's origin: its `STRIDEOPT_CORS_ORIGINS` is the web project's URL (`https://stride-opt.vercel.app`).
+`vercel.json` in this folder builds the live site as a static single-page app: `npm ci`, then `npm run build:live` (sync mode; neither the mock nor its precomputed plans are in the bundle, and the demo banner never shows), serving `dist/`, with a rewrite that sends every path except `/assets/…` and `/mockServiceWorker.js` to `index.html`, so a deep link such as `/plans/<id>` loads the app (the exception for the mock's service worker is no longer needed and does no harm). The project's root directory is `web`, and `VITE_API_BASE_URL` is the API project's URL; it is read at build time, and if it is unset the build fails with "VITE_API_BASE_URL is not set…" rather than shipping a site that calls `localhost`.
 
 To check the live build locally (any URL works for the build itself):
 
@@ -106,7 +102,7 @@ VITE_API_BASE_URL=http://localhost:8000 npm run build:live
 npx vite preview --port 4173
 ```
 
-with the API running on port 8000 and allowing that origin (`STRIDEOPT_CORS_ORIGINS=http://localhost:4173`). `vite preview` falls back to `index.html` for unknown paths as the rewrite does. `npm run build:demo` still builds the demo of precomputed plans, for local use.
+with the API running on port 8000 and allowing that origin (`STRIDEOPT_CORS_ORIGINS=http://localhost:4173`); `scripts/check_live_stack.sh` at the repository root does all of this on free ports and runs a plan through it in a real browser. `vite preview` falls back to `index.html` for unknown paths as the rewrite does. `npm run build:demo` still builds the demo of precomputed plans, for local use.
 
 ## The race's field
 

@@ -78,7 +78,8 @@ The two caps bound how long one plan can take on a public deployment: a valid 52
 the caps is given under "eps_scale and speed". A profile beyond a cap gets 422
 `{"detail": "blocks longer than 24 weeks are not available on this deployment", "field": "block_weeks"}` or
 `{"detail": "weekly hours above 20 are not available on this deployment", "field": "weekly_hours"}`, after the
-usual profile checks; `field` names the input refused, and no other 422 carries it. `STRIDEOPT_MAX_BLOCK_WEEKS` must be a whole number.
+usual profile checks; `field` names the input refused, and no other 422 carries it. `STRIDEOPT_MAX_BLOCK_WEEKS`
+must be a whole number.
 
 A non-numeric value or one that is 0 or less stops startup with a message naming the variable; so does a
 `STRIDEOPT_MODE` other than `server` or `serverless`.
@@ -172,19 +173,9 @@ builds the app in serverless mode whatever `STRIDEOPT_MODE` says. `vercel.json` 
 `maxDuration` 300 s and keeps `web/`, `tests/`, `benchmarks/`, `docs/`, `data/`, `scripts/`, `cli/` and `.github/`
 out of its bundle; `engine/` (with its YAML config, catalogue JSON and fixture parameters) and `api/` stay in.
 
-1. In Vercel, **Add New… → Project**, import this repository, and leave **Root Directory** as the repository
-   root (`./`). **Framework Preset** should read FastAPI (detected from `pyproject.toml`); with it, the files in
-   `api/` are not turned into separate functions.
-2. Under **Environment Variables** add `STRIDEOPT_MODE=serverless` and
-   `STRIDEOPT_CORS_ORIGINS=https://stride-opt.vercel.app`, then deploy.
-3. Rate limit the planner. In the API project's Firewall settings, add a rate-limit rule (Vercel's labels may
-   differ from these): requests whose path is `/api/plans/run` and method is `POST`; at most 5 requests per IP
-   per 10 minutes; action: rate limit, answering 429. Save and publish the rule.
-4. Check it: `curl https://<api-project>.vercel.app/api/health` answers `{"status":"ok"}`, and
-   `curl https://<api-project>.vercel.app/api/events` lists the four generic races (the first request after an
-   idle spell also builds the events database, a few seconds).
-5. After the first deploy, check the deployment's **Functions** list: it should show one function (the FastAPI
-   app, `api/vercel_app.py`), not one per file in `api/`.
+The owner's steps, in order (the API project, its rate-limit rule, then the web project), what success looks like
+at each, and what to do when a check fails, are in [`docs/deploying.md`](../docs/deploying.md).
+`scripts/check_live_stack.sh` runs this entrypoint locally with a live build of the web app, end to end.
 
 ## Dependencies
 
