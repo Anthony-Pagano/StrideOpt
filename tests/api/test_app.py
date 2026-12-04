@@ -1,3 +1,4 @@
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -37,7 +38,24 @@ def test_settings_defaults():
         job_timeout_s=600.0,
         eps_scale=2.0,
         cors_origins=("http://localhost:5173",),
+        mode="server",
+        run_timeout_s=240.0,
+        run_queue_s=30.0,
     )
+
+
+def test_serverless_settings_put_the_events_db_in_the_temp_directory():
+    s = Settings.from_env({"STRIDEOPT_MODE": "serverless"})
+    assert s.mode == "serverless"
+    assert s.events_db.parent == Path(tempfile.gettempdir())
+    assert s.run_timeout_s == 240.0 and s.run_queue_s == 30.0
+    explicit = Settings.from_env({"STRIDEOPT_MODE": "serverless", "STRIDEOPT_EVENTS_DB": "x.db"})
+    assert explicit.events_db == Path("x.db")
+
+
+def test_run_settings_from_env():
+    s = Settings.from_env({"STRIDEOPT_RUN_TIMEOUT_S": "100", "STRIDEOPT_RUN_QUEUE_S": "5.5"})
+    assert s.run_timeout_s == 100.0 and s.run_queue_s == 5.5
 
 
 @pytest.mark.parametrize(
@@ -46,6 +64,11 @@ def test_settings_defaults():
         ("STRIDEOPT_MAX_WORKERS", "0"),
         ("STRIDEOPT_JOB_TIMEOUT_S", "abc"),
         ("STRIDEOPT_EPS_SCALE", "-1"),
+        ("STRIDEOPT_MODE", "lambda"),
+        ("STRIDEOPT_MODE", ""),
+        ("STRIDEOPT_RUN_TIMEOUT_S", "0"),
+        ("STRIDEOPT_RUN_TIMEOUT_S", "soon"),
+        ("STRIDEOPT_RUN_QUEUE_S", "-3"),
     ],
 )
 def test_settings_rejects_bad_values(name, value):
@@ -95,3 +118,20 @@ def test_openapi_declares_export_media_types(client):
     ics = paths["/api/plans/{job_id}/export.ics"]["get"]["responses"]["200"]["content"]
     assert list(csv) == ["text/csv"]
     assert list(ics) == ["text/calendar"]
+    csv = paths["/api/exports/plan.csv"]["post"]["responses"]["200"]["content"]
+    ics = paths["/api/exports/plan.ics"]["post"]["responses"]["200"]["content"]
+    assert list(csv) == ["text/csv"]
+    assert list(ics) == ["text/calendar"]
+
+
+@pytest.mark.parametrize("path", ["/api/plans/run", "/api/exports/plan.csv", "/api/exports/plan.ics"])
+def test_cors_preflight_for_a_json_post(client, path):
+    r = client.options(path, headers={
+        "Origin": "http://localhost:5173",
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type",
+    })
+    assert r.status_code == 200
+    assert r.headers["access-control-allow-origin"] == "http://localhost:5173"
+    assert "POST" in r.headers["access-control-allow-methods"]
+    assert "content-type" in r.headers["access-control-allow-headers"].lower()

@@ -185,3 +185,71 @@ def test_export_404_and_409(done_client, ext):
     r = c.get(f"/api/plans/{failed}/export.{ext}")
     assert r.status_code == 409
     assert r.json() == {"detail": "plan is not ready: status is failed"}
+
+
+def without_uid_and_stamp(ics: str) -> list[str]:
+    return [line for line in unfold(ics) if not line.startswith(("UID:", "DTSTAMP:"))]
+
+
+def test_posted_exports_equal_the_job_exports(done_client):
+    c, job_id, _ = done_client
+    result = c.get(f"/api/plans/{job_id}").json()["result"]
+
+    job_csv = c.get(f"/api/plans/{job_id}/export.csv")
+    posted_csv = c.post("/api/exports/plan.csv", json=result)
+    assert posted_csv.status_code == 200
+    assert posted_csv.headers["content-type"] == "text/csv; charset=utf-8"
+    assert posted_csv.headers["content-disposition"] == (
+        'attachment; filename="strideopt-plan.csv"'
+    )
+    assert posted_csv.content == job_csv.content
+
+    job_ics = c.get(f"/api/plans/{job_id}/export.ics")
+    before = datetime.now(timezone.utc).replace(microsecond=0)
+    posted_ics = c.post("/api/exports/plan.ics", json=result)
+    after = datetime.now(timezone.utc)
+    assert posted_ics.status_code == 200
+    assert posted_ics.headers["content-type"] == "text/calendar; charset=utf-8"
+    assert posted_ics.headers["content-disposition"] == (
+        'attachment; filename="strideopt-plan.ics"'
+    )
+    assert without_uid_and_stamp(posted_ics.text) == without_uid_and_stamp(job_ics.text)
+    stamps = {line for line in unfold(posted_ics.text) if line.startswith("DTSTAMP:")}
+    assert len(stamps) == 1
+    stamp = datetime.strptime(stamps.pop(), "DTSTAMP:%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+    assert before <= stamp <= after
+
+
+def uids(ics: str) -> list[str]:
+    return [line for line in unfold(ics) if line.startswith("UID:")]
+
+
+def test_posted_ics_uids_come_from_the_plan(done_client):
+    c, job_id, _ = done_client
+    result = c.get(f"/api/plans/{job_id}").json()["result"]
+    first = uids(c.post("/api/exports/plan.ics", json=result).text)
+    assert first and len(set(first)) == len(first)
+    # Key order does not change the plan, so it does not change the uids.
+    reordered = dict(reversed(list(result.items())))
+    assert uids(c.post("/api/exports/plan.ics", json=reordered).text) == first
+    changed = {**result, "goal_seconds": result["goal_seconds"] + 1}
+    other = uids(c.post("/api/exports/plan.ics", json=changed).text)
+    assert other and set(other).isdisjoint(first)
+
+
+@pytest.mark.parametrize("ext", ["csv", "ics"])
+def test_posted_export_of_a_malformed_plan_is_a_422(done_client, ext):
+    c, job_id, _ = done_client
+    result = c.get(f"/api/plans/{job_id}").json()["result"]
+    del result["days"]
+    r = c.post(f"/api/exports/plan.{ext}", json=result)
+    assert r.status_code == 422
+    assert isinstance(r.json()["detail"], str) and "days" in r.json()["detail"]
+    r = c.post(f"/api/exports/plan.{ext}", json={**result, "days": [], "extra": 1})
+    assert r.status_code == 422
+    assert "extra" in r.json()["detail"]
+    r = c.post(
+        f"/api/exports/plan.{ext}", content=b"[", headers={"content-type": "application/json"}
+    )
+    assert r.status_code == 422
+    assert r.json() == {"detail": "request body is not valid JSON"}

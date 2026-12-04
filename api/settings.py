@@ -3,9 +3,14 @@
 from __future__ import annotations
 
 import os
+import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal, cast
+
+Mode = Literal["server", "serverless"]
+MODES: tuple[Mode, ...] = ("server", "serverless")
 
 
 class SettingsError(ValueError):
@@ -26,6 +31,13 @@ def _number(env: Mapping[str, str], name: str, default: float, *, integer: bool 
     return value
 
 
+def _mode(env: Mapping[str, str]) -> Mode:
+    raw = env.get("STRIDEOPT_MODE", "server")
+    if raw not in MODES:
+        raise SettingsError(f"STRIDEOPT_MODE must be 'server' or 'serverless', got {raw!r}")
+    return cast(Mode, raw)
+
+
 @dataclass(frozen=True)
 class Settings:
     events_db: Path = Path("data/events.sqlite3")
@@ -34,12 +46,24 @@ class Settings:
     job_timeout_s: float = 600.0
     eps_scale: float = 2.0
     cors_origins: tuple[str, ...] = ("http://localhost:5173",)
+    # "server": jobs in a process pool (one long-running process). "serverless": no pool and
+    # no job store; plans are made inside POST /api/plans/run.
+    mode: Mode = "server"
+    run_timeout_s: float = 240.0
+    run_queue_s: float = 30.0
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] = os.environ) -> Settings:
         origins = env.get("STRIDEOPT_CORS_ORIGINS")
+        mode = _mode(env)
+        # A serverless instance has no data/ directory of its own; its disk is temporary.
+        default_events_db = (
+            Path(tempfile.gettempdir()) / "strideopt-events.sqlite3"
+            if mode == "serverless"
+            else Path("data/events.sqlite3")
+        )
         return cls(
-            events_db=Path(env.get("STRIDEOPT_EVENTS_DB", "data/events.sqlite3")),
+            events_db=Path(env.get("STRIDEOPT_EVENTS_DB", default_events_db)),
             jobs_db=Path(env.get("STRIDEOPT_JOBS_DB", "data/jobs.sqlite3")),
             max_workers=int(_number(env, "STRIDEOPT_MAX_WORKERS", 2, integer=True)),
             job_timeout_s=float(_number(env, "STRIDEOPT_JOB_TIMEOUT_S", 600.0)),
@@ -49,4 +73,7 @@ class Settings:
                 if origins is not None
                 else ("http://localhost:5173",)
             ),
+            mode=mode,
+            run_timeout_s=float(_number(env, "STRIDEOPT_RUN_TIMEOUT_S", 240.0)),
+            run_queue_s=float(_number(env, "STRIDEOPT_RUN_QUEUE_S", 30.0)),
         )

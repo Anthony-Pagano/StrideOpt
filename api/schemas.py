@@ -126,6 +126,13 @@ class PlanResultOut(_Model):
     field: FieldUsedOut | None = None  # None for a plan stored before the field was recorded
 
 
+class PlanRunOut(_Model):
+    """A plan made inside the request (POST /api/plans/run)."""
+
+    goal_event_id: str
+    result: PlanResultOut
+
+
 class JobStatusOut(_Model):
     job_id: str
     goal_event_id: str

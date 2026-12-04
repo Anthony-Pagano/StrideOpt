@@ -30,6 +30,10 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["engine/optimiser", "cli"]
 
+# Vercel's Python runtime loads the API from here (see api/README.md, "Deploying the API on Vercel").
+[tool.vercel]
+entrypoint = "api.vercel_app:app"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["tests"]
