@@ -67,7 +67,7 @@ def plan_with_deadline(
         with Session(engine) as session:
             return make_plan(
                 profile, session, config, catalogue,
-                mode="eps", eps_scale=eps_scale, progress=cb,
+                mode="eps", eps_scale=eps_scale, progress=cb, deadline=deadline,
             )
     finally:
         engine.dispose()

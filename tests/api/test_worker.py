@@ -14,6 +14,8 @@ from api.main import job_done_callback
 from api.mapping import to_http_result
 from api.settings import Settings
 from optimiser.config.loader import load_config
+from optimiser.catalogue.schema import load_catalogue
+from optimiser.profile.schema import Profile
 from optimiser.planning.result import PlanResult
 from optimiser.search.problem import NoFeasibleSchedule
 
@@ -64,7 +66,21 @@ def test_progress_is_reported_per_day(store, settings, monkeypatch):
 
     monkeypatch.setattr(JobStore, "set_progress", rec)
     worker.run_job(new_job(store), settings)
-    assert seen == pytest.approx([i / 7 for i in range(1, 8)])
+    # ε plans report over 2 * D layers: the cheapest run's D, then the fittest run's (this goal is missed)
+    assert seen == pytest.approx([i / 14 for i in range(1, 15)])
+
+
+def test_plan_with_deadline_passes_its_deadline_to_make_plan(monkeypatch):
+    seen = {}
+    def fake(*args, **kwargs):
+        seen.update(kwargs)
+        raise RuntimeError("stop")
+    monkeypatch.setattr(worker, "make_plan", fake)
+    before = time.monotonic()
+    with pytest.raises(RuntimeError):
+        worker.plan_with_deadline(Profile.model_validate_json(engine_profile_json()), fixture_db_path(),
+                                  load_config(), load_catalogue(), eps_scale=8.0, timeout_s=30.0)
+    assert seen["deadline"] == pytest.approx(before + 30.0, abs=1.0)
 
 
 def test_timeout(store, settings):

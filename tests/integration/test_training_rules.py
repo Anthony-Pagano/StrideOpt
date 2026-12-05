@@ -155,7 +155,7 @@ def test_a_high_volume_athlete_meets_the_capped_minimum_and_the_ratio_in_week_on
 
 
 @pytest.mark.parametrize("body, first, minimum, hours", [
-    (TRIATHLETE_28H, 1080, 1140, 286.5),
+    (TRIATHLETE_28H, 1080, 1140, 291.0),
     (RUNNER_24H, 960, 975, 245.25),
 ], ids=["70.3 at 28 h", "marathon at 24 h"])
 def test_a_minimum_the_start_cannot_reach_is_lowered_in_week_one(body, first, minimum, hours):
@@ -164,7 +164,8 @@ def test_a_minimum_the_start_cannot_reach_is_lowered_in_week_one(body, first, mi
     Week 1's minimum is lowered to what a feasible schedule from the start reaches (decision TL-9); before that there
     was no plan. Measured with the pick tolerance at 0: 286.5 h (18, then 19 h a week, 11.75 and 9.75 in the taper,
     predicted 5:45:59, 20758.6 s) and 245.25 h (16, then 16.25 h a week, 4:15:22, 15322.0 s), at about 2 s and 0.3 s;
-    with the 1 % pick (TL-9's measurement) 286 h and 5:47:56 (20876.3 s), the runner's plan the same."""
+    with the 1 % pick (TL-9's measurement) 286 h and 5:47:56 (20876.3 s), the runner's plan the same. With the second,
+    fittest run (2026-12-06) the triathlete's plan has 291 h (it was 286.5 h from the cheapest-per-box search alone)."""
     result, problem, model = _plan(body)
     check_rules(result, problem, model)
     assert problem.rules.min_week_units[date(2027, 1, 4)] * 15 == first
@@ -277,3 +278,22 @@ def test_race_eve_has_no_minimum_at_or_above_the_beginner_floor(name):
     assert problem.rules.week_cap_floor_units[race_eve] > 0           # a session there stays allowed
     assert problem.rules.min_week_units[date(2027, 4, 12)] > 0        # the race step's full week keeps its minimum
     assert any(d.duration_min > 0 for d in result.days)
+
+
+def test_a_runner_from_zero_trains_every_full_week():
+    """The spike (design "The spike"): a runner with no recent training and a 15 h ceiling, whose goal the cheapest
+    search cannot reach, got 1-3 runs a week and 13,931.1 s from the cheapest-per-box search alone; the second,
+    fittest run trains 6-7 runs every full week before the taper."""
+    body = {"goal_event_id": "synthetic-marathon", "goal_time_seconds": 12600, "block_start_date": "2027-01-04",
+            "race_date": "2027-04-25", "weekly_hours_ceiling": 15, "gender": "M", "age_group": "30-34",
+            "benchmarks": {"run": {"ten_k_seconds": 2820}}, "recent_weekly_hours": {"swim": 0, "bike": 0, "run": 0}}
+    result, problem, _ = _plan(body)
+    taper = {w.monday for w in taper_weeks(problem.start_date, date(2027, 4, 25), 2)}
+    sessions: dict[date, int] = {}
+    for day in result.days:
+        monday = monday_of(day.date)
+        sessions[monday] = sessions.get(monday, 0) + (day.duration_min > 0)
+    full = [m for m in sessions if m not in taper and m >= problem.start_date]
+    assert len(full) >= 12
+    assert all(sessions[m] >= 3 for m in full), sessions
+    assert result.predicted_finish_seconds < 13931.1

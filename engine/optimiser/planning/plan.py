@@ -21,9 +21,9 @@ from optimiser.planning.result import (
 from optimiser.profile.prepare import PlanInputs, prepare_inputs
 from optimiser.profile.schema import Profile
 from optimiser.profile.targets import absolute_segments
-from optimiser.model.batch import BatchModel, EpsTooFine
-from optimiser.search.batch import solve_batch
+from optimiser.model.batch import BatchModel
 from optimiser.search.dp import solve
+from optimiser.search.two_runs import solve_eps_two_runs
 from optimiser.search.problem import (
     NoFeasibleSchedule, SearchProblem, SearchResult, TaperWeek, WeekRules, monday_of,
     taper_weeks, weekly_minutes)
@@ -268,7 +268,7 @@ def replay(model: PhysioModelV1, problem: SearchProblem,
 def make_plan(profile: Profile, session: Session, config: Config, catalogue: Catalogue, *,
               mode: Literal["eps", "exact"] = "eps", eps_scale: float = 1.0,
               progress: Callable[[int, int], None] | None = None,
-              use_batch: bool = True) -> PlanResult:
+              use_batch: bool = True, deadline: float | None = None) -> PlanResult:
     _check_options(mode, eps_scale)
     max_retries = _eps_retries(config)
     inputs = prepare_inputs(profile, session, config, catalogue)
@@ -277,7 +277,8 @@ def make_plan(profile: Profile, session: Session, config: Config, catalogue: Cat
     if mode == "exact":
         result, scale, retries = solve(problem, "exact", None, progress), None, 0
     else:
-        result, scale, retries = _solve_eps(problem, model, eps_scale, max_retries, progress, use_batch)
+        result, scale, retries = _solve_eps(problem, model, eps_scale, max_retries, progress, use_batch,
+                                           deadline)
     final_state = _checked_replay(model, problem, result)
     field = field_used(session, inputs.distributions)
     return _assemble(inputs, model, problem, result, final_state, config, catalogue, scale, retries,
@@ -311,36 +312,28 @@ def _eps_retries(config: Config) -> int:
 
 
 def _solve_eps(problem: SearchProblem, model: PhysioModelV1, scale: float, max_retries: int,
-               progress: Progress | None, use_batch: bool = True) -> tuple[SearchResult, float, int]:
+               progress: Progress | None, use_batch: bool = True,
+               deadline: float | None = None) -> tuple[SearchResult, float, int]:
     """Search in eps mode, halving the scale after each NoFeasibleSchedule a finer eps might avoid (not one
     whose refusal does not depend on the state, `NoFeasibleSchedule.state_free`: the searches' check
     before the first day, `check_state_free_rules`, a rule in `STATE_FREE_RULES`, or the one-session rule
     in the block's first week, where every mode has only the partial plan that rests from the start).
 
-    Each attempt uses the batch search when the model supports it, and the reference search when the
-    batch search refuses that attempt's eps as too fine for its group key (EpsTooFine).
+    Each attempt is `solve_eps_two_runs`: today's search, then (if its plan misses the goal) the fittest
+    search under `deadline`; it uses the batch search when the model supports it, and the reference
+    search when the batch search refuses that attempt's eps as too fine for its group key (EpsTooFine).
     """
     retries = 0
     batch = use_batch and isinstance(model, BatchModel)
     while True:
         eps = model.default_eps(scale)
         try:
-            return _solve_eps_once(problem, eps, progress, batch), scale, retries
+            return solve_eps_two_runs(problem, eps, progress, batch=batch, deadline=deadline), scale, retries
         except NoFeasibleSchedule as exc:
             if retries >= max_retries or exc.state_free:      # no finer eps can help
                 raise
         retries += 1
         scale /= 2
-
-
-def _solve_eps_once(problem: SearchProblem, eps: object, progress: Progress | None,
-                    batch: bool) -> SearchResult:
-    if batch:
-        try:
-            return solve_batch(problem, eps, progress)
-        except EpsTooFine:
-            pass                    # the reference search keys boxes by tuple and has no such limit
-    return solve(problem, "eps", eps, progress)
 
 
 def _checked_replay(model: PhysioModelV1, problem: SearchProblem, result: SearchResult) -> PhysioState:
@@ -374,7 +367,9 @@ def _assemble(inputs: PlanInputs, model: PhysioModelV1, problem: SearchProblem, 
         model_provenance=_provenance(config, catalogue),
         search_meta=SearchSummary(mode=result.meta.mode, eps=result.meta.eps, eps_scale=scale,
                                   retries=retries, layers=result.meta.layers,
-                                  max_labels=result.meta.max_labels, runtime_s=result.meta.runtime_s),
+                                  max_labels=result.meta.max_labels, runtime_s=result.meta.runtime_s,
+                                  kept=result.meta.keep, runs=result.meta.runs,
+                                  second_run_cut=result.meta.second_run_cut),
         field=field,
     )
 

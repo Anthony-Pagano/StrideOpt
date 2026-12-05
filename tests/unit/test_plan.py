@@ -4,6 +4,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from sqlalchemy.orm import Session
 import optimiser.planning.plan as plan_module
+import optimiser.search.two_runs as engine_module     # where the eps searches are called from
 from optimiser.catalogue.schema import Catalogue, load_catalogue
 from optimiser.config.loader import ConfigError
 from optimiser.events.db import SYNTHETIC_SOURCE, open_db, upsert_event, write_distribution
@@ -88,34 +89,35 @@ def test_marathon_plan_has_one_split():
     assert list(r.predicted_splits) == ["run"] and {d.sport for d in r.days} <= {"rest", "run"}
 
 def test_eps_mode_retries_with_a_finer_eps(monkeypatch):
-    real, scales = plan_module.solve_batch, []
-    def flaky(problem, eps, progress=None):
-        scales.append(eps.fitness[0][2])
-        if len(scales) == 1:
+    real, scales = engine_module.solve_batch, []
+    def flaky(problem, eps, progress=None, keep="cheapest"):
+        if keep == "cheapest":
+            scales.append(eps.fitness[0][2])
+        if len(scales) == 1:                                 # both runs of the first attempt are refused
             raise NoFeasibleSchedule("merged away")
-        return real(problem, eps, progress)
-    monkeypatch.setattr(plan_module, "solve_batch", flaky)
+        return real(problem, eps, progress, keep=keep)
+    monkeypatch.setattr(engine_module, "solve_batch", flaky)
     r = plan(3, SMALL, eps_scale=2.0)
     assert (r.search_meta.retries, r.search_meta.eps_scale) == (1, 1.0)
     assert scales[1] == pytest.approx(scales[0] / 2)
 
 def test_eps_mode_gives_up_after_the_configured_retries(monkeypatch):
     calls = []
-    def never(problem, eps, progress=None):
-        calls.append(1)
+    def never(problem, eps, progress=None, keep="cheapest"):
+        calls.append(keep)
         raise NoFeasibleSchedule("still nothing")
-    monkeypatch.setattr(plan_module, "solve_batch", never)
+    monkeypatch.setattr(engine_module, "solve_batch", never)
     with pytest.raises(NoFeasibleSchedule, match="still nothing"):
         plan(3, SMALL)
-    assert len(calls) == 3                                   # the first attempt + search_eps_retries (2)
+    assert calls == (["cheapest", "fittest"] * 3)             # the first attempt + search_eps_retries (2), two runs each
 
 def test_eps_mode_does_not_retry_when_no_eps_can_help(monkeypatch):
     # a session cap that refuses every workout does not depend on the state: no finer eps changes it (TL-14)
     calls = []
-    def capped(problem, eps, progress=None):
+    def capped(problem, eps, progress=None, keep="cheapest"):
         calls.append(1)
         raise NoFeasibleSchedule("the late long-session cap", "session_cap")
-    monkeypatch.setattr(plan_module, "solve_batch", capped)
+    monkeypatch.setattr(engine_module, "solve_batch", capped)
     with pytest.raises(NoFeasibleSchedule, match="long-session cap"):
         plan(3, SMALL)
     assert len(calls) == 1
@@ -125,13 +127,13 @@ def test_eps_mode_does_not_retry_a_first_week_one_session_error(monkeypatch, fir
     # in the block's first week every mode has only the partial plan that rests from the start, so a finer eps cannot
     # change the one-session rule's refusal there (review M1); in a later week it can, so the retries stay
     calls = []
-    def empty(problem, eps, progress=None):
-        calls.append(1)
+    def empty(problem, eps, progress=None, keep="cheapest"):
+        calls.append(keep)
         raise NoFeasibleSchedule("the one-session rule", "one_session", first_week)
-    monkeypatch.setattr(plan_module, "solve_batch", empty)
+    monkeypatch.setattr(engine_module, "solve_batch", empty)
     with pytest.raises(NoFeasibleSchedule, match="one-session rule"):
         plan(3, SMALL)
-    assert len(calls) == attempts
+    assert len(calls) == attempts * (1 if first_week else 2)       # a refused first run tries the fittest
 
 def test_the_search_marks_a_first_week_error_and_it_survives_pickling():
     # a ceiling below every session over a full first week: both eps searches mark the error as the first week's
@@ -155,10 +157,10 @@ def test_the_search_marks_a_first_week_error_and_it_survives_pickling():
 def test_eps_mode_does_not_retry_a_state_free_refusal(monkeypatch):
     # the searches' check before the first day marks its refusal state-free, whatever the rule (TL-16)
     calls = []
-    def refused(problem, eps, progress=None):
+    def refused(problem, eps, progress=None, keep="cheapest"):
         calls.append(1)
         raise NoFeasibleSchedule("the weekly minimum", "minimum", False, state_free=True)
-    monkeypatch.setattr(plan_module, "solve_batch", refused)
+    monkeypatch.setattr(engine_module, "solve_batch", refused)
     with pytest.raises(NoFeasibleSchedule, match="weekly minimum"):
         plan(3, SMALL)
     assert len(calls) == 1
@@ -174,11 +176,11 @@ def test_batch_and_reference_search_give_the_same_plan(monkeypatch):
     assert fast.search_meta.max_labels == slow.search_meta.max_labels
 
 def test_exact_mode_never_uses_the_batch_search(monkeypatch):
-    monkeypatch.setattr(plan_module, "solve_batch", lambda *a, **k: pytest.fail("batch search used in exact mode"))
+    monkeypatch.setattr(engine_module, "solve_batch", lambda *a, **k: pytest.fail("batch search used in exact mode"))
     assert len(plan(2, SMALL, mode="exact").days) == 2
 
 def test_use_batch_false_uses_the_reference_search(monkeypatch):
-    monkeypatch.setattr(plan_module, "solve_batch", lambda *a, **k: pytest.fail("batch search used"))
+    monkeypatch.setattr(engine_module, "solve_batch", lambda *a, **k: pytest.fail("batch search used"))
     assert len(plan(3, SMALL, eps_scale=2.0, use_batch=False).days) == 3
 
 def test_replay_mismatch_is_refused(monkeypatch):
@@ -284,24 +286,33 @@ def test_athlete_who_starts_above_the_fatigue_caps_is_told_to_rest():
     assert [d.workout_id for d in r.days] == ["rest", "rest", "bike_easy_60"]
 
 def _engine_spy(monkeypatch, fail_first_batch=False):
-    """Record which search ran each attempt ("batch", "batch refused", "reference")."""
-    real_batch, real_solve, seen = plan_module.solve_batch, plan_module.solve, []
-    def batch(problem, eps, progress=None):
-        if fail_first_batch and not seen:
-            seen.append("batch")
+    """Record which search ran each attempt's first run ("batch", "batch refused", "reference")."""
+    real_batch, real_solve, seen = engine_module.solve_batch, engine_module.solve, []
+    failing = []
+    def batch(problem, eps, progress=None, keep="cheapest"):
+        if keep == "cheapest":
+            failing.clear()
+            if fail_first_batch and not seen:
+                failing.append(1)
+        if failing:                                          # both runs of the first attempt are refused
+            if keep == "cheapest":
+                seen.append("batch")
             raise NoFeasibleSchedule("merged away")
         try:
-            result = real_batch(problem, eps, progress)
+            result = real_batch(problem, eps, progress, keep=keep)
         except EpsTooFine:
-            seen.append("batch refused")
+            if keep == "cheapest":
+                seen.append("batch refused")
             raise
-        seen.append("batch")
+        if keep == "cheapest":
+            seen.append("batch")
         return result
-    def reference(problem, mode, eps=None, progress=None):
-        seen.append("reference")
-        return real_solve(problem, mode, eps, progress)
-    monkeypatch.setattr(plan_module, "solve_batch", batch)
-    monkeypatch.setattr(plan_module, "solve", reference)
+    def reference(problem, mode, eps=None, progress=None, keep="cheapest"):
+        if keep == "cheapest":
+            seen.append("reference")
+        return real_solve(problem, mode, eps, progress, keep=keep)
+    monkeypatch.setattr(engine_module, "solve_batch", batch)
+    monkeypatch.setattr(engine_module, "solve", reference)
     return seen
 
 @pytest.mark.parametrize("scale", [0.009, 0.005])     # beyond the group key (0.009) and the box index (0.005)
@@ -320,9 +331,9 @@ def test_a_retry_that_crosses_the_batch_limit_completes(monkeypatch):
     assert (r.search_meta.retries, r.search_meta.eps_scale) == (1, 0.01) and len(r.days) == 3
 
 def test_an_unrelated_value_error_from_the_batch_search_propagates(monkeypatch):
-    def broken(problem, eps, progress=None):
+    def broken(problem, eps, progress=None, keep="cheapest"):
         raise ValueError("something else")
-    monkeypatch.setattr(plan_module, "solve_batch", broken)
+    monkeypatch.setattr(engine_module, "solve_batch", broken)
     monkeypatch.setattr(plan_module, "solve", lambda *a, **k: pytest.fail("reference search used"))
     with pytest.raises(ValueError, match="something else"):
         plan(3, SMALL, eps_scale=2.0)
@@ -347,3 +358,12 @@ def test_replay_tolerance_boundary(monkeypatch, field):
     _replay_with(monkeypatch, **{field: lambda x: 0.9 * _tolerance(x)})
     with pytest.raises(RuntimeError, match="replay disagrees"):
         _replay_with(monkeypatch, **{field: lambda x: 1.1 * _tolerance(x)})
+
+def test_search_summary_reports_the_runs():
+    r = plan(21)
+    assert r.search_meta.kept in ("fittest", "cheapest") and r.search_meta.runs in (1, 2)
+    old = r.model_dump(mode="json")
+    for name in ("kept", "runs", "second_run_cut"):
+        del old["search_meta"][name]                                   # the shape stored before the second run
+    loaded = PlanResult.model_validate_json(json.dumps(old))
+    assert (loaded.search_meta.kept, loaded.search_meta.runs, loaded.search_meta.second_run_cut) == (None, 1, False)
