@@ -335,7 +335,9 @@ With 1 step the race step is the same and there is no step-down week. So the tap
 ### 7.3 Pruning modes
 
 - **Exact mode (ε = 0):** within the same discrete part, discard a label if another label `dominates` it **and** has cost ≤ its cost. Keep the non-dominated set. Correct by P3; no polynomial worst-case bound.
-- **ε-mode:** labels keep their **exact** continuous values (no rounding — rounding would erase small daily changes). Group by `(discrete part, box_key(state, ε))`; keep only the lowest-cost label per group. Bounded states per layer.
+- **ε-mode:** labels keep their **exact** continuous values (no rounding — rounding would erase small daily changes). Group by `(discrete part, box_key(state, ε))`; keep one label per group, by one of two **keep rules** (`keep`): `cheapest`, the lowest cost (ties → the earlier label), or `fittest`, the lowest **pruning score** (ties → the lower cost, then the earlier label). Bounded states per layer either way.
+  - The pruning score is the predicted finish if the race were the next morning: `race_performance(overnight(state))`, except that each sport's z → time conversion reads a table of 4,001 points over ±`Z_MAX` with linear interpolation, so the array search can score a whole layer at once (`prune_score`, `prune_score_batch`; the two agree bit for bit, so both searches keep the same labels). It orders labels inside a box only; the final selection (§7.5) uses `race_performance`.
+  - **Plans run two searches** (`solve_eps_two_runs`, decisions FB-1 to FB-5): the `cheapest` search first; if its plan reaches the goal, that is the plan. Otherwise the `fittest` search runs too, and §7.5 picks between the two plans. With a deadline (the API's), the second search stops at it and the first plan is returned. The cheapest rule alone under-trains (decision M3-16): a partial plan that trained and one that rested can share a box, and the rested one is cheaper.
 
 ### 7.4 ε sizing [DECISION]
 
@@ -360,7 +362,7 @@ After layer D−1, apply `overnight`, compute `race_performance` for every label
 - if some label's time ≤ goal: among those, the least cost; ties → the faster, then the first label;
 - otherwise, with T* the fastest time over all labels: among the labels with time ≤ T* · (1 + `pick_tolerance`), the least cost; ties → the faster, then the first label. At `pick_tolerance` 0 (production, TL-10; and always without week rules) that is the best-time plan, ties → lower cost, exactly as before the rules; a tolerance > 0 (phase 2 restores 1 %) picks the least cost within it.
 
-Reconstruct the schedule via backpointers. All three searches apply this rule (the DP and the array search share the code; brute force applies it over every schedule).
+Reconstruct the schedule via backpointers. All three searches apply this rule (the DP and the array search share the code; brute force applies it over every schedule). In ε-mode plans, when both searches of §7.3 run, the same rule picks between their two plans (ties → the cheapest search's plan).
 
 Note: exact-mode dominance preserves the min-cost qualifying plan, the best-time plan and the min-cost plan within the tolerance: a pruned label's dominator has no greater cost and, by P3 and the monotone `overnight`, no slower time, so it lies within the same threshold. The selection is exact.
 

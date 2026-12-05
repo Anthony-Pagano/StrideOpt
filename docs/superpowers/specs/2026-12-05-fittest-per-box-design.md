@@ -47,7 +47,20 @@ Quality, B against today:
 What did not work: ranking by fitness alone (fatigue ignored) made plans worse; keeping only the fittest run (no
 second, cheapest run) gave easy-goal plans 10–79 % more fatigue cost than necessary.
 
-Speed: SPEED_TABLE
+Speed, `make_plan` at scale 2, single runs in a fresh process on the development laptop, which was loaded and
+noisy (the same case varied by up to 1.6× between runs). "Today" is the spike's measurement of the current search
+(2026-12-05/06), "built" the implementation at commit f33b6db (2026-12-06); the four 24-week cases are the live
+site's caps (20 h, `ironman_70_3`) through `plan_with_deadline` with the 240 s timeout:
+
+| Plan | Today | Built | Runs | Predicted, today → built |
+|---|---|---|---|---|
+| 0-hour marathon runner, 15 h | 0.4 s | 1.2 s | 2 | 13,931.1 → 13,525.6 s |
+| 16-week 70.3 example | 5.1 s | 14.9 s | 2 | 19,683.6 → 19,554.1 s |
+| Untrained 70.3, goal 6:00 | 4.8–7.7 s | 23.0 s | 2 | 21,767.6 → 21,581.5 s, now reached |
+| 24 weeks, goal 7:00, recent 1.5/4/3 h | 15.9 s | 17.7 s | 1 | unchanged, reached |
+| 24 weeks, goal 5:00, recent 1.5/4/3 h | 15.4 s | 51.1 s | 2 | 19,516.9 → 19,371.6 s |
+| 24 weeks, goal 7:00, recent 0.5/1/1 h | 23.9 s | 20.0 s | 1 | unchanged, reached |
+| 24 weeks, goal 5:00, recent 0.5/1/1 h | 23.2 s | 70.0 s | 2 | 19,506.4 → 19,338.6 s |
 
 The extra time is mostly the larger number of surviving labels (fitter labels spread over more boxes), not the
 score: scoring only contested boxes saves nothing (99 % of candidates share a box) and a faster table lookup saved

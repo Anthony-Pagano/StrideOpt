@@ -206,7 +206,7 @@ and send the request again while watching them.
 ## What visitors get
 
 - A plan from the real optimiser for their own answers. Most plans take a few seconds; the longest the caps allow
-  (a 24-week 70.3 block at 20 hours a week) took about 30–50 s on a laptop and may take longer on Vercel's single
+  (a 24-week 70.3 block at 20 hours a week) took up to about 70 s on a laptop and may take longer on Vercel's single
   vCPU (`api/README.md`, "eps_scale and speed"). The first request after an idle spell also starts an instance and
   builds its events database.
 - Plans are kept in the visitor's browser only (the last 10). A plan link works only in the browser that made it;
