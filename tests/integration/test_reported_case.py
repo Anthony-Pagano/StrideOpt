@@ -80,7 +80,7 @@ def test_full_weeks_are_the_mondays_to_sundays_inside_the_block(plan):
 
 
 def test_the_reported_plan_includes_bike_sessions(plan):
-    # acceptance 8, second half: the athlete has no bike benchmark and 0 recent bike hours (measured: 29 rides)
+    # acceptance 8, second half: the athlete has no bike benchmark and 0 recent bike hours (measured: 24 rides, decision TL-10)
     assert any(day.sport == "bike" for day in plan.days)
 
 
@@ -88,20 +88,33 @@ def test_the_reported_plan_trains_well_beyond_the_reported_fault(plan):
     """A floor under the plan at the API's scale, so a slide back towards the reported fault (one easy 30-minute
     run a week, and a predicted finish no better than resting) fails here, not only in the three-sessions check below.
 
-    Measured at scale 2 (2026-12-03): 5.64 sessions per full week, 116.75 hours over the block, a predicted 6:03:13
-    (21792.7 s) against a starting estimate of 6:37:47 (23866.8 s), i.e. 34.6 minutes faster, and sessions in four
-    sports (swim, bike, run, brick). At scale 4, when this test was written (decision RS-8): 2.93 sessions, 48.5
-    hours, 6:12:54 (22374.0 s), 24.9 minutes faster, and no swims.
+    Measured at scale 2 with the week rules and the production pick tolerance of 0 (2026-12-05, decision TL-10): 6.21
+    sessions per full week, 115.25 hours over the block (swim 19.5, bike 42.75, run 34.5, brick 18.5), a predicted
+    6:02:48 (21767.6 s) against a starting estimate of 6:37:47 (23866.8 s), i.e. 35.0 minutes faster; largest daily
+    acute:chronic ratio 1.500, six days at the cap. With the 1 % pick (decision TL-8): 5.50 sessions, 84.0 hours,
+    6:06:01 (21961.0 s), 31.8 minutes faster, and no swims, which is why the pick tolerance is 0 in phase 1 (the
+    hours floor was 75 then, and is 100 again). With the acute:chronic limit alone (decision TL-5): 6.29 sessions,
+    116.75 hours, 6:02:31 (21751.4 s), 35.3 minutes faster, four sports (swim, bike, run, brick). Before the limit
+    (2026-12-03): 5.64 sessions, 116.75 hours, 6:03:13 (21792.7 s), 34.6 minutes faster. At scale 4, when this test
+    was written (decision RS-8): 2.93 sessions, 48.5 hours, 6:12:54 (22374.0 s), 24.9 minutes faster, and no swims.
     """
     assert mean_sessions_per_full_week(plan) >= 5
     assert sum(day.duration_min for day in plan.days) / 60 >= 100
     assert plan.baseline_finish_seconds - plan.predicted_finish_seconds >= 30 * 60
-    assert len({day.sport for day in plan.days if day.sport != "rest"}) >= 3
+
+
+def test_the_reported_plan_trains_every_sport(plan):
+    """Each of the race's sports on its own: a brick does not stand in for swimming. Measured with the week rules and
+    the production pick tolerance of 0 (decision TL-10): 19.5 h of swimming, 42.75 of cycling, 34.5 of running.
+    With the 1 % pick (TL-8) the plan had no swims and this test failed; phase 2 restores the 1 % only once
+    per-sport session minimums make it pass at 1 % too."""
+    assert {"swim", "bike", "run"} <= {day.sport for day in plan.days}
 
 
 def test_the_reported_case_averages_three_sessions_a_week(plan):
-    # acceptance 8, first half. Measured 5.64 at scale 2 and 4.50 at scale 1; it failed at scale 4 (2.93, ε-mode
-    # under-training, decision M3-16) and was a strict expected failure until the API's default became 2 (RS-8).
+    # acceptance 8, first half. Measured 6.21 at scale 2 with the week rules (5.50 with the 1 % pick), 6.29 with the
+    # acute:chronic limit alone (5.64 before it, and 4.50 at scale 1); it failed at scale 4 (2.93, ε-mode under-training, decision M3-16) and was a strict expected failure
+    # until the API's default became 2 (RS-8).
     assert mean_sessions_per_full_week(plan) >= 3
 
 
@@ -112,7 +125,7 @@ def test_the_reported_plan_does_not_sit_in_an_edge_box(plan):
     """
     inputs = reported_case_inputs()
     model = PhysioModelV1(inputs, load_config())
-    problem = build_problem(inputs, model)
+    problem = build_problem(inputs, model, load_config())
     eps = model.default_eps(API_EPS_SCALE)
     by_id = {w.id: w for w in problem.workouts}
     state = problem.initial_state
@@ -155,8 +168,8 @@ def test_a_year_of_the_strongest_workout_every_day_stays_inside_the_box_range(at
     """A bound on every plan, not only the one the search finds: for each sport, the workout that raises that
     sport's fitness most, every day for 364 days, never takes floor + fitness above the top of its box range.
 
-    The weekly ceiling and feasibility are ignored: the steps run on a copy of the model whose session tolerance
-    and fatigue caps nothing can exceed, which leaves the fitness update and the box range as they are. Each
+    The weekly ceiling and feasibility are ignored: the steps run on a copy of the model whose session tolerance,
+    fatigue caps and acute:chronic limit nothing can exceed, which leaves the fitness update and the box range as they are. Each
     sport's fitness update depends only on its own fitness and the workout, and does not fall as fitness rises
     (the model contract), so the day-by-day best is the most any sequence of workouts can reach.
     """
@@ -165,11 +178,12 @@ def test_a_year_of_the_strongest_workout_every_day_stays_inside_the_box_range(at
     unbounded = load_config().with_values({
         "session_tolerance": {"base": {s: 1e9 for s in ("swim", "bike", "run")},
                               "per_fitness_z": {s: 0 for s in ("swim", "bike", "run")}},
-        "fatigue_cap": {c: 1e12 for c in ("overall", "legs", "upper")}})
+        "fatigue_cap": {c: 1e12 for c in ("overall", "legs", "upper")},
+        "acwr_max": 1e12})
     relaxed = PhysioModelV1(inputs, unbounded)
     eps, relaxed_eps = model.default_eps(API_EPS_SCALE), relaxed.default_eps(API_EPS_SCALE)
     assert relaxed_eps.fitness == eps.fitness and relaxed.z_floor == model.z_floor
-    workouts = build_problem(inputs, relaxed).workouts
+    workouts = build_problem(inputs, relaxed, unbounded).workouts
     day = inputs.profile.block_start_date
     for i, sport in enumerate(model.sports):
         lo, hi, _ = eps.fitness[i]

@@ -10,6 +10,7 @@ from optimiser.search.problem import weekly_minutes
     ({"workouts": tuple(ToyWorkout(f"w{i}", 15, 1, 1) for i in range(256))}, "workouts"),
     ({"workouts": (ToyWorkout("a", 15, 1, 1), ToyWorkout("a", 30, 1, 1))}, "id"),
     ({"workouts": (ToyWorkout("a", 20, 1, 1),)}, "duration_min"),
+    ({"workouts": (ToyWorkout("rest", 0, 0, 0), ToyWorkout("nap", 0, 1, 0))}, "0-minute"),     # review M2
     ({"ceiling_minutes": -15}, "ceiling_minutes"),
 ])
 def test_invalid_problem_is_rejected(change, field):

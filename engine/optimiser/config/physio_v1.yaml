@@ -114,6 +114,26 @@ recent_training:
     upper_factor: {swim: 1.0, bike: 0.1, run: 0.1}
   status: assumption
   source: "placeholder: recent weekly hours are converted to a daily stimulus at this rate to set the initial fitness and fatigue (steady state); not validated"
+chronic_stimulus_per_hour:
+  value: {swim: 72, bike: 49, run: 52}
+  status: assumption
+  source: "median stimulus per hour of each sport's workouts in catalogue v1 (swim 72.1, bike 49.0, run 51.9); converts the own stimulus that would sustain a state's fitness into weekly minutes (training-load rules design, Units; decision TL-1). It replaces recent_training.stimulus_per_hour (50, one rate for every sport) for this conversion only, so for swimming the two disagree (TL-1); not validated"
+acwr_max:
+  value: 1.5
+  status: assumption
+  source: "acute:chronic ratio limit: a session is infeasible if it would push any fatigue component above this multiple of the steady-state fatigue of the state's chronic load (or of acwr_floor). The number is the 1.5 'danger zone' of Gabbett 2016 (The training-injury prevention paradox, Br J Sports Med 50:273-280), from team-sport injury studies; it is not validated for this formulation: Gabbett's ratio is rolling acute workload over rolling chronic workload, while this model compares modelled fatigue (grouped by body part, a modelling choice) with the steady-state fatigue of a chronic load derived from fitness; and the ratio's thresholds are contested in later literature (training-load rules design, rule 2)"
+acwr_soft:
+  value: 1.3
+  status: assumption
+  source: "acute:chronic ratio above which the soft cost starts: the top of the 0.8-1.3 'sweet spot' of Gabbett 2016 (Br J Sports Med 50:273-280); not validated for this formulation: Gabbett's ratio is rolling acute workload over rolling chronic workload, while this model compares modelled fatigue with the steady-state fatigue of a chronic load derived from fitness; and the thresholds are contested in later literature"
+acwr_cost_weight:
+  value: 1.0
+  status: assumption
+  source: "placeholder: daily cost added = weight · Σ over fatigue components of max(0, ratio - acwr_soft)²; at 1.0 a day at the 1.5 limit in every component costs 0.12, about half the example triathlete's daily fatigue cost at its initial state; not tuned"
+acwr_floor:
+  value: {overall: 240, legs: 180, upper: 150}
+  status: assumption
+  source: "placeholder: the acute:chronic ratio divides by at least this, so an athlete with little or no recent training can start (decision TL-4); about the steady-state fatigue of 4.5 hours a week at 50 stimulus an hour with the whole load on the component (241, 177, 145), chosen so an untrained athlete's plan ramps smoothly: at 1.5 times less (160, 120, 100) the reported untrained 70.3 case (cli/examples/profile_703_untrained.json, scale 2) trained 5.5 hours in its first four days, then rested in blocks of 3 to 6 days (74.75 hours over the block); at these values its weeks ramp from 3.5 to 12 hours (measured plans in decision TL-5); not validated"
 eps_fitness_minutes:
   value: {swim: 1, bike: 2, run: 2}
   status: decision
@@ -147,3 +167,39 @@ race_carryover_z:
     ironman_70_3: {swim: {bike: 0.1, run: 0.0}, bike: {run: 0.6}}
   status: assumption
   source: "placeholder: z score a later sport loses on race day when an earlier sport of the same event is fully under-trained (scaled by the earlier sport's shortfall from its reference fitness); not validated"
+consistency_min_fraction:
+  value: 0.67
+  status: assumption
+  source: "week rule (spec §7.2.1): every full calendar week outside the taper trains at least this fraction of the athlete's recent weekly hours in the event's sports, capped at the ceiling. Source, as the training-load rules design states it (rule 1): the owner's minimum-dose review, which found performance kept with volume cut by up to a third for long efforts (the design names no author or year; the owner is to supply the full citation); profile-based so the search stays exact (design, the principle that keeps the search exact)"
+beginner_floor_weekly_hours:
+  value: 2
+  status: assumption
+  source: "placeholder: below this many recent weekly hours in the event's sports there is no weekly minimum outside the taper and no taper minimum from the recent hours (the one-session rule still applies), so a beginner is not held to a routine they do not have yet (training-load rules design, rules 1 and 3); instead each taper week but race eve alone asks for one shortest session, its cap floor (the owner's decision of 2026-12-05, decision TL-15); not validated"
+taper_steps:
+  value: {ironman_70_3: 2, marathon: 2, half_marathon: 1, 10k: 1}
+  status: assumption
+  source: "calendar weeks of the taper (spec §7.2.1: a race step, then step-down weeks before it), standing for the design's taper lengths of 14 days for the marathon and 70.3, 10 for the half marathon and 7 for 10 km (training-load rules design, rule 3). The lengths by event type are the owner's (sources: the taper meta-analysis, Bosquet et al. 2007, Med Sci Sports Exerc 39:1358-1365, whose best taper lasted two weeks, and the owner's endurance-specific taper review, as the design names it, with no author or year: the owner is to supply the full citation); counting them in calendar weeks is spec §7.2.1's; not validated for this model"
+taper_cap_fraction:
+  value: {race_step: 0.50, step_down: 0.80}
+  status: assumption
+  source: "week rule (spec §7.2.1): a taper week's minutes may not exceed this fraction of the chronic weekly minutes of the state (decision TL-1), pro rata to its days before race day; race_step for the race's own step, step_down for the week before it. The volume cut of 41-60 % of the taper meta-analysis (Bosquet et al. 2007, Med Sci Sports Exerc 39:1358-1365) and the owner's endurance-specific taper review, as the design names it with no author or year (training-load rules design, rule 3; the owner is to supply the full citation)"
+taper_min_fraction:
+  value: 0.40
+  status: assumption
+  source: "week rule (spec §7.2.1): every taper week trains at least this fraction of the athlete's recent weekly hours in the event's sports, pro rata to its days before race day and capped at the ceiling, except a taper week whose only day before race day is race eve (before a Tuesday race, or a 1-day block), which has no minimum (the owner's decision of 2026-12-05, decision TL-13); the owner's addition (training-load rules design, rule 3), the lower end of the meta-analysis's 41-60 % cut taken as a floor; not validated"
+late_session_days:
+  value: 10
+  status: assumption
+  source: "coaching convention: no long session in the final 10 days before race day (training-load rules design, rule 4); these days carry the late_session_cap_minutes"
+late_session_cap_minutes:
+  value:
+    ironman_70_3: {swim: 60, bike: 120, run: 75, brick: 90}
+    marathon: {run: 90}
+    half_marathon: {run: 75}
+    10k: {run: 60}
+  status: assumption
+  source: "coaching convention: the longest session of each sport (a brick has its own entry) allowed in the final late_session_days days, by event type; the marathon's 90 minutes of running is the design's example (training-load rules design, rule 4), the rest are placeholders in the same spirit; not validated"
+pick_tolerance:
+  value: 0.0
+  status: decision
+  source: "the owner's decision of 2026-12-05 (training-load rules design, rule 5; decision TL-10): 0 in phase 1, so when no plan reaches the goal the plan with the best predicted finish is picked, ties to the lower cost (spec §7.5), as before the rules. At 0.01 (the least-cost plan within 1 % of the fastest, decision TL-8) the pick dropped whole sports in the triathlon cases: the reported untrained 70.3 case had no swims. Phase 2 restores 0.01 once per-sport session minimums exist"

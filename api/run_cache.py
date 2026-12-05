@@ -1,4 +1,5 @@
-"""The in-memory cache of POST /api/plans/run: identical requests share one stored plan."""
+"""The in-memory caches of planning requests: identical requests share one stored outcome (a plan, or the
+refusal of a profile no schedule satisfies)."""
 
 from __future__ import annotations
 
@@ -7,7 +8,7 @@ import json
 import threading
 from collections import OrderedDict
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from optimiser.catalogue.schema import Catalogue
 from optimiser.config.loader import Config
@@ -20,8 +21,17 @@ def _digest(value: Any) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
-class RunCache:
-    """A thread-safe LRU map from a request key to the stored response body.
+class StoredRun(NamedTuple):
+    """A cached outcome: a plan (`status` 200 for POST /api/plans/run, `"done"` for a job) or the refusal of
+    a profile no schedule satisfies (422, or `"failed"`), with its body: the response body, or a job's
+    result JSON or error text. Only outcomes the inputs alone decide are stored: never a timeout, a
+    validation error or an internal error."""
+    status: int | str
+    body: Any
+
+
+class RunCache[V]:
+    """A thread-safe LRU map from a request key to a stored value (a `StoredRun`).
 
     `max_entries` 0 disables it. The lock guards only the map, never a plan, so a hit
     never waits for planning. Two concurrent misses for the same key may both plan (the
@@ -30,10 +40,10 @@ class RunCache:
 
     def __init__(self, max_entries: int) -> None:
         self.max_entries = max_entries
-        self._entries: OrderedDict[str, bytes] = OrderedDict()
+        self._entries: OrderedDict[str, V] = OrderedDict()
         self._lock = threading.Lock()
 
-    def get(self, key: str) -> bytes | None:
+    def get(self, key: str) -> V | None:
         if self.max_entries <= 0:
             return None
         with self._lock:
@@ -42,7 +52,7 @@ class RunCache:
                 self._entries.move_to_end(key)
             return body
 
-    def put(self, key: str, body: bytes) -> None:
+    def put(self, key: str, body: V) -> None:
         if self.max_entries <= 0:
             return
         with self._lock:

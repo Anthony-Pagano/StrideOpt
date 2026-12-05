@@ -9,6 +9,7 @@ from optimiser.model.physio_v1 import PhysioModelV1
 from optimiser.search.batch import check_parent_index, solve_batch
 from optimiser.search.dp import solve
 from optimiser.search.problem import NoFeasibleSchedule, SearchProblem
+from strategies import week_rules
 from physio_fixtures import PINNED, marathon_model, physio_config, physio_inputs, reported_inputs, reported_model, tri_model
 from toy_fixtures import tiny_problem
 
@@ -80,15 +81,42 @@ def test_batch_search_reproduces_the_reference_search(case):
     problem, eps = case
     try:
         ref = solve(problem, "eps", eps)
-    except NoFeasibleSchedule:
-        with pytest.raises(NoFeasibleSchedule, match="exact mode"):
+    except NoFeasibleSchedule as exc:
+        with pytest.raises(NoFeasibleSchedule) as raised:
             solve_batch(problem, eps)
+        assert str(raised.value) == str(exc)                            # the same rule, the same day
         return
     got = solve_batch(problem, eps)
     assert outcome(got) == outcome(ref)                              # same schedule, same labels in every layer
     assert got.total_cost == pytest.approx(ref.total_cost, rel=1e-9, abs=1e-12)
     assert got.predicted_seconds == pytest.approx(ref.predicted_seconds, rel=1e-12)
     assert got.meta.eps == ref.meta.eps
+    assert simulate(problem, got.schedule) == pytest.approx((got.total_cost, got.predicted_seconds), rel=1e-9, abs=1e-9)
+
+@st.composite
+def problems_with_rules(draw):
+    """`problems()` with random week rules: week caps from a tenth to the whole of the chronic minutes, session
+    caps per sport, minimums up to 4 h (never above the ceiling) and a pick tolerance."""
+    problem, eps = draw(problems())
+    rules = draw(week_rules(problem.start_date, problem.num_days, ("swim", "bike", "run", "brick"),
+                            max_min_units=min(16, problem.ceiling_units), fractions=(0.1, 0.3, 0.5, 0.8, 1.0)))
+    return dataclasses.replace(problem, rules=rules), eps
+
+@settings(max_examples=120, deadline=None)
+@given(problems_with_rules())
+def test_batch_search_reproduces_the_reference_search_with_week_rules(case):
+    problem, eps = case
+    try:
+        ref = solve(problem, "eps", eps)
+    except NoFeasibleSchedule as exc:
+        with pytest.raises(NoFeasibleSchedule) as raised:
+            solve_batch(problem, eps)
+        assert str(raised.value) == str(exc)                            # the same rule, the same day
+        return
+    got = solve_batch(problem, eps)
+    assert outcome(got) == outcome(ref)
+    assert got.total_cost == pytest.approx(ref.total_cost, rel=1e-9, abs=1e-12)
+    assert got.predicted_seconds == pytest.approx(ref.predicted_seconds, rel=1e-12)
     assert simulate(problem, got.schedule) == pytest.approx((got.total_cost, got.predicted_seconds), rel=1e-9, abs=1e-9)
 
 @pytest.mark.parametrize("scale", [2.0, 4.0])          # 4 is the API's default; 1.0 takes about 8 s
@@ -118,9 +146,15 @@ def test_full_week_forces_a_session_and_matches_the_reference():
     got, ref = solve_batch(p, eps), solve(p, "eps", eps)
     assert outcome(got) == outcome(ref) and sum(w != "rest" for w in got.schedule) >= 1
 
-def test_no_feasible_schedule_names_exact_mode():
-    with pytest.raises(NoFeasibleSchedule, match="exact mode"):
-        solve_batch(week_problem(10), tri_model().default_eps())
+def test_no_feasible_schedule_in_the_first_week_says_no_mode_helps():
+    # the one-session rule in the block's first week: every mode has only the plan that rests from the start, so the
+    # message does not suggest exact mode (final re-review N2), and it is the reference search's message
+    p, eps = week_problem(10), tri_model().default_eps()
+    with pytest.raises(NoFeasibleSchedule, match="no eps or mode changes it") as got:
+        solve_batch(p, eps)
+    with pytest.raises(NoFeasibleSchedule) as ref:
+        solve(p, "eps", eps)
+    assert "exact mode" not in str(got.value) and str(got.value) == str(ref.value)
 
 def test_progress_and_meta():
     seen = []

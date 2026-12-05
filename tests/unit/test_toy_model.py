@@ -36,3 +36,8 @@ def test_box_key_floors_and_clamps():
 
 def test_initial_state():
     assert MODEL.initial_state(None, None) == (0, 0)
+
+def test_chronic_weekly_minutes_rise_with_fitness_only():
+    assert MODEL.chronic_weekly_minutes((0, 5)) == 0
+    assert MODEL.chronic_weekly_minutes((4, 0)) == MODEL.chronic_weekly_minutes((4, 9)) == 60
+    assert MODEL.chronic_weekly_minutes((5, 0)) > MODEL.chronic_weekly_minutes((4, 0))

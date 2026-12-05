@@ -2,8 +2,7 @@ import numpy as np, pytest
 from datetime import date
 from hypothesis import given, settings, strategies as st
 from optimiser.catalogue.schema import load_catalogue
-from optimiser.model.batch import BatchModel
-from optimiser.model.physio_v1 import _python_sum
+from optimiser.model.batch import BatchModel, python_sum
 from physio_fixtures import PINNED, marathon_model, physio_inputs, tri_model
 from toy_fixtures import MODEL as TOY
 
@@ -12,7 +11,8 @@ MODELS = {"exponential": tri_model(),
           "power": tri_model(diminishing_returns=PINNED["diminishing_returns"] | {"family": "power"}),
           "logistic": tri_model(diminishing_returns=PINNED["diminishing_returns"] | {"family": "logistic"}),
           "marathon": marathon_model()}
-LINEAR_COST = tri_model(fatigue_cost=PINNED["fatigue_cost"] | {"exponent": 1})
+# exponent 1, no ratio cost and no ratio limit: the cost and feasibility use no exp or power (decision M4-4)
+LINEAR_COST = tri_model(fatigue_cost=PINNED["fatigue_cost"] | {"exponent": 1}, acwr_cost_weight=0.0, acwr_max=1e12)
 WORKOUTS = {"marathon": physio_inputs(goal_event_id="synthetic-marathon", goal_time_seconds=13000).workouts}
 
 def workouts(name): return WORKOUTS.get(name, physio_inputs().workouts)
@@ -101,15 +101,37 @@ def test_box_index_that_would_overflow_is_refused():
 def test_python_sum_helper_reproduces_the_builtin_sum(rows, scale):
     rows = [[v * (scale if i == 1 else 1.0) for i, v in enumerate(r)] for r in rows]     # mixed magnitudes force compensation
     columns = [np.array([r[i] for r in rows], dtype=np.float64) for i in range(3)]
-    assert _python_sum(columns).tolist() == [sum(r) for r in rows]
+    assert python_sum(columns).tolist() == [sum(r) for r in rows]
+
+def _python_sum_every_step(terms):
+    """`python_sum` as first written, with the compensation step on the first term too."""
+    total, compensation = 0.0, 0.0
+    with np.errstate(invalid="ignore", over="ignore"):
+        for x in terms:
+            t = total + x
+            compensation = compensation + np.where(np.abs(total) >= np.abs(x), (total - t) + x, (x - t) + total)
+            total = t
+        use = (compensation != 0.0) & np.isfinite(compensation)
+        return np.asarray(np.where(use, total + compensation, total), dtype=np.float64)
+
+SPECIAL = st.one_of(st.floats(-1e308, 1e308), st.sampled_from([0.0, -0.0, float("inf"), float("-inf"), float("nan"),
+                                                                1e308, -1e308, 1e-300]))
+
+@settings(max_examples=400, deadline=None)
+@given(st.integers(1, 5).flatmap(lambda n: st.lists(st.lists(SPECIAL, min_size=n, max_size=n), min_size=1, max_size=8)))
+def test_python_sum_skips_only_a_first_step_that_changes_nothing(rows):
+    columns = [np.array([r[i] for r in rows], dtype=np.float64) for i in range(len(rows[0]))]
+    got, want = python_sum(columns), _python_sum_every_step(columns)
+    assert np.array_equal(got, want, equal_nan=True) and (np.signbit(got) == np.signbit(want)).all()
 
 def test_python_sum_helper_on_the_classic_case():
-    assert _python_sum([np.array([0.1]), np.array([0.2]), np.array([0.3])]).tolist() == [sum([0.1, 0.2, 0.3])] == [0.6]
+    assert python_sum([np.array([0.1]), np.array([0.2]), np.array([0.3])]).tolist() == [sum([0.1, 0.2, 0.3])] == [0.6]
 
 @settings(max_examples=150, deadline=None)
 @given(data=st.data())
 def test_cost_is_bit_identical_when_the_exponent_is_one(data):
-    # with exponent 1 no power is taken, so nothing but the summation can differ
+    # with exponent 1 no power is taken, and with no ratio cost or limit no exp (the ratio's denominator uses it),
+    # so nothing but the summation can differ
     model = LINEAR_COST
     states = data.draw(state_matrix(model))
     w = data.draw(st.sampled_from(physio_inputs().workouts))

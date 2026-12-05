@@ -12,7 +12,8 @@ JSON as the job store does, and mapped by `api.mapping.to_http_result`. It write
 
 - `plans/<race id>.json`: the plan, as `GET /api/plans/{id}` returns it in `result`;
 - `athletes.json`: each sample athlete's request body, by race id, for the plan page's line
-  about the sample athlete.
+  about the sample athlete;
+- `rules.json`: the engine's `taper_steps` by event type, which the demo plans' checks read.
 
 The output is deterministic. The one value that differs from run to run, the search's
 wall-clock time (`search_meta.runtime_s`), is written as 0; the web app does not show it, and
@@ -55,7 +56,10 @@ OUT_DIR = Path(__file__).resolve().parents[1] / "web" / "src" / "demo"
 # alternatives open with weeks of a single 30-50 min session (ε-mode's under-training, README
 # "Status and limits"): the 70.3 athlete's own 16-week block gives 6 such weeks at a 5:30 goal,
 # and the runner with 3 h of recent running gives 2-5 such weeks before a 12-week half
-# marathon (ceilings of 6-8 h) and 5-10 before a 16-week marathon (7-9 h).
+# marathon (ceilings of 6-8 h) and 5-10 before a 16-week marathon (7-9 h). That was before the
+# week rules (decision TL-8): every full week outside the taper now trains at least 67 % of the
+# recent hours, and the 10 km and half marathon plans hold that minimum for most of their weeks (the
+# marathon's no longer does since the final pick became the fastest plan, decision TL-10).
 SAMPLE_ATHLETES: dict[str, dict[str, Any]] = {
     "10k": {
         "goal_event_id": "10k",
@@ -201,6 +205,8 @@ def main() -> None:
         finally:
             engine.dispose()
     write_json(OUT_DIR / "athletes.json", athletes)
+    # the config the demo's own checks read (demoPlans.test.ts), so they follow the engine's values
+    write_json(OUT_DIR / "rules.json", {"taper_steps": config.value("taper_steps")})
 
 
 if __name__ == "__main__":

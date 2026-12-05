@@ -1,8 +1,10 @@
+import dataclasses
 import functools
 import pytest
 from datetime import date, timedelta
 from hypothesis import given, settings, strategies as st
 from checks import simulate
+from strategies import week_rules
 from contract import check_markov, check_monotone, check_non_negative_cost, check_reflexive
 from optimiser.search.brute_force import brute_force
 from optimiser.search.dp import solve
@@ -129,6 +131,20 @@ def agree(problem, run):
 @given(data=st.data())
 def test_exact_search_equals_brute_force_with_the_real_model(data):
     agree(data.draw(small_problems(tri_model())), solve)
+
+
+@pytest.mark.parametrize("name", ["exponential", "power", "reported"])
+@settings(max_examples=40, deadline=None)
+@given(data=st.data())
+def test_exact_search_equals_brute_force_with_week_rules_and_the_real_model(name, data):
+    # random minimums, week caps (a tenth to the whole of the chronic minutes), cap floors, session caps and pick
+    # tolerances; one draw in two with a goal no plan reaches, so the final pick within the tolerance decides it
+    model = model_named(name)
+    problem = data.draw(small_problems(model))
+    rules = data.draw(week_rules(problem.start_date, problem.num_days, ("swim", "bike", "run", "brick"),
+                                 max_min_units=min(8, problem.ceiling_units), fractions=(0.1, 0.3, 0.5, 0.8, 1.0)))
+    goal = 0 if data.draw(st.booleans()) else problem.goal_seconds
+    agree(dataclasses.replace(problem, rules=rules, goal_seconds=goal), solve)
 
 
 @settings(max_examples=40, deadline=None)

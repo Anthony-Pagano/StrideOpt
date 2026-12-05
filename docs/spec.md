@@ -40,10 +40,10 @@ Ranking:
 | Situation | Return |
 |---|---|
 | ≥1 feasible schedule has predicted time ≤ goal | The qualifying schedule with the **lowest fatigue cost** |
-| None qualifies | Report "no qualifying schedule found" and return the schedule with the **best predicted time**; ties → lower cost |
+| None qualifies | Report "no qualifying schedule found" and return the schedule with the **best predicted time**; ties → lower cost. This is the production pick (`pick_tolerance` 0, decision TL-10). The mechanism (§7.5): with `pick_tolerance` > 0, the **lowest-cost** schedule among those within that tolerance of the best predicted time; phase 2 of the training-load rules restores 1 % once per-sport session minimums exist |
 | Exact ties | Any one (deterministic tie-break, e.g. lowest workout-id sequence) |
 
-No percentage tolerance. Example: goal 7:00 → a lower-cost 6:58 beats a higher-cost 6:45. If best options are 7:02 and 7:05, return 7:02.
+No percentage tolerance on the goal itself (`pick_tolerance` of §7.5, 0 in production, applies only when nothing qualifies). Example: goal 7:00 → a lower-cost 6:58 beats a higher-cost 6:45. If best options are 7:02 and 7:05, return 7:02.
 
 **Weekly ceiling consequence:** because cost is minimised, the optimiser may use fewer hours than the ceiling. The UI must say "uses X of your Y available hours" so light weeks don't look like bugs.
 
@@ -90,6 +90,7 @@ docs/           decisions.md (copy of §11), spec.md (this file)
 - Each slot holds **rest or exactly one workout**. A brick (bike → run) is a single catalogue entry. [DECISION]
 - **Weekly hours ceiling**, counted per **calendar week (Mon–Sun)**. It is a ceiling, not a target. [DECISION]
 - **At least one session per calendar week** (cheap detraining safety net). [DECISION] Applies to full weeks only; a partial first/last week is exempt. [PROPOSED]
+- **Week rules** (training-load rules, §7.2.1): a weekly minimum, taper caps and late long-session caps, applied by the search when the problem carries them; every plan `make_plan` makes carries them. [PROPOSED]
 - Race day is not a slot. After the last slot, apply one overnight step (decay/recovery, no workout) and evaluate `race_performance` on that state. [PROPOSED]
 
 ---
@@ -243,12 +244,14 @@ fatigue_c' = e^(−1/τ_c)   · fatigue_c  +  load_c(workout, fitness)         c
 - **Fitness decay:** one exponential time scale per sport. [EVIDENCE: Banister impulse-response; τ value is ASSUMPTION] Two-time-scale decay is a V2 experiment (adds dimensions).
 - **Diminishing returns** `g`: gain shrinks as fitness rises. Family selectable in config: exponential | power | logistic. [ASSUMPTION; published candidates] Must satisfy P3.
 - **Transfer matrix T:** partial cross-sport transfer, e.g. bike→run partial, swim≈0 to/from others. [EVIDENCE for direction (swim highly specific; cycling→running transfer in triathletes); magnitudes ASSUMPTION]
-- **Tolerance / feasibility:** a workout is infeasible if its demand exceeds what current fitness supports, or if the relevant fatigue components plus its load exceed thresholds. [ASSUMPTION]
-- **Cost per slot:** a function of the fatigue state after the step (fatigue *experienced*, not the sum of workout loads). [DECISION: slot-by-slot, from current fatigue; exact function ASSUMPTION]
+- **Tolerance / feasibility:** a workout is infeasible if its demand exceeds what current fitness supports, or if the relevant fatigue components plus its load exceed thresholds, or if it breaks the acute:chronic limit (below). [ASSUMPTION]
+- **Cost per slot:** a function of the fatigue state after the step (fatigue *experienced*, not the sum of workout loads), plus the acute:chronic soft cost (below). [DECISION: slot-by-slot, from current fatigue; exact function ASSUMPTION]
 - **race_performance:** for each sport, `z_s = z_floor_s + fitness_s − penalty_s(fatigue)`; `split_s = z_to_time(z_s)` from the event's segment distribution; total = Σ splits + T1 + T2 (transitions from the DB median of the stratum [PROPOSED]). [DECISION: qualify on total predicted time, after race-day fatigue]
 - **Initial state:** from benchmarks → potential z per sport (§5.2 for a sport with no benchmark); decayable `fitness_0` is the steady state at `recent_weekly_hours` (steady-state assumption), and `z_floor` is the potential z minus the larger of `fitness_0` and the reference fitness (next bullet). Initial fatigue = steady-state for recent volume. [ASSUMPTION]
 - **Floor at the reference volume:** `reference_weekly_hours` gives, per event type, the weekly hours per sport at which the benchmark → split conversion (§5.3) is taken to hold. `F_ref_s` is the steady-state fitness at those hours and `F_now_s` the steady-state fitness at `recent_weekly_hours` (transfer included; `F_now_s` is `fitness_0`). The benchmark's z is the athlete's potential, and `z_floor_s = potential_s − max(F_now_s, F_ref_s)`: an athlete below the reference volume starts `F_ref_s − F_now_s` below their potential and earns it back as fitness rises; at or above it the floor is unchanged. An event type with no entry, or a sport missing from its entry, is a configuration error. [PROPOSED; values ASSUMPTION — `docs/superpowers/specs/2026-12-03-realistic-starting-estimate-design.md`, sections 1–2]
 - **Race-day carry-over:** in `race_performance` each sport also loses `Σ over earlier sports t of race_carryover_z[t][s] · max(0, 1 − fitness_t / F_ref_t)`, from the fitness in the race-day state. An athlete at or above reference fitness in the earlier sport loses nothing, so for a trained athlete the 70.3 run conversion factor, which is already an off-the-bike pace (§5.3), stays the only brick effect. It falls as fitness rises, so P3 holds. Single-sport events have none; a carry-over from a sport whose `F_ref` is 0 is a configuration error. [PROPOSED; values ASSUMPTION — same design document, section 4]
+- **Chronic load:** the training that would sustain a state's fitness. Per sport the steady state `f·(1 − λ) = g(E, f)` is inverted to the effective daily stimulus `E = f·(1 − λ) / g(1, f)` (0 at f = 0), and the transfer matrix is solved for each sport's own daily stimulus `d` (`E_s = Σ_t T[t→s] · d_t`). Where the solution needs negative training in one sport of a coupled pair (its fitness is below what its partner's training gives it through transfer), that sport's own stimulus is 0 and the partner sustains its own fitness alone. **Chronic weekly minutes** = `Σ_s d_s · 7 · 60 / chronic_stimulus_per_hour_s`. Both are non-decreasing in every fitness. Transfer between more than two sports in scope, a transfer diagonal of 0, or a transfer under which the chronic minutes or a component's steady fatigue would fall as fitness rises is a configuration error. [PROPOSED; rates ASSUMPTION — `docs/superpowers/specs/2026-12-04-training-load-rules-design.md` (Units); decisions TL-1, TL-2]
+- **Acute:chronic ratio:** for each fatigue component c, `ratio_c = fatigue_c' / max(F_c, acwr_floor_c)`, where `fatigue_c'` is the fatigue after the step and `F_c` the steady-state fatigue of the chronic load of the state before it: `F_c = Σ_t k_c,t · d̃_t / (1 − e^(−1/τ_c))`, with `k` the recent-training component factors and `d̃` the own stimulus solved, as above, from each sport's effective stimulus divided by `1 + relief · fitness_s`. A workout is infeasible if any `ratio_c > acwr_max` (1.5); rest is always feasible. The cost per slot gains `acwr_cost_weight · Σ_c max(0, ratio_c − acwr_soft)²` (soft 1.3), on rest days too. `F_c` is non-decreasing in every fitness and `fatigue_c'` is non-increasing in fitness and non-decreasing in fatigue, so P3 holds. [PROPOSED; thresholds ASSUMPTION from team-sport injury studies — same design, rule 2; decisions TL-3, TL-4]
 
 Config file format:
 
@@ -271,13 +274,63 @@ Layered dynamic programming over days 0…D−1. A **label** is (state, cost, ba
 
 ### 7.2 Transition
 
-For each label in layer d, for each workout w in the catalogue (filtered to sports in scope):
-1. If `week_minutes_used + w.duration > ceiling` → skip.
-2. `r = model.step(state, day_d, w)`; if not feasible → skip.
-3. New label: (r.next_state with updated week_minutes_used, cost + r.cost, backpointer → (d, label_id, w.id)).
-4. **Week boundary** (day d is Sunday): drop labels with `week_minutes_used == 0` for full weeks; reset counter to 0.
+For each label in layer d, for each workout w in the catalogue (filtered to sports in scope), these checks run in this order; the first that fails skips the pair. Steps marked *(week rules)* apply only when the problem carries week rules (§7.2.1); without them the search is exactly steps 2, 4, 5 and the Sunday part of 6.
+
+1. **Session cap** *(week rules)*: if day d has a session cap for w's sport (`w.sport`; a brick uses its own entry) and `w.duration > cap` → skip.
+2. **Ceiling:** if `week_minutes_used + w.duration > ceiling` → skip.
+3. **Week cap** *(week rules)*: if day d has a week-cap fraction f, w's duration is above 0, and `week_minutes_used + w.duration > max(f · model.chronic_weekly_minutes(state), minimum, floor)` → skip, where `minimum` is the week's minimum in minutes (`15 · min_week_units[Monday of day d's week]`, 0 when absent) and `floor` the week's cap floor (`15 · week_cap_floor_units[Monday]`, 0 when absent; `WeekRules.cap_floor_minutes` gives the larger of the two). `state` is the label's state, **before** the step; the comparison is in minutes (`15 · units` against the float cap, compared exactly). Rest adds no minutes and is never checked. The cap never falls below the week's minimum, so a detrained state, whose chronic minutes are low, can still meet the minimum (subject to the ceiling, the model and the catalogue's durations), nor below the floor, so it always has room for one session (decisions TL-11 and TL-13).
+4. `r = model.step(state, day_d, w)`; if not feasible → skip.
+5. New label: (r.next_state with updated week_minutes_used, cost + r.cost, backpointer → (d, label_id, w.id)).
+6. **Weekly minimum and week close:**
+   - *(week rules)* on every day d, drop the new labels with `week_minutes_used < 15 · need[d]`, where `need[d]` is the minimum of day d's week less the most the week's later days can add: on each, the longest workout its session caps and the ceiling allow (`needed_week_units`). On the day that closes the week (its Sunday, or d = D−1, the block's last day, which closes the final partial week) `need[d]` is the week's minimum itself (`min_week_units[Monday of day d's week]`; a week with no entry has minimum 0), so this is the check at the week's close. A label below `need[d]` can never reach the minimum, and `need[d]` depends only on the day, so every label with the same day and counter is below it too: dropping it on day d rather than at the week's close changes no other label's pruning, in either mode, and the result is the same (decision TL-17);
+   - on a Sunday that closes a full week (its Monday is a slot, d ≥ 6), drop labels with `week_minutes_used == 0`;
+   - on a Sunday, reset the counter to 0.
 
 Insert new labels into layer d+1 using the pruning rule of the active mode (§7.3).
+
+**Before the first day**, every search (exact, ε, the array search) checks the rules that refuse every schedule whatever the states along it (`check_state_free_rules`): a day on which no workout passes the session caps, or the ceiling on its own; a full week in which no day allows a session that is not rest (the one-session rule); a week whose minimum is above what its days can add at most (the same longest workouts as `need`, within the ceiling). It names the first such rule in day order, says that no ε and no mode changes it, and marks the exception `state_free`, so `make_plan` does not retry (decision TL-16). Only the session caps, the ceiling and the catalogue's durations are used, so the brute force, which does not run the check, finds no schedule either (a property test).
+
+If a layer is empty, the search raises `NoFeasibleSchedule` naming the rule that removed the last candidates: the first of steps 1–4 that no (label, workout) pair passed, or else the step-6 check that dropped the last labels (the weekly minimum, on the day it went out of reach, noting when the week cap refused a workout in that week, or the one-session rule), with the week's Monday. The one-session rule's message also notes when the week cap refused a workout in that week. ε-mode adds that ε merging may have caused it (§7.3), except when the rule was the session cap, whose refusals do not depend on the state, or the one-session rule in the block's first week, where every mode has only the partial plan that rests from the start: then no ε and no mode changes the outcome, the message says so, and `make_plan` does not retry at a finer ε (`NoFeasibleSchedule.rule` carries the rule, `NoFeasibleSchedule.first_week` whether the layer is in the block's first week, and `NoFeasibleSchedule.state_free` whether no ε and no mode changes it; decisions TL-14 and TL-16). Brute force names, for each schedule or partial schedule it refused, the first rule that refused it (as a set over all of them).
+
+#### 7.2.1 Week rules [PROPOSED; design `docs/superpowers/specs/2026-12-04-training-load-rules-design.md`, rules 1, 3, 4 and 5]
+
+`SearchProblem.rules` is `None` (no week rules: the search of M1–M7, unchanged) or a `WeekRules`, all of whose per-day and per-week data the caller precomputes from config and the profile:
+
+| Field | Meaning | Checked |
+|---|---|---|
+| `min_week_units` | per calendar week, keyed by its Monday: the minimum total in 15-min units (absent: 0) | every day, against what the week's later days can add, and so at the week's close (step 6) |
+| `week_cap_fraction` | per day: `None` or the fraction f of the chronic weekly minutes of the state the week's total may not exceed (the cap is never below the week's minimum or its floor, step 3) | when a workout adds minutes (step 3) |
+| `week_cap_floor_units` | per calendar week, keyed by its Monday: the least the week cap can be, in 15-min units (absent: 0) | with the week cap (step 3) |
+| `session_cap_minutes` | per day: `None` or a cap on a session's duration per sport (`run`, `bike`, `swim`, `brick`) | before anything else (step 1) |
+| `pick_tolerance` | relative tolerance of the final pick when no plan reaches the goal (0; phase 2 restores 0.01) | final selection (§7.5) |
+
+**Exactness.** Exact mode compares only labels with the same `week_minutes_used` (§7.3), and a label that dominates another is at least as fit. The week cap is an upper limit that rises with fitness (`chronic_weekly_minutes` is non-decreasing in every fitness, §6.3, and the maximum of a non-decreasing function and constants is non-decreasing; the minimum and the floor are constants of the problem), so whatever the dominated label may add, the dominating one may too; the minimum and the session cap depend only on the calendar and the profile, never on the state. So dominance stays exact (design, "the principle that keeps the search exact"), and the brute force checks it on small instances.
+
+**What the caller fills in** (`build_problem(inputs, model, config)` in `planning/plan.py`, through `week_rules`; every number is in config with its status and source, decisions TL-6 and TL-7):
+
+- **Recent weekly minutes** are the questionnaire's recent weekly hours **in the event's sports** × 60 (a marathon counts only running). [PROPOSED]
+- **Consistency minimum:** every full calendar week (all seven days are slots) outside the taper: `consistency_min_fraction` (67 %) of the athlete's recent weekly minutes, capped at the ceiling; 0 below `beginner_floor_weekly_hours` (2) of recent hours. Partial weeks outside the taper have none (the one-session rule already exempts them).
+- **Reachable minimums:** each week's minimum is the smallest total, in 15-min units, that one catalogue session a day (rest included) over the week's slots can make, after that day's session caps, at or above the computed value; it is never above the ceiling × share (the week's block days ÷ 7), and if no total reaches the value within that cap it is the largest total that fits. So a minimum never asks for a total the catalogue cannot make (the ceiling, the model's limits and the week cap aside). **Within reach of the start:** a forward pass from the initial state then lowers the first weeks' minimums to totals a feasible schedule reaches (one cheapest partial week per weekly total, every workout the day's session cap and the ceiling allow, the model's feasibility; a week it cannot fill gets the largest total it reached below the minimum, in a taper week one equal to it), continuing from the cheapest week that meets the minimum and stopping after the first week whose minimum stood (decision TL-9). It depends only on the profile, so the minimums stay one constant per problem. A minimum of 0 is left out. [PROPOSED]
+- **Taper weeks**, from the event type's number of taper steps (`taper_steps`: marathon 2, 70.3 2, half marathon 1, 10 km 1). A calendar week's *block days* are its days in the block (before race day); its *share* is its block days ÷ 7.
+  - The **race step** is the last calendar week with at least 4 block days, together with any later calendar week with 1–3 block days (the few days before a Tuesday, Wednesday or Thursday race). Each of its weeks gets week cap 0.50 × share (`taper_cap_fraction.race_step`) and minimum 0.40 × recent weekly minutes × share (`taper_min_fraction`), except a week of race eve alone (below).
+  - With 2 steps, the calendar week before the race step is the **step-down** week: week cap 0.80 × share (`taper_cap_fraction.step_down`), minimum 0.40 × recent weekly minutes × share. With 1 step there is none. (`taper_weeks(start_date, race_day, steps)` lists them; more steps add step-down weeks further back.)
+  - A taper week the block starts partway through counts only its block days in its share; if no week has 4 block days (a block of a few days), every week of the block is in the race step. [PROPOSED]
+  - Every minimum is capped at the ceiling. **Race eve is never forced:** a taper week whose only block day is race eve (the Monday before a Tuesday race, or a 1-day block) has no minimum, for every athlete (the 40 % minimum included); the optimiser may still schedule a session there, under the week's cap and its floor, where it predicts a gain (the owner's decisions of 2026-12-05, decisions TL-13 and TL-15). Below the beginner floor the fraction is not used: every other taper week instead has a minimum of its cap floor (below), one shortest session, capped at the ceiling × share like the others and lowered by the forward pass like them (the owner's decision of 2026-12-05, decision TL-15). A 1-day taper week that is not race eve (the Sunday a block starts on) keeps its minimum, above the floor and below it (the coordinator's ruling of 2026-12-05 on the owner's rule, TL-13). [DECISION] Keeping no minimum below the floor in weeks outside the taper is this spec's. [PROPOSED] The week cap's fraction is set on every slot of the week, and step 3 keeps the cap at or above the minimum.
+  - **Cap floor:** every taper week's cap floor is the shortest non-rest session of the problem's catalogue that one of the week's days allows (after that day's session caps), not pro rata: one session, whatever the athlete's fitness, so an athlete with little or no fitness in the race's sports still has room to train in a capped week (the owner's decision, confirmed 2026-12-05; decision TL-11). [DECISION]
+- **Late sessions:** on the final `late_session_days` slots (10), a per-sport session cap by event type (`late_session_cap_minutes`, a coaching convention: 70.3 swim 60, bike 120, run 75, brick 90; marathon run 90; half marathon run 75; 10 km run 60). The caps apply to every athlete, beginners included, as do the taper's week caps.
+- **Final pick:** `pick_tolerance` 0 (§7.5): the best predicted time, ties → lower cost, as before the rules. The owner's decision of 2026-12-05 (TL-10): at 0.01 the pick dropped whole sports in the triathlon cases (the reported untrained 70.3 case had no swims). Phase 2 restores 0.01 once per-sport session minimums exist, re-checking the reported case.
+
+Examples, 2 steps (block days end the day before race day):
+
+| Race day | Race's own week (block days) | Race step (Monday: block days) | Step-down | Taper length |
+|---|---|---|---|---|
+| Sun 28 Mar 2027 | Mon–Sat (6 ≥ 4) | 22 Mar: 6, share 6/7 | 15 Mar: 7 | 13 days |
+| Mon 22 Mar 2027 | none (0) | 15 Mar: 7, the last full week | 8 Mar: 7 | 14 days |
+| Wed 24 Mar 2027 | Mon–Tue (2 < 4) | 15 Mar: 7, plus 22 Mar: 2 (share 2/7) | 8 Mar: 7 | 16 days |
+| Thu 25 Mar 2027 | Mon–Wed (3 < 4) | 15 Mar: 7, plus 22 Mar: 3 (share 3/7) | 8 Mar: 7 | 17 days |
+| Fri 26 Mar 2027 | Mon–Thu (4 ≥ 4) | 22 Mar: 4, share 4/7 | 15 Mar: 7 | 11 days |
+
+With 1 step the race step is the same and there is no step-down week. So the taper's length depends on the race's weekday: Sunday to Saturday, 13, 14, 15, 16, 17, 11 and 12 days with 2 steps, and 6, 7, 8, 9, 10, 4 and 5 days with 1 (the race step's own days in either case); the owner confirmed this definition on 2026-12-05 (decision TL-12).
 
 ### 7.3 Pruning modes
 
@@ -302,9 +355,14 @@ Predicted time precision ≈ a few minutes (~1 % of a 7 h goal). Document this i
 
 ### 7.5 Final selection
 
-After layer D−1, apply `overnight`, compute `race_performance` for every label, then apply §2. Reconstruct the schedule via backpointers.
+After layer D−1, apply `overnight`, compute `race_performance` for every label, then apply §2:
 
-Note: exact-mode dominance preserves both the min-cost qualifying plan and the best-time plan (P3 covers cost and performance), so the fallback is also exact.
+- if some label's time ≤ goal: among those, the least cost; ties → the faster, then the first label;
+- otherwise, with T* the fastest time over all labels: among the labels with time ≤ T* · (1 + `pick_tolerance`), the least cost; ties → the faster, then the first label. At `pick_tolerance` 0 (production, TL-10; and always without week rules) that is the best-time plan, ties → lower cost, exactly as before the rules; a tolerance > 0 (phase 2 restores 1 %) picks the least cost within it.
+
+Reconstruct the schedule via backpointers. All three searches apply this rule (the DP and the array search share the code; brute force applies it over every schedule).
+
+Note: exact-mode dominance preserves the min-cost qualifying plan, the best-time plan and the min-cost plan within the tolerance: a pruned label's dominator has no greater cost and, by P3 and the monotone `overnight`, no slower time, so it lies within the same threshold. The selection is exact.
 
 ### 7.6 Optional optimisation (phase 2) [PROPOSED]
 
@@ -316,7 +374,7 @@ Store backpointers per layer compactly (workout id as uint8, parent index as uin
 
 ### 7.8 Brute force (reference)
 
-`search/brute_force.py`: enumerate all K^D schedules for tiny instances, apply §2. Used only by tests and the speedup benchmark.
+`search/brute_force.py`: enumerate all K^D schedules for tiny instances, keep those that pass every rule of §7.2 (the session cap and the week cap are checked during enumeration, the week cap against the state before each step and the week's running total; the ceiling, the minimum and the one-session rule on the finished schedule), and apply §7.5. Used only by tests and the speedup benchmark.
 
 ---
 
@@ -399,7 +457,7 @@ No fatigue inputs, no per-workout rationale. [DECISION]
 | # | Decision | Label |
 |---|---|---|
 | 1 | One full-block schedule; no re-planning in V1 | DECISION |
-| 2 | Qualify → min fatigue cost; else closest predicted time; no tolerance | DECISION |
+| 2 | Qualify → min fatigue cost; else closest predicted time; no tolerance on the goal (`pick_tolerance` 0 in production, TL-10; at a tolerance > 0, the least cost within it of the closest time, §7.5; phase 2 restores 1 %) | DECISION |
 | 3 | Qualify on expressed race-day performance (fatigue counts against performance) | DECISION |
 | 4 | Athlete model is Markovian; state equality = all carried-forward quantities | DECISION |
 | 5 | Fatigue cost built slot by slot from current fatigue levels | DECISION |

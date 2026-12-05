@@ -108,7 +108,8 @@ def test_sessions_beyond_the_athletes_tolerance_are_infeasible_at_the_start():
     assert (r.feasible, r.next_state, r.cost) == (False, None, 0.0)
 
 def test_fatigue_cap_blocks_a_session_the_athlete_could_otherwise_do():
-    m = tri_model()
+    # the acute:chronic limit alone would block the ride below (811 / 372 = 2.2 > 1.5), so it is lifted to isolate the cap
+    m = tri_model(acwr_max=1e9)
     tired = F0 + (900.0, 0.0, 0.0)                         # overall fatigue at its cap
     assert m.step(m.initial_state(), DAY, CAT.by_id("brick_race_150")).feasible is True
     assert m.step(tired, DAY, CAT.by_id("brick_race_150")).feasible is False     # 780 after decay + 137 > 900
@@ -171,7 +172,7 @@ def test_without_fatigue_the_prediction_is_the_baseline_finish():
 def test_fifteen_weeks_of_rest_does_not_meet_the_reported_goal():         # acceptance 1
     inputs = reported_inputs()
     m = PhysioModelV1(inputs, physio_config())
-    problem = build_problem(inputs, m)
+    problem = build_problem(inputs, m, physio_config())
     state, _ = replay(m, problem, ["rest"] * problem.num_days)
     assert problem.num_days == 106 and problem.goal_seconds == 21600
     assert m.race_performance(state) > 21600
@@ -243,7 +244,7 @@ def test_a_start_below_the_curve_still_builds_and_predicts():             # Revi
     eps = m.default_eps(1.0)
     for lo, hi, width in eps.fitness:
         assert lo < hi and width > 0
-    rested, _ = replay(m, build_problem(x, m), ["rest"] * 7)
+    rested, _ = replay(m, build_problem(x, m, physio_config()), ["rest"] * 7)
     assert 0 < m.race_performance(rested) < float("inf")
     trained = m.step(m.initial_state(), DAY, CAT.by_id("run_easy_45")).next_state
     assert m.race_performance(trained) <= m.race_performance(m.overnight(m.initial_state()))
@@ -263,7 +264,7 @@ def test_a_start_below_the_curve_keeps_training_gains_in_separate_boxes():   # R
         rested, trained = m.box_key((0.0,) * 3 + fatigue, eps), m.box_key((gain,) * 3 + fatigue, eps)
         assert all(a != b for a, b in zip(rested[:3], trained[:3]))
     eps = m.default_eps(4.0)
-    p = dataclasses.replace(build_problem(x, m), num_days=7)
+    p = dataclasses.replace(build_problem(x, m, physio_config()), num_days=7, rules=None)
     got, ref = solve_batch(p, eps), solve(p, "eps", eps)
     assert (got.schedule, got.meta.labels_per_layer) == (ref.schedule, ref.meta.labels_per_layer)
     assert got.total_cost == pytest.approx(ref.total_cost, rel=1e-9, abs=1e-12)

@@ -54,10 +54,13 @@ def plan_metrics(params: dict) -> dict:
     from optimiser.catalogue.schema import load_catalogue
     from optimiser.config.loader import load_config
     from optimiser.events.db import open_db
-    from optimiser.planning.plan import make_plan
+    from optimiser.model.physio_v1 import PhysioModelV1
+    from optimiser.planning.plan import build_problem, make_plan
+    from optimiser.profile.prepare import prepare_inputs
     from optimiser.profile.schema import Profile
 
     from benchmarks.harness import REPO_ROOT
+    from benchmarks.load_rules import max_ratios, ratio_summary
     from benchmarks.problems import fixture_db
 
     profile = Profile.model_validate(json.loads((REPO_ROOT / PROFILES_DIR / params["profile"]).read_text()))
@@ -69,8 +72,11 @@ def plan_metrics(params: dict) -> dict:
                 t0 = time.perf_counter()        # the whole of make_plan: inputs, search, retries, replay check
                 plan = make_plan(profile, session, config, catalogue, mode="eps", eps_scale=params["eps_scale"])
                 runtime = time.perf_counter() - t0
+                inputs = prepare_inputs(profile, session, config, catalogue)    # for the ratio replay, untimed
         finally:
             engine.dispose()
+    model = PhysioModelV1(inputs, config)
+    ratios = ratio_summary(max_ratios(build_problem(inputs, model, config), model, plan, config), config)
 
     weeks = [(w.week_start, w.minutes_used / 60, w.ceiling_minutes / 60) for w in plan.weekly_summary]
     sessions: dict = {}
@@ -103,6 +109,7 @@ def plan_metrics(params: dict) -> dict:
                   "final_week_days": block_days[weeks[-1][0].isoformat()]},
         "longest_rest_run_days": _longest_run(rest),
         "days_without_rest_longest_run": _longest_run([not r for r in rest]),
+        "acute_chronic": ratios,
         "ok": True,
     }
 

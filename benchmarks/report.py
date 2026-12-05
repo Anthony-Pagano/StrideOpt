@@ -1,4 +1,4 @@
-"""Run the four benchmark modules and render one Markdown report from their results."""
+"""Run the five benchmark modules and render one Markdown report from their results."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from benchmarks import diagnostics, eps_gap, scaling, speedup
+from benchmarks import diagnostics, eps_gap, load_rules, scaling, speedup
 from benchmarks.harness import REPO_ROOT, machine_info
 from benchmarks.problems import fixture_db
 
@@ -30,7 +30,7 @@ def build(quick: bool, timeout_s: float, progress: Callable[[str], None] | None 
     say("building the events fixture database ...")
     with fixture_db() as db:            # once per run, removed when the run ends (also on an exception)
         for name, module in (("scaling", scaling), ("speedup", speedup), ("eps_gap", eps_gap),
-                             ("diagnostics", diagnostics)):
+                             ("diagnostics", diagnostics), ("load_rules", load_rules)):
             say(f"running {name} ...")
             t0 = time.perf_counter()
             out[name] = module.run(quick, timeout_s, str(db))
@@ -421,8 +421,64 @@ def _section5(r: dict) -> list[str]:
     if t["final_week_days"] < 7:
         out.append(f"The final week is partial: it has {t['final_week_days']} days, not 7.")
     out += [f"Longest run of rest days: {d['longest_rest_run_days']}; longest run of days without rest: "
-            f"{d['days_without_rest_longest_run']}.", ""]
-    return out
+            f"{d['days_without_rest_longest_run']}."]
+    a = d.get("acute_chronic")
+    if a is None:
+        out.append("Acute:chronic ratio: not measured in this run.")
+    else:
+        out.append(f"Acute:chronic ratio (spec §6.3; each day's largest over the fatigue components): largest "
+                   f"{_acwr(a['largest_ratio'])}; {_cap_definition(a)}: {a['days_at_cap']}; days above acwr_soft "
+                   f"({a['acwr_soft']:g}): {a['days_above_soft']}.")
+    return out + [""]
+
+
+def _acwr(x: float | None) -> str:
+    """An acute:chronic ratio to three decimals, so a ratio just under the cap does not print as the cap."""
+    return "—" if x is None else f"{x:.3f}"
+
+
+def _cap_definition(a: dict) -> str:
+    """How a day at the cap is counted, with the numbers it was counted against."""
+    return (f"days at the cap (ratio ≥ {a['at_cap_fraction']:g} × acwr_max = "
+            f"{a['at_cap_fraction'] * a['acwr_max']:g})")
+
+
+LOAD_HEADER = ["athlete", "predicted finish", "goal met", "total hours", "largest ratio", "days at the cap",
+               "days above acwr_soft", "run time"]
+
+
+def _section6(r: dict) -> list[str]:
+    out = ["## 6. Training-load regression cases: the acute:chronic ratio", ""]
+    g = r.get("load_rules")
+    if g is None:
+        return out + ["Not measured in this run.", ""]
+    rows = g["rows"]
+    out += [f"The athletes of the training-load rules design (defined in `benchmarks/load_rules.py`, the cases of "
+            f"`tests/integration/test_training_rules.py`), each planned once in a fresh process with the production "
+            f"configuration at ε scale {g['eps_scale']:g}, as the API plans them. Each day's ratio is the largest "
+            f"acute:chronic ratio over the fatigue components (spec §6.3): the fatigue after the day over the "
+            f"steady-state fatigue of the chronic load before it, or acwr_floor if larger. A day is counted at the "
+            f"cap when its ratio is at least {g['at_cap_fraction']:g} × acwr_max ({g['acwr_max']:g}), i.e. "
+            f"≥ {g['at_cap_fraction'] * g['acwr_max']:g}; the soft cost starts above acwr_soft ({g['acwr_soft']:g}). "
+            f"Run time is make_plan plus preparing the inputs again for the ratio replay.", ""]
+    if list(g["planned"]) != list(g["cases"]):
+        skipped = [c for c in g["cases"] if c not in g["planned"]]
+        out += ["This quick run planned a reduced set: " + ", ".join(g["planned"]) + "; not planned: "
+                + ", ".join(skipped) + ".", ""]
+    body = []
+    for x in rows:
+        if not x["ok"]:
+            body.append([x["case"], x["note"]] + [""] * (len(LOAD_HEADER) - 2))
+            continue
+        body.append([x["case"], day_s(x["predicted_finish_seconds"]), "yes" if x["qualified"] else "no",
+                     f"{x['total_hours']:g}", _acwr(x["largest_ratio"]), str(x["days_at_cap"]),
+                     str(x["days_above_soft"]), secs(x["runtime_s"])])
+    out += table(LOAD_HEADER, body)
+    done = sum(1 for x in rows if x["ok"])
+    sentence = f"{load_rules.plans_at_cap(rows)} of {done} plans reach the {g['acwr_max']:g} cap"
+    if done < len(rows):
+        sentence += f" ({len(rows) - done} of {len(rows)} did not finish)"
+    return out + [sentence + ": at least one day at the cap as defined above.", ""]
 
 
 def _target_sentence(d: dict) -> str:
@@ -486,7 +542,7 @@ def _closing(r: dict) -> list[str]:
 def render(results: dict) -> str:
     """The report as Markdown; a pure function of `results`."""
     parts = (_header(results) + _reproduce(results) + _section1(results) + _section2(results) + _section3(results)
-             + _section4(results) + _section5(results) + _closing(results))
+             + _section4(results) + _section5(results) + _section6(results) + _closing(results))
     return "\n".join(parts)
 
 

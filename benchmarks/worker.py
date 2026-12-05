@@ -107,10 +107,15 @@ def _plan_diagnostics(params: dict) -> dict:
     return plan_metrics(params)
 
 
+def _load_rules_case(params: dict) -> dict:
+    from benchmarks.load_rules import case_metrics
+    return case_metrics(params)
+
+
 JOBS: dict[str, Callable[[dict], dict]] = {
     "sleep": _sleep, "allocate": _allocate, "fail": _fail, "chatty": _chatty, "search": _search,
     "eps_gap_case": _eps_gap_case, "plan_diagnostics": _plan_diagnostics, "build_only": _build_only,
-    "eps_vs_exact": _eps_vs_exact}
+    "eps_vs_exact": _eps_vs_exact, "load_rules_case": _load_rules_case}
 
 
 def _peak_rss_mb() -> float:

@@ -33,12 +33,17 @@ def test_exact_plan_on_a_tiny_problem_matches_the_prototype():
     r = plan(4, SMALL, mode="exact")
     # The example athlete trains 1.5 / 4 / 2.5 h a week against a 70.3 reference of 2 / 5 / 3: it now starts slower, and
     # bike fitness also cuts the run's carry-over, so one ride beats four rest days
-    # (was all rest: 19596.5068 s, cost 0.44131, miss 1596.5068; that schedule now predicts 19943.30 s)
-    assert [d.workout_id for d in r.days] == ["bike_threshold_60"] + ["rest"] * 3
+    # (was all rest: 19596.5068 s, cost 0.44131, miss 1596.5068; that schedule now predicts 19943.30 s).
+    # With the week rules (spec §7.2.1) the four days before a Friday race are the race step, whose minimum of
+    # 0.40 x 8 h x 4/7 = 110 min is two of this catalogue's rides (120 min); the pick takes the fastest plan
+    # (pick_tolerance 0, decision TL-10): a threshold ride, then an easy one. With the 1 % pick (TL-8) it was the
+    # cheapest plan within 1 % of the fastest: two easy rides on the last two days, 19961.7562 s, cost 0.515358.
+    # Before the rules: bike_threshold_60 then three rest days, 19934.6118 s, cost 0.606186.
+    assert [d.workout_id for d in r.days] == ["bike_threshold_60", "bike_easy_60", "rest", "rest"]
     assert (r.qualified, r.goal_seconds) == (False, 18000)
-    assert r.predicted_finish_seconds == pytest.approx(19934.6118, abs=1e-3)
-    assert r.total_fatigue_cost == pytest.approx(0.606186, abs=1e-5)
-    assert r.miss_seconds == pytest.approx(1934.6118, abs=1e-3)
+    assert r.predicted_finish_seconds == pytest.approx(19935.3837, abs=1e-3)
+    assert r.total_fatigue_cost == pytest.approx(0.688853, abs=1e-5)
+    assert r.miss_seconds == pytest.approx(1935.3837, abs=1e-3)
     assert (r.search_meta.mode, r.search_meta.eps_scale, r.search_meta.retries, r.search_meta.layers) == ("exact", None, 0, 4)
 
 def test_plan_shape_for_a_full_week():
@@ -66,7 +71,8 @@ def test_provenance_lists_every_parameter_and_the_catalogue():
     r = plan(1, SMALL, mode="exact")
     names = [p.parameter for p in r.model_provenance]
     assert names[:-1] == [p.name for p in physio_config().provenance()] and names[-1] == "catalogue"
-    assert len(names) == 30 and all(p.status in ("decision", "assumption", "evidence") for p in r.model_provenance)
+    # 8 week-rule parameters (spec §7.2.1) took the count from 35 to 43
+    assert len(names) == 43 and all(p.status in ("decision", "assumption", "evidence") for p in r.model_provenance)
     assert r.model_provenance[-1].value == "small"
 
 def test_one_day_block():
@@ -102,6 +108,60 @@ def test_eps_mode_gives_up_after_the_configured_retries(monkeypatch):
     with pytest.raises(NoFeasibleSchedule, match="still nothing"):
         plan(3, SMALL)
     assert len(calls) == 3                                   # the first attempt + search_eps_retries (2)
+
+def test_eps_mode_does_not_retry_when_no_eps_can_help(monkeypatch):
+    # a session cap that refuses every workout does not depend on the state: no finer eps changes it (TL-14)
+    calls = []
+    def capped(problem, eps, progress=None):
+        calls.append(1)
+        raise NoFeasibleSchedule("the late long-session cap", "session_cap")
+    monkeypatch.setattr(plan_module, "solve_batch", capped)
+    with pytest.raises(NoFeasibleSchedule, match="long-session cap"):
+        plan(3, SMALL)
+    assert len(calls) == 1
+
+@pytest.mark.parametrize("first_week, attempts", [(True, 1), (False, 3)])
+def test_eps_mode_does_not_retry_a_first_week_one_session_error(monkeypatch, first_week, attempts):
+    # in the block's first week every mode has only the partial plan that rests from the start, so a finer eps cannot
+    # change the one-session rule's refusal there (review M1); in a later week it can, so the retries stay
+    calls = []
+    def empty(problem, eps, progress=None):
+        calls.append(1)
+        raise NoFeasibleSchedule("the one-session rule", "one_session", first_week)
+    monkeypatch.setattr(plan_module, "solve_batch", empty)
+    with pytest.raises(NoFeasibleSchedule, match="one-session rule"):
+        plan(3, SMALL)
+    assert len(calls) == attempts
+
+def test_the_search_marks_a_first_week_error_and_it_survives_pickling():
+    # a ceiling below every session over a full first week: both eps searches mark the error as the first week's
+    import pickle
+    from optimiser.search.batch import solve_batch
+    from optimiser.search.dp import solve
+    from optimiser.search.problem import SearchProblem
+    from physio_fixtures import physio_inputs
+    inputs = physio_inputs()
+    model = PhysioModelV1(inputs, physio_config())
+    p = SearchProblem(model=model, workouts=inputs.workouts, start_date=inputs.profile.block_start_date, num_days=7,
+                      ceiling_minutes=0, goal_seconds=inputs.profile.goal_time_seconds,
+                      initial_state=model.initial_state())
+    for search in (lambda: solve(p, "eps", model.default_eps(2.0)), lambda: solve_batch(p, model.default_eps(2.0))):
+        with pytest.raises(NoFeasibleSchedule) as raised:
+            search()
+        copy = pickle.loads(pickle.dumps(raised.value))
+        assert (copy.rule, copy.first_week, copy.state_free, str(copy)) == (
+            "one_session", True, True, str(raised.value))
+
+def test_eps_mode_does_not_retry_a_state_free_refusal(monkeypatch):
+    # the searches' check before the first day marks its refusal state-free, whatever the rule (TL-16)
+    calls = []
+    def refused(problem, eps, progress=None):
+        calls.append(1)
+        raise NoFeasibleSchedule("the weekly minimum", "minimum", False, state_free=True)
+    monkeypatch.setattr(plan_module, "solve_batch", refused)
+    with pytest.raises(NoFeasibleSchedule, match="weekly minimum"):
+        plan(3, SMALL)
+    assert len(calls) == 1
 
 def test_batch_and_reference_search_give_the_same_plan(monkeypatch):
     slow = plan(7, eps_scale=2.0, use_batch=False)
@@ -190,7 +250,9 @@ def test_a_result_stored_before_the_field_was_recorded_still_loads():
 def test_a_goal_already_met_gives_the_cheapest_plan_and_no_miss():
     r = plan(3, SMALL, mode="exact", profile={"goal_time_seconds": 25000})
     assert (r.qualified, r.miss_seconds) == (True, None)
-    assert [d.workout_id for d in r.days] == ["rest"] * 3
+    # the cheapest plan that meets the race step's minimum (0.40 x 8 h x 3/7 = 82 min, so 90); all rest before the
+    # week rules
+    assert [d.workout_id for d in r.days] == ["rest", "run_easy_45", "run_easy_45"]
 
 @pytest.mark.parametrize("kwargs", [{"mode": "fast"}, {"eps_scale": 0}, {"eps_scale": float("nan")}])
 def test_bad_options_are_rejected(kwargs):
@@ -202,7 +264,7 @@ def test_replay_refuses_unknown_and_infeasible_schedules():
     with Session(open_db(fixture_db_path(), create=False)) as s:
         inputs = prepare_inputs(profile, s, physio_config(), CAT)
     model = PhysioModelV1(inputs, physio_config())
-    problem = build_problem(inputs, model)
+    problem = build_problem(inputs, model, physio_config())
     with pytest.raises(ValueError, match="nope"):
         replay(model, problem, ("rest", "nope"))
     with pytest.raises(ValueError, match="bike_long_240"):          # beyond this athlete's tolerance on day 1
@@ -216,6 +278,10 @@ def test_athlete_who_starts_above_the_fatigue_caps_is_told_to_rest():
     assert model.initial_state()[3] > 900                          # overall fatigue starts above its cap
     r = plan(3, SMALL, mode="exact", profile=heavy)
     assert r.days[0].workout_id == "rest" and len(r.days) == 3
+    # the race step's minimum (0.40 x 28 h x 3/7, capped at 3/7 of the 10-hour ceiling and at what three of this
+    # catalogue's sessions make: 180 min) is lowered to what the athlete can train from the starting state, which
+    # forces two days of rest: one 60-minute ride (decision TL-9; before that lowering there was no plan)
+    assert [d.workout_id for d in r.days] == ["rest", "rest", "bike_easy_60"]
 
 def _engine_spy(monkeypatch, fail_first_batch=False):
     """Record which search ran each attempt ("batch", "batch refused", "reference")."""

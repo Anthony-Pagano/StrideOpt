@@ -6,6 +6,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+import numpy as np
+
 from optimiser.config.loader import ConfigError
 
 FAMILIES: tuple[str, ...] = ("exponential", "power", "logistic")
@@ -35,6 +37,19 @@ class GainCurve:
             e = math.exp(-x)
             return base * e / (1.0 + e)
         return base / (1.0 + math.exp(x))
+
+    def gain_batch(self, stimulus: float, fitness: np.ndarray) -> np.ndarray | float:
+        """`gain(stimulus, f)` for every f in `fitness`, with the scalar formulas."""
+        if stimulus == 0.0:
+            return 0.0
+        base = self.gain_per_stimulus * stimulus
+        if self.family == "exponential":
+            return base * np.exp(-fitness / self.scale_z)
+        if self.family == "power":
+            return base * (1.0 + fitness / self.scale_z) ** -self.power_exponent
+        x = (fitness - self.logistic_midpoint_z) / self.scale_z
+        e = np.exp(-np.abs(x))          # exp(-x) where x >= 0, exp(x) where x < 0: the two scalar branches
+        return np.where(x >= 0.0, base * e / (1.0 + e), base / (1.0 + e))
 
     def max_slope(self, stimulus: float) -> float:
         """sup over fitness >= 0 of -d gain / d fitness."""
