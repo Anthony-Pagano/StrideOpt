@@ -500,8 +500,8 @@ def _case(goal):
 
 
 def test_eps_gap_labels_each_engines_failure_as_its_own(monkeypatch):
-    import optimiser.search.batch as batch_module
     import optimiser.search.brute_force as bf_module
+    import optimiser.search.two_runs as two_runs_module
     from optimiser.search.problem import NoFeasibleSchedule
     real_bf = bf_module.brute_force
 
@@ -514,8 +514,20 @@ def test_eps_gap_labels_each_engines_failure_as_its_own(monkeypatch):
     assert not row["ok"] and row["note"].startswith("brute force found no schedule: bf says no")
     monkeypatch.setattr(bf_module, "brute_force", real_bf)
 
-    def eps_fails(problem, eps, progress=None):
+    def eps_fails(problem, eps, progress=None, *, batch=True, deadline=None):
         raise NoFeasibleSchedule("eps says no")
-    monkeypatch.setattr(batch_module, "solve_batch", eps_fails)
+    monkeypatch.setattr(two_runs_module, "solve_eps_two_runs", eps_fails)
     (row,) = eps_gap.run_case(_case("eps_reachable"))["rows"]
     assert not row["ok"] and row["note"].startswith("ε found no schedule: eps says no")
+
+
+def test_eps_gap_rows_come_from_the_two_run_search(monkeypatch):
+    import optimiser.search.two_runs as two_runs_module
+    real, calls = two_runs_module.solve_eps_two_runs, []
+
+    def spy(problem, eps, progress=None, **kw):
+        calls.append(problem.goal_seconds)
+        return real(problem, eps, progress, **kw)
+    monkeypatch.setattr(two_runs_module, "solve_eps_two_runs", spy)
+    (row,) = eps_gap.run_case(_case("eps_reachable"))["rows"]
+    assert row["ok"] and len(calls) == 2 and calls[0] == 0.0 and calls[1] == row["goal_seconds"]

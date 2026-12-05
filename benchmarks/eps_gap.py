@@ -60,10 +60,10 @@ class _Failed(Exception):
 
 
 def run_case(params: dict) -> dict:
-    """One athlete × goal kind: brute force for the truth, then batch ε at each scale; one row per scale."""
-    from optimiser.search.batch import solve_batch
+    """One athlete × goal kind: brute force for the truth, then the ε two-run search (what plans use) at each scale; one row per scale."""
     from optimiser.search.brute_force import brute_force
     from optimiser.search.problem import NoFeasibleSchedule
+    from optimiser.search.two_runs import solve_eps_two_runs
 
     from benchmarks.problems import physio_problem
 
@@ -112,11 +112,11 @@ def run_case(params: dict) -> dict:
         row = blank(scale, t_star)
         try:
             if goal == "eps_reachable":                         # pruning ignores the goal: ε's far answer
-                reach, _ = engine("ε", solve_batch, at(0.0), eps_value)   # is its best reachable time
+                reach, _ = engine("ε", solve_eps_two_runs, at(0.0), eps_value)   # is its best reachable time
                 goal_s = reach.predicted_seconds + EPS_REACHABLE_MARGIN_S
                 truth, truth_s = engine("brute force", brute_force, at(goal_s))
             row |= {"goal_seconds": goal_s, "brute_force": _outcome(truth), "brute_force_runtime_s": truth_s}
-            res, res_s = engine("ε", solve_batch, at(goal_s), eps_value)
+            res, res_s = engine("ε", solve_eps_two_runs, at(goal_s), eps_value)
         except _Failed as exc:
             rows.append(failed(row, str(exc)))
             continue
