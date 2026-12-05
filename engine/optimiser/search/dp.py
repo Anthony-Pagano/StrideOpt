@@ -7,7 +7,7 @@ import numpy as np
 
 from optimiser.search.labels import Candidate, final_pick, prune_eps, prune_exact
 from optimiser.search.problem import (
-    NoFeasibleSchedule, SearchMeta, SearchProblem, SearchResult, check_state_free_rules, empty_layer_message,
+    Keep, NoFeasibleSchedule, SearchMeta, SearchProblem, SearchResult, check_state_free_rules, empty_layer_message,
     monday_of, needed_week_units, rule_text)
 
 _STAGES = ("session_cap", "ceiling", "week_cap", "model")     # the per-workout checks of spec §7.2, in order
@@ -16,7 +16,8 @@ _STAGES = ("session_cap", "ceiling", "week_cap", "model")     # the per-workout 
 def solve(problem: SearchProblem,
           mode: Literal["exact", "eps"] = "exact",
           eps: Any = None,
-          progress: Callable[[int, int], None] | None = None) -> SearchResult:
+          progress: Callable[[int, int], None] | None = None,
+          keep: Keep = "cheapest") -> SearchResult:
     """Layered DP over the days of the block (spec §7.1–7.5, §7.7)."""
     if mode == "eps":
         if eps is None:
@@ -26,6 +27,11 @@ def solve(problem: SearchProblem,
             raise ValueError("exact mode takes no eps value")
     else:
         raise ValueError(f"mode must be 'exact' or 'eps', got {mode!r}")
+
+    if keep not in ("cheapest", "fittest"):
+        raise ValueError(f"keep must be 'cheapest' or 'fittest', got {keep!r}")
+    if mode == "exact" and keep != "cheapest":
+        raise ValueError("exact mode takes no keep rule")
 
     t0 = time.perf_counter()
     check_state_free_rules(problem)
@@ -90,7 +96,7 @@ def solve(problem: SearchProblem,
                     cause = "one_session"
             cands = [c._replace(week_units=0) for c in cands]
 
-        layer = prune_exact(cands, model) if mode == "exact" else prune_eps(cands, model, eps)
+        layer = prune_exact(cands, model) if mode == "exact" else prune_eps(cands, model, eps, keep)
         if not layer:
             first_week = monday_of(day) <= problem.start_date
             raise NoFeasibleSchedule(empty_layer_message(
@@ -122,4 +128,5 @@ def solve(problem: SearchProblem,
         schedule=tuple(problem.workouts[c].id for c in chosen),
         meta=SearchMeta(mode=mode, eps=repr(eps) if mode == "eps" else None, layers=d_total,
                         max_labels=max(sizes), labels_per_layer=tuple(sizes),
-                        runtime_s=time.perf_counter() - t0))
+                        runtime_s=time.perf_counter() - t0,
+                        keep=keep if mode == "eps" else None))

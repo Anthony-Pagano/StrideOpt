@@ -2,6 +2,7 @@ import dataclasses, pytest
 from datetime import date
 from toy_fixtures import REST, tiny_problem
 from optimiser.model.toy import ToyEps, ToyModel, ToyWorkout
+from optimiser.search.batch import solve_batch
 from optimiser.search.dp import solve
 from optimiser.search.problem import NoFeasibleSchedule, SearchProblem
 
@@ -102,3 +103,15 @@ def test_eps_merging_can_lose_feasibility_and_says_so():
     assert r.qualified is True and r.total_cost == 54
     with pytest.raises(NoFeasibleSchedule, match="exact mode"):
         solve(p, "eps", ToyEps(2.0, 2.0))
+
+
+def test_exact_mode_refuses_a_keep_rule():
+    with pytest.raises(ValueError, match="keep"):
+        solve(tiny_problem(990), "exact", None, keep="fittest")
+
+def test_unknown_keep_rule_is_refused():
+    p = tiny_problem(990)
+    with pytest.raises(ValueError, match="keep"):
+        solve(p, "eps", ToyEps(2.0, 2.0), keep="fastest")
+    with pytest.raises(ValueError, match="keep"):
+        solve_batch(p, ToyEps(2.0, 2.0), keep="fastest")

@@ -15,7 +15,7 @@ import numpy as np
 from optimiser.model.batch import BatchModel, EpsTooFine  # EpsTooFine is re-exported here
 from optimiser.search.labels import final_pick
 from optimiser.search.problem import (
-    NoFeasibleSchedule, SearchMeta, SearchProblem, SearchResult, check_state_free_rules, empty_layer_message,
+    Keep, NoFeasibleSchedule, SearchMeta, SearchProblem, SearchResult, check_state_free_rules, empty_layer_message,
     monday_of, needed_week_units, rule_text)
 
 _STAGES = ("session_cap", "ceiling", "week_cap", "model")     # the per-workout checks of spec §7.2, in order
@@ -31,8 +31,11 @@ def check_parent_index(rows: int) -> None:
 
 
 def solve_batch(problem: SearchProblem, eps: Any,
-                progress: Callable[[int, int], None] | None = None) -> SearchResult:
+                progress: Callable[[int, int], None] | None = None,
+                keep: Keep = "cheapest") -> SearchResult:
     """`solve(problem, "eps", eps)` on arrays: the same labels in every layer, the same schedule."""
+    if keep not in ("cheapest", "fittest"):
+        raise ValueError(f"keep must be 'cheapest' or 'fittest', got {keep!r}")
     t0 = time.perf_counter()
     model = problem.model
     if not isinstance(model, BatchModel):
@@ -130,23 +133,27 @@ def solve_batch(problem: SearchProblem, eps: Any,
         # 3. the week's minimum still within reach (on the day that closes the week: reached), then on a
         # Sunday, which closes the week, the one-session rule
         if need > 0 and parent.size:
-            keep = nweek >= need
-            parent, code, nxt, nweek, ncost = parent[keep], code[keep], nxt[keep], nweek[keep], ncost[keep]
+            alive = nweek >= need
+            parent, code, nxt, nweek, ncost = parent[alive], code[alive], nxt[alive], nweek[alive], ncost[alive]
             if parent.size == 0:
                 cause = "minimum"
         if day.weekday() == 6:
             if d >= 6 and parent.size:              # its Monday is a slot, so the week is full
-                keep = nweek > 0
-                parent, code, nxt, nweek, ncost = parent[keep], code[keep], nxt[keep], nweek[keep], ncost[keep]
+                alive = nweek > 0
+                parent, code, nxt, nweek, ncost = parent[alive], code[alive], nxt[alive], nweek[alive], ncost[alive]
                 if parent.size == 0:
                     cause = "one_session"
             nweek = np.zeros_like(nweek)
 
-        # 4. ε pruning: cheapest per (week counter, box), earliest on a cost tie, survivors in order
+        # 4. ε pruning: cheapest per (week counter, box), earliest on a cost tie, survivors in order; with
+        # keep="fittest" the lowest prune score, ties to the cheaper, then the earlier
         if parent.size:
             group = nweek * box_count + model.box_index_batch(nxt, eps)
             position = np.arange(parent.size)
-            ranked = np.lexsort((position, ncost, group))
+            if keep == "fittest":
+                ranked = np.lexsort((position, ncost, model.prune_score_batch(nxt), group))
+            else:
+                ranked = np.lexsort((position, ncost, group))
             sorted_group = group[ranked]
             first = np.ones(ranked.size, dtype=np.bool_)
             first[1:] = sorted_group[1:] != sorted_group[:-1]
@@ -189,4 +196,4 @@ def solve_batch(problem: SearchProblem, eps: Any,
         schedule=tuple(workouts[c].id for c in chosen),
         meta=SearchMeta(mode="eps", eps=repr(eps), layers=d_total,
                         max_labels=max(sizes), labels_per_layer=tuple(sizes),
-                        runtime_s=time.perf_counter() - t0))
+                        runtime_s=time.perf_counter() - t0, keep=keep))

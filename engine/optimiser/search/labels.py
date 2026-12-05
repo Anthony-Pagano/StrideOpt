@@ -2,6 +2,7 @@ from collections.abc import Sequence
 from typing import Any, NamedTuple
 
 from optimiser.model.interface import AthleteModel
+from optimiser.search.problem import Keep
 
 
 class Candidate[S](NamedTuple):
@@ -31,16 +32,23 @@ def prune_exact[S](cands: list[Candidate[S]], model: AthleteModel) -> list[Candi
     return [cand for i, cand in enumerate(cands) if i in keep]
 
 
-def prune_eps[S](cands: list[Candidate[S]], model: AthleteModel, eps: Any) -> list[Candidate[S]]:
-    """Keep the cheapest label per (week_units, box); ties keep the earlier one. States stay exact."""
+def prune_eps[S](cands: list[Candidate[S]], model: AthleteModel, eps: Any,
+                 keep: Keep = "cheapest") -> list[Candidate[S]]:
+    """Keep one label per (week_units, box), states exact: the cheapest (ties keep the earlier one), or with
+    keep="fittest" the lowest `model.prune_score` (ties go to the cheaper, then the earlier)."""
     best: dict[tuple, int] = {}
+    scores: dict[int, float] = {}
     for i, cand in enumerate(cands):
         key = (cand.week_units, model.box_key(cand.state, eps))
         j = best.get(key)
-        if j is None or cand.cost < cands[j].cost:
+        if keep == "fittest":
+            scores[i] = model.prune_score(cand.state)
+            if j is None or (scores[i], cand.cost) < (scores[j], cands[j].cost):
+                best[key] = i
+        elif j is None or cand.cost < cands[j].cost:
             best[key] = i
-    keep = set(best.values())
-    return [cand for i, cand in enumerate(cands) if i in keep]
+    kept = set(best.values())
+    return [cand for i, cand in enumerate(cands) if i in kept]
 
 
 def final_pick(times: Sequence[float], costs: Sequence[float], goal_seconds: float,
