@@ -11,7 +11,8 @@ MODELS = {"exponential": tri_model(),
           "power": tri_model(diminishing_returns=PINNED["diminishing_returns"] | {"family": "power"}),
           "logistic": tri_model(diminishing_returns=PINNED["diminishing_returns"] | {"family": "logistic"}),
           "marathon": marathon_model()}
-LINEAR_COST = tri_model(fatigue_cost=PINNED["fatigue_cost"] | {"exponent": 1})
+# exponent 1, no ratio cost and no ratio limit: the cost and feasibility use no exp or power (decision M4-4)
+LINEAR_COST = tri_model(fatigue_cost=PINNED["fatigue_cost"] | {"exponent": 1}, acwr_cost_weight=0.0, acwr_max=1e12)
 WORKOUTS = {"marathon": physio_inputs(goal_event_id="synthetic-marathon", goal_time_seconds=13000).workouts}
 
 def workouts(name): return WORKOUTS.get(name, physio_inputs().workouts)
@@ -129,7 +130,8 @@ def test_python_sum_helper_on_the_classic_case():
 @settings(max_examples=150, deadline=None)
 @given(data=st.data())
 def test_cost_is_bit_identical_when_the_exponent_is_one(data):
-    # with exponent 1 no power is taken, so nothing but the summation can differ
+    # with exponent 1 no power is taken, and with no ratio cost or limit no exp (the ratio's denominator uses it),
+    # so nothing but the summation can differ
     model = LINEAR_COST
     states = data.draw(state_matrix(model))
     w = data.draw(st.sampled_from(physio_inputs().workouts))

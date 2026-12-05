@@ -102,16 +102,21 @@ def test_chronic_minutes_and_steady_fatigue_never_fall_as_fitness_rises(name, da
 @pytest.mark.parametrize("name", list(FAMILIES))
 @settings(max_examples=150, deadline=None)
 @given(data=st.data())
-def test_array_versions_equal_the_scalar_ones_bit_for_bit(name, data):
+def test_array_versions_equal_the_scalar_ones_to_the_last_places(name, data):
+    # both go through exp or powers, where NumPy may differ from math in the last place on some CPUs
+    # (GitHub's AVX-512 runners do; decision M4-4), so equal to 1e-12 relative, not bit for bit
     m = family(name)
     n, width = len(m.sports), len(m.sports) + len(m.components)
     rows = data.draw(st.integers(0, 10))
     states = np.array([[data.draw(st.floats(0, 3)) for _ in range(n)] + [0.0] * (width - n) for _ in range(rows)],
                       dtype=np.float64).reshape(rows, width)
     scalar = [tuple(r) for r in states.tolist()]
-    assert m.chronic_weekly_minutes_batch(states).tolist() == [m.chronic_weekly_minutes(s) for s in scalar]
+    close = dict(rel=1e-12, abs=1e-12)
+    assert m.chronic_weekly_minutes_batch(states).tolist() == pytest.approx([m.chronic_weekly_minutes(s) for s in scalar],
+                                                                            **close)
     columns = m.chronic.steady_fatigue_batch(states[:, :n])
-    assert [tuple(c[i] for c in columns) for i in range(rows)] == [m.chronic.steady_fatigue(s[:n]) for s in scalar]
+    for i, s in enumerate(scalar):
+        assert [c[i] for c in columns] == pytest.approx(list(m.chronic.steady_fatigue(s[:n])), **close)
 
 
 
@@ -124,9 +129,12 @@ def test_a_gain_that_underflows_keeps_the_chronic_load_non_decreasing():
     steady_huge, steady_fit = m.chronic.steady_fatigue(huge), m.chronic.steady_fatigue(fit)
     assert all(not math.isnan(x) and x >= y for x, y in zip(steady_huge, steady_fit))
     rows = np.array([huge + (0.0,) * 3, fit + (0.0,) * 3])
-    assert m.chronic_weekly_minutes_batch(rows).tolist() == [m.chronic.weekly_minutes(huge), m.chronic.weekly_minutes(fit)]
+    close = dict(rel=1e-12, abs=1e-12)          # exp may differ from math's in the last place (decision M4-4)
+    assert m.chronic_weekly_minutes_batch(rows).tolist() == pytest.approx(
+        [m.chronic.weekly_minutes(huge), m.chronic.weekly_minutes(fit)], **close)
     columns = m.chronic.steady_fatigue_batch(rows[:, :3])
-    assert [tuple(c[i] for c in columns) for i in range(2)] == [steady_huge, steady_fit]
+    for i, steady in enumerate((steady_huge, steady_fit)):
+        assert [c[i] for c in columns] == pytest.approx(list(steady), **close)
 
 def test_chronic_minutes_batch_checks_its_input():
     with pytest.raises(ValueError):
