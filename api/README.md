@@ -227,10 +227,18 @@ memory of the whole process:
 | 2 (default) | about 7 s | 133 MB |
 | 1 | about 3 min (172 s) | 1.4 GB |
 
+These are one search. Since 2026-12-06 a plan whose first search (cheapest label per box) misses the goal runs a
+second search that keeps the fittest label per box, and the better plan is returned (decisions FB-1 to FB-5 in
+`docs/decisions.md`). The contract example reaches its goal in the first search, so its time is unchanged (7.2 s at
+scale 2, 2026-12-06); the same block with a 5:00 goal runs both and took 14.9 s. The second search stops at the
+job's or the request's deadline and the first plan is returned, so the deadline cannot fail a plan once the first
+search has finished.
+
 An athlete below the event's reference training volume has wider ε box ranges and costs more: the
 under-trained reported profile of the realistic-starting-estimate design (`cli/examples/profile_703_untrained.json`,
 106 days) took 1.8 s at scale 4, about 16–21 s at scale 2 (single runs on one machine) and 546 s (3.9 GB) at
-scale 1, close to the 600 s job limit.
+scale 1, close to the 600 s job limit, with one search. With the second search it took 23.0 s at scale 2
+(2026-12-06); scale 1 was not measured again; there the job's deadline is expected to stop the second search.
 
 At serverless mode's caps (a 24-week block, 168 days, at 20 h), scale 2, the generic races, the contract
 example's benchmarks, one `plan_with_deadline` run per case in a fresh process on the development laptop
@@ -244,7 +252,20 @@ example's benchmarks, one `plan_with_deadline` run per case in a fresh process o
 | `ironman_70_3` | 5:00 | 0.5, 1, 1 | 70 | about 50 s | 365 MB |
 | `marathon` | 3:30 or 3:00 | 1.5, 4, 3 or 0, 0, 1 | 96–114 | under 1 s | 75 MB |
 
-The worst case, about 50 s, leaves room under the 240 s run timeout on a slower single vCPU. With the week rules
+The worst case, about 50 s, leaves room under the 240 s run timeout on a slower single vCPU.
+
+With the second search (decisions FB-1 to FB-5), the same caps measured again on 2026-12-06 (one
+`plan_with_deadline` run per case with the 240 s timeout, fresh process, the same laptop under other load):
+
+| Race | Goal | Recent weekly hours (swim, bike, run) | Searches | Time | Peak memory |
+|---|---|---|---|---|---|
+| `ironman_70_3` | 7:00 | 1.5, 4, 3 | 1 (goal reached) | 17.7 s | 216 MB |
+| `ironman_70_3` | 5:00 | 1.5, 4, 3 | 2 | 51.1 s | 292 MB |
+| `ironman_70_3` | 7:00 | 0.5, 1, 1 | 1 (goal reached) | 20.0 s | 279 MB |
+| `ironman_70_3` | 5:00 | 0.5, 1, 1 | 2 | 70.0 s | 498 MB |
+
+The worst case is now about 70 s. On a slower vCPU a plan that nears the timeout keeps its first search's plan
+instead of failing. With the week rules
 (decision TL-8 in `docs/decisions.md`), the four 70.3 cases took 21.7–24.8 s and 215–275 MB in a later run on
 the same laptop, against 23.3–28.7 s and 214–291 MB without them in that run (through `make_plan`, one fresh
 process per case); the marathon took 0.4 s.

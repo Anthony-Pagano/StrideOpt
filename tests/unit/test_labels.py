@@ -63,3 +63,21 @@ def test_exact_pruning_matches_literal_rule(cands):
     expected = [cand for i, cand in enumerate(cands)
                 if not any(beats(j, i) for j in range(len(cands)) if j != i)]
     assert prune_exact(cands, MODEL) == expected
+
+
+class ScoreModel:
+    """box_key: the state's second value; prune_score: its first."""
+    def box_key(self, state, eps):
+        return (state[1],)
+
+    def prune_score(self, state):
+        return float(state[0])
+
+def test_eps_fittest_keeps_the_lowest_score_per_box():
+    a, b, d, e = c(5, 0, 1), c(2, 0, 9), c(3, 0, 2), c(7, 1, 4)
+    assert prune_eps([a, b, d, e], ScoreModel(), None, keep="fittest") == [b, e]       # b is not the cheapest
+
+def test_eps_fittest_ties_go_to_the_cheaper_then_the_first():
+    a, b, d = c(2, 0, 5), c(2, 0, 3), c(2, 0, 3)
+    assert prune_eps([a, b, d], ScoreModel(), None, keep="fittest") == [b]
+    assert prune_eps([a, d, b], ScoreModel(), None, keep="fittest") == [d]

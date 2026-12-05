@@ -59,6 +59,9 @@ class SearchSummary(BaseModel):
     layers: int
     max_labels: int
     runtime_s: float
+    kept: str | None = None      # the keep rule of the run the plan comes from (eps mode)
+    runs: int = 1                # the ε runs started: 2 when the first plan missed the goal
+    second_run_cut: bool = False # the second run hit its deadline and today's plan was kept
 
 
 class FieldUsed(BaseModel):

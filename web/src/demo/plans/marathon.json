@@ -1,24 +1,24 @@
 {
   "qualified": false,
   "goal_seconds": 14400.0,
-  "predicted_finish_seconds": 14655.182594815049,
-  "miss_seconds": 255.18259481504901,
+  "predicted_finish_seconds": 14551.831610297171,
+  "miss_seconds": 151.8316102971712,
   "baseline_finish_seconds": 14684.191881094577,
   "predicted_splits": {
-    "run": 14655.182594815049
+    "run": 14551.831610297171
   },
-  "total_fatigue_cost": 31.195731578524775,
+  "total_fatigue_cost": 36.49377006372447,
   "days": [
     {
       "date": "2027-01-04",
       "sport": "run",
-      "workout_id": "run_easy_45",
-      "name": "Easy run",
-      "duration_min": 45,
+      "workout_id": "run_long_120",
+      "name": "Long run",
+      "duration_min": 120,
       "segments_absolute": [
         {
-          "label": "Easy run",
-          "duration_s": 2700,
+          "label": "Long run",
+          "duration_s": 7200,
           "distance_m": null,
           "target": "7:22/km",
           "repeats": 1
@@ -28,654 +28,21 @@
     {
       "date": "2027-01-05",
       "sport": "run",
-      "workout_id": "run_long_120",
-      "name": "Long run",
-      "duration_min": 120,
+      "workout_id": "run_endurance_75",
+      "name": "Endurance run",
+      "duration_min": 75,
       "segments_absolute": [
         {
-          "label": "Long run",
-          "duration_s": 7200,
+          "label": "Endurance run",
+          "duration_s": 4500,
           "distance_m": null,
-          "target": "7:22/km",
+          "target": "6:58/km",
           "repeats": 1
         }
       ]
     },
     {
       "date": "2027-01-06",
-      "sport": "run",
-      "workout_id": "run_endurance_75",
-      "name": "Endurance run",
-      "duration_min": 75,
-      "segments_absolute": [
-        {
-          "label": "Endurance run",
-          "duration_s": 4500,
-          "distance_m": null,
-          "target": "6:58/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-01-07",
-      "sport": "run",
-      "workout_id": "run_easy_60",
-      "name": "Easy run",
-      "duration_min": 60,
-      "segments_absolute": [
-        {
-          "label": "Easy run",
-          "duration_s": 3600,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-01-08",
-      "sport": "run",
-      "workout_id": "run_easy_60",
-      "name": "Easy run",
-      "duration_min": 60,
-      "segments_absolute": [
-        {
-          "label": "Easy run",
-          "duration_s": 3600,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-01-09",
-      "sport": "run",
-      "workout_id": "run_endurance_75",
-      "name": "Endurance run",
-      "duration_min": 75,
-      "segments_absolute": [
-        {
-          "label": "Endurance run",
-          "duration_s": 4500,
-          "distance_m": null,
-          "target": "6:58/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-01-10",
-      "sport": "run",
-      "workout_id": "run_tempo_60",
-      "name": "Tempo intervals",
-      "duration_min": 60,
-      "segments_absolute": [
-        {
-          "label": "Warm-up",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        },
-        {
-          "label": "Tempo intervals",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "5:44/km",
-          "repeats": 2
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 180,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 2
-        },
-        {
-          "label": "Cool-down",
-          "duration_s": 540,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-01-11",
-      "sport": "run",
-      "workout_id": "run_easy_60",
-      "name": "Easy run",
-      "duration_min": 60,
-      "segments_absolute": [
-        {
-          "label": "Easy run",
-          "duration_s": 3600,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-01-12",
-      "sport": "run",
-      "workout_id": "run_easy_45",
-      "name": "Easy run",
-      "duration_min": 45,
-      "segments_absolute": [
-        {
-          "label": "Easy run",
-          "duration_s": 2700,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-01-13",
-      "sport": "run",
-      "workout_id": "run_easy_60",
-      "name": "Easy run",
-      "duration_min": 60,
-      "segments_absolute": [
-        {
-          "label": "Easy run",
-          "duration_s": 3600,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-01-14",
-      "sport": "run",
-      "workout_id": "run_long_120",
-      "name": "Long run",
-      "duration_min": 120,
-      "segments_absolute": [
-        {
-          "label": "Long run",
-          "duration_s": 7200,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-01-15",
-      "sport": "run",
-      "workout_id": "run_long_90",
-      "name": "Long run",
-      "duration_min": 90,
-      "segments_absolute": [
-        {
-          "label": "Long run",
-          "duration_s": 5400,
-          "distance_m": null,
-          "target": "7:10/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-01-16",
-      "sport": "run",
-      "workout_id": "run_long_90",
-      "name": "Long run",
-      "duration_min": 90,
-      "segments_absolute": [
-        {
-          "label": "Long run",
-          "duration_s": 5400,
-          "distance_m": null,
-          "target": "7:10/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-01-17",
-      "sport": "run",
-      "workout_id": "run_race_pace_75",
-      "name": "Race-pace run",
-      "duration_min": 75,
-      "segments_absolute": [
-        {
-          "label": "Warm-up",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        },
-        {
-          "label": "Race-pace run",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "6:00/km",
-          "repeats": 3
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 120,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 3
-        },
-        {
-          "label": "Cool-down",
-          "duration_s": 540,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-01-18",
-      "sport": "run",
-      "workout_id": "run_easy_45",
-      "name": "Easy run",
-      "duration_min": 45,
-      "segments_absolute": [
-        {
-          "label": "Easy run",
-          "duration_s": 2700,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-01-19",
-      "sport": "run",
-      "workout_id": "run_long_120",
-      "name": "Long run",
-      "duration_min": 120,
-      "segments_absolute": [
-        {
-          "label": "Long run",
-          "duration_s": 7200,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-01-20",
-      "sport": "run",
-      "workout_id": "run_tempo_60",
-      "name": "Tempo intervals",
-      "duration_min": 60,
-      "segments_absolute": [
-        {
-          "label": "Warm-up",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        },
-        {
-          "label": "Tempo intervals",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "5:44/km",
-          "repeats": 2
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 180,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 2
-        },
-        {
-          "label": "Cool-down",
-          "duration_s": 540,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-01-21",
-      "sport": "run",
-      "workout_id": "run_easy_60",
-      "name": "Easy run",
-      "duration_min": 60,
-      "segments_absolute": [
-        {
-          "label": "Easy run",
-          "duration_s": 3600,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-01-22",
-      "sport": "run",
-      "workout_id": "run_easy_60",
-      "name": "Easy run",
-      "duration_min": 60,
-      "segments_absolute": [
-        {
-          "label": "Easy run",
-          "duration_s": 3600,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-01-23",
-      "sport": "run",
-      "workout_id": "run_endurance_75",
-      "name": "Endurance run",
-      "duration_min": 75,
-      "segments_absolute": [
-        {
-          "label": "Endurance run",
-          "duration_s": 4500,
-          "distance_m": null,
-          "target": "6:58/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-01-24",
-      "sport": "run",
-      "workout_id": "run_long_120",
-      "name": "Long run",
-      "duration_min": 120,
-      "segments_absolute": [
-        {
-          "label": "Long run",
-          "duration_s": 7200,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-01-25",
-      "sport": "rest",
-      "workout_id": null,
-      "name": "Rest",
-      "duration_min": 0,
-      "segments_absolute": []
-    },
-    {
-      "date": "2027-01-26",
-      "sport": "rest",
-      "workout_id": null,
-      "name": "Rest",
-      "duration_min": 0,
-      "segments_absolute": []
-    },
-    {
-      "date": "2027-01-27",
-      "sport": "rest",
-      "workout_id": null,
-      "name": "Rest",
-      "duration_min": 0,
-      "segments_absolute": []
-    },
-    {
-      "date": "2027-01-28",
-      "sport": "rest",
-      "workout_id": null,
-      "name": "Rest",
-      "duration_min": 0,
-      "segments_absolute": []
-    },
-    {
-      "date": "2027-01-29",
-      "sport": "run",
-      "workout_id": "run_long_105",
-      "name": "Long run",
-      "duration_min": 105,
-      "segments_absolute": [
-        {
-          "label": "Long run",
-          "duration_s": 6300,
-          "distance_m": null,
-          "target": "7:10/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-01-30",
-      "sport": "run",
-      "workout_id": "run_long_120",
-      "name": "Long run",
-      "duration_min": 120,
-      "segments_absolute": [
-        {
-          "label": "Long run",
-          "duration_s": 7200,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-01-31",
-      "sport": "run",
-      "workout_id": "run_race_pace_75",
-      "name": "Race-pace run",
-      "duration_min": 75,
-      "segments_absolute": [
-        {
-          "label": "Warm-up",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        },
-        {
-          "label": "Race-pace run",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "6:00/km",
-          "repeats": 3
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 120,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 3
-        },
-        {
-          "label": "Cool-down",
-          "duration_s": 540,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-02-01",
-      "sport": "run",
-      "workout_id": "run_easy_30",
-      "name": "Easy run",
-      "duration_min": 30,
-      "segments_absolute": [
-        {
-          "label": "Easy run",
-          "duration_s": 1800,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-02-02",
-      "sport": "run",
-      "workout_id": "run_long_90",
-      "name": "Long run",
-      "duration_min": 90,
-      "segments_absolute": [
-        {
-          "label": "Long run",
-          "duration_s": 5400,
-          "distance_m": null,
-          "target": "7:10/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-02-03",
-      "sport": "run",
-      "workout_id": "run_easy_60",
-      "name": "Easy run",
-      "duration_min": 60,
-      "segments_absolute": [
-        {
-          "label": "Easy run",
-          "duration_s": 3600,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-02-04",
-      "sport": "run",
-      "workout_id": "run_easy_60",
-      "name": "Easy run",
-      "duration_min": 60,
-      "segments_absolute": [
-        {
-          "label": "Easy run",
-          "duration_s": 3600,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-02-05",
-      "sport": "run",
-      "workout_id": "run_long_105",
-      "name": "Long run",
-      "duration_min": 105,
-      "segments_absolute": [
-        {
-          "label": "Long run",
-          "duration_s": 6300,
-          "distance_m": null,
-          "target": "7:10/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-02-06",
-      "sport": "run",
-      "workout_id": "run_long_120",
-      "name": "Long run",
-      "duration_min": 120,
-      "segments_absolute": [
-        {
-          "label": "Long run",
-          "duration_s": 7200,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-02-07",
-      "sport": "run",
-      "workout_id": "run_race_pace_75",
-      "name": "Race-pace run",
-      "duration_min": 75,
-      "segments_absolute": [
-        {
-          "label": "Warm-up",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        },
-        {
-          "label": "Race-pace run",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "6:00/km",
-          "repeats": 3
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 120,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 3
-        },
-        {
-          "label": "Cool-down",
-          "duration_s": 540,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-02-08",
-      "sport": "run",
-      "workout_id": "run_easy_45",
-      "name": "Easy run",
-      "duration_min": 45,
-      "segments_absolute": [
-        {
-          "label": "Easy run",
-          "duration_s": 2700,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-02-09",
-      "sport": "run",
-      "workout_id": "run_long_120",
-      "name": "Long run",
-      "duration_min": 120,
-      "segments_absolute": [
-        {
-          "label": "Long run",
-          "duration_s": 7200,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-02-10",
       "sport": "run",
       "workout_id": "run_threshold_60",
       "name": "Threshold intervals",
@@ -712,7 +79,138 @@
       ]
     },
     {
-      "date": "2027-02-11",
+      "date": "2027-01-07",
+      "sport": "run",
+      "workout_id": "run_easy_60",
+      "name": "Easy run",
+      "duration_min": 60,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 3600,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-01-08",
+      "sport": "run",
+      "workout_id": "run_tempo_45",
+      "name": "Tempo run",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Warm-up",
+          "duration_s": 600,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        },
+        {
+          "label": "Tempo run",
+          "duration_s": 1500,
+          "distance_m": null,
+          "target": "5:51/km",
+          "repeats": 1
+        },
+        {
+          "label": "Cool-down",
+          "duration_s": 600,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-01-09",
+      "sport": "run",
+      "workout_id": "run_vo2_45",
+      "name": "VO2 intervals",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Warm-up",
+          "duration_s": 900,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        },
+        {
+          "label": "VO2 intervals",
+          "duration_s": 180,
+          "distance_m": null,
+          "target": "4:41/km",
+          "repeats": 5
+        },
+        {
+          "label": "Recovery",
+          "duration_s": 120,
+          "distance_m": null,
+          "target": "easy",
+          "repeats": 5
+        },
+        {
+          "label": "Cool-down",
+          "duration_s": 300,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-01-10",
+      "sport": "run",
+      "workout_id": "run_easy_60",
+      "name": "Easy run",
+      "duration_min": 60,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 3600,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-01-11",
+      "sport": "run",
+      "workout_id": "run_long_90",
+      "name": "Long run",
+      "duration_min": 90,
+      "segments_absolute": [
+        {
+          "label": "Long run",
+          "duration_s": 5400,
+          "distance_m": null,
+          "target": "7:10/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-01-12",
+      "sport": "run",
+      "workout_id": "run_long_90",
+      "name": "Long run",
+      "duration_min": 90,
+      "segments_absolute": [
+        {
+          "label": "Long run",
+          "duration_s": 5400,
+          "distance_m": null,
+          "target": "7:10/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-01-13",
       "sport": "run",
       "workout_id": "run_endurance_75",
       "name": "Endurance run",
@@ -728,23 +226,124 @@
       ]
     },
     {
-      "date": "2027-02-12",
+      "date": "2027-01-14",
       "sport": "run",
-      "workout_id": "run_endurance_75",
-      "name": "Endurance run",
-      "duration_min": 75,
+      "workout_id": "run_long_90",
+      "name": "Long run",
+      "duration_min": 90,
       "segments_absolute": [
         {
-          "label": "Endurance run",
-          "duration_s": 4500,
+          "label": "Long run",
+          "duration_s": 5400,
           "distance_m": null,
-          "target": "6:58/km",
+          "target": "7:10/km",
           "repeats": 1
         }
       ]
     },
     {
-      "date": "2027-02-13",
+      "date": "2027-01-15",
+      "sport": "run",
+      "workout_id": "run_easy_60",
+      "name": "Easy run",
+      "duration_min": 60,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 3600,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-01-16",
+      "sport": "run",
+      "workout_id": "run_easy_60",
+      "name": "Easy run",
+      "duration_min": 60,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 3600,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-01-17",
+      "sport": "run",
+      "workout_id": "run_easy_45",
+      "name": "Easy run",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 2700,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-01-18",
+      "sport": "run",
+      "workout_id": "run_tempo_60",
+      "name": "Tempo intervals",
+      "duration_min": 60,
+      "segments_absolute": [
+        {
+          "label": "Warm-up",
+          "duration_s": 900,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        },
+        {
+          "label": "Tempo intervals",
+          "duration_s": 900,
+          "distance_m": null,
+          "target": "5:44/km",
+          "repeats": 2
+        },
+        {
+          "label": "Recovery",
+          "duration_s": 180,
+          "distance_m": null,
+          "target": "easy",
+          "repeats": 2
+        },
+        {
+          "label": "Cool-down",
+          "duration_s": 540,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-01-19",
+      "sport": "run",
+      "workout_id": "run_easy_30",
+      "name": "Easy run",
+      "duration_min": 30,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 1800,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-01-20",
       "sport": "run",
       "workout_id": "run_race_pace_75",
       "name": "Race-pace run",
@@ -781,7 +380,44 @@
       ]
     },
     {
-      "date": "2027-02-14",
+      "date": "2027-01-21",
+      "sport": "run",
+      "workout_id": "run_vo2_45",
+      "name": "VO2 intervals",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Warm-up",
+          "duration_s": 900,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        },
+        {
+          "label": "VO2 intervals",
+          "duration_s": 180,
+          "distance_m": null,
+          "target": "4:41/km",
+          "repeats": 5
+        },
+        {
+          "label": "Recovery",
+          "duration_s": 120,
+          "distance_m": null,
+          "target": "easy",
+          "repeats": 5
+        },
+        {
+          "label": "Cool-down",
+          "duration_s": 300,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-01-22",
       "sport": "run",
       "workout_id": "run_tempo_60",
       "name": "Tempo intervals",
@@ -811,6 +447,563 @@
         {
           "label": "Cool-down",
           "duration_s": 540,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-01-23",
+      "sport": "run",
+      "workout_id": "run_long_120",
+      "name": "Long run",
+      "duration_min": 120,
+      "segments_absolute": [
+        {
+          "label": "Long run",
+          "duration_s": 7200,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-01-24",
+      "sport": "run",
+      "workout_id": "run_long_105",
+      "name": "Long run",
+      "duration_min": 105,
+      "segments_absolute": [
+        {
+          "label": "Long run",
+          "duration_s": 6300,
+          "distance_m": null,
+          "target": "7:10/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-01-25",
+      "sport": "run",
+      "workout_id": "run_long_120",
+      "name": "Long run",
+      "duration_min": 120,
+      "segments_absolute": [
+        {
+          "label": "Long run",
+          "duration_s": 7200,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-01-26",
+      "sport": "run",
+      "workout_id": "run_easy_60",
+      "name": "Easy run",
+      "duration_min": 60,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 3600,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-01-27",
+      "sport": "run",
+      "workout_id": "run_tempo_60",
+      "name": "Tempo intervals",
+      "duration_min": 60,
+      "segments_absolute": [
+        {
+          "label": "Warm-up",
+          "duration_s": 900,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        },
+        {
+          "label": "Tempo intervals",
+          "duration_s": 900,
+          "distance_m": null,
+          "target": "5:44/km",
+          "repeats": 2
+        },
+        {
+          "label": "Recovery",
+          "duration_s": 180,
+          "distance_m": null,
+          "target": "easy",
+          "repeats": 2
+        },
+        {
+          "label": "Cool-down",
+          "duration_s": 540,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-01-28",
+      "sport": "run",
+      "workout_id": "run_race_pace_75",
+      "name": "Race-pace run",
+      "duration_min": 75,
+      "segments_absolute": [
+        {
+          "label": "Warm-up",
+          "duration_s": 900,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        },
+        {
+          "label": "Race-pace run",
+          "duration_s": 900,
+          "distance_m": null,
+          "target": "6:00/km",
+          "repeats": 3
+        },
+        {
+          "label": "Recovery",
+          "duration_s": 120,
+          "distance_m": null,
+          "target": "easy",
+          "repeats": 3
+        },
+        {
+          "label": "Cool-down",
+          "duration_s": 540,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-01-29",
+      "sport": "run",
+      "workout_id": "run_endurance_75",
+      "name": "Endurance run",
+      "duration_min": 75,
+      "segments_absolute": [
+        {
+          "label": "Endurance run",
+          "duration_s": 4500,
+          "distance_m": null,
+          "target": "6:58/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-01-30",
+      "sport": "run",
+      "workout_id": "run_endurance_75",
+      "name": "Endurance run",
+      "duration_min": 75,
+      "segments_absolute": [
+        {
+          "label": "Endurance run",
+          "duration_s": 4500,
+          "distance_m": null,
+          "target": "6:58/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-01-31",
+      "sport": "run",
+      "workout_id": "run_threshold_60",
+      "name": "Threshold intervals",
+      "duration_min": 60,
+      "segments_absolute": [
+        {
+          "label": "Warm-up",
+          "duration_s": 900,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        },
+        {
+          "label": "Threshold intervals",
+          "duration_s": 360,
+          "distance_m": null,
+          "target": "5:09/km",
+          "repeats": 4
+        },
+        {
+          "label": "Recovery",
+          "duration_s": 120,
+          "distance_m": null,
+          "target": "easy",
+          "repeats": 4
+        },
+        {
+          "label": "Cool-down",
+          "duration_s": 780,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-01",
+      "sport": "run",
+      "workout_id": "run_long_120",
+      "name": "Long run",
+      "duration_min": 120,
+      "segments_absolute": [
+        {
+          "label": "Long run",
+          "duration_s": 7200,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-02",
+      "sport": "run",
+      "workout_id": "run_long_105",
+      "name": "Long run",
+      "duration_min": 105,
+      "segments_absolute": [
+        {
+          "label": "Long run",
+          "duration_s": 6300,
+          "distance_m": null,
+          "target": "7:10/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-03",
+      "sport": "run",
+      "workout_id": "run_easy_45",
+      "name": "Easy run",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 2700,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-04",
+      "sport": "run",
+      "workout_id": "run_threshold_60",
+      "name": "Threshold intervals",
+      "duration_min": 60,
+      "segments_absolute": [
+        {
+          "label": "Warm-up",
+          "duration_s": 900,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        },
+        {
+          "label": "Threshold intervals",
+          "duration_s": 360,
+          "distance_m": null,
+          "target": "5:09/km",
+          "repeats": 4
+        },
+        {
+          "label": "Recovery",
+          "duration_s": 120,
+          "distance_m": null,
+          "target": "easy",
+          "repeats": 4
+        },
+        {
+          "label": "Cool-down",
+          "duration_s": 780,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-05",
+      "sport": "run",
+      "workout_id": "run_endurance_75",
+      "name": "Endurance run",
+      "duration_min": 75,
+      "segments_absolute": [
+        {
+          "label": "Endurance run",
+          "duration_s": 4500,
+          "distance_m": null,
+          "target": "6:58/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-06",
+      "sport": "run",
+      "workout_id": "run_race_pace_75",
+      "name": "Race-pace run",
+      "duration_min": 75,
+      "segments_absolute": [
+        {
+          "label": "Warm-up",
+          "duration_s": 900,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        },
+        {
+          "label": "Race-pace run",
+          "duration_s": 900,
+          "distance_m": null,
+          "target": "6:00/km",
+          "repeats": 3
+        },
+        {
+          "label": "Recovery",
+          "duration_s": 120,
+          "distance_m": null,
+          "target": "easy",
+          "repeats": 3
+        },
+        {
+          "label": "Cool-down",
+          "duration_s": 540,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-07",
+      "sport": "run",
+      "workout_id": "run_tempo_60",
+      "name": "Tempo intervals",
+      "duration_min": 60,
+      "segments_absolute": [
+        {
+          "label": "Warm-up",
+          "duration_s": 900,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        },
+        {
+          "label": "Tempo intervals",
+          "duration_s": 900,
+          "distance_m": null,
+          "target": "5:44/km",
+          "repeats": 2
+        },
+        {
+          "label": "Recovery",
+          "duration_s": 180,
+          "distance_m": null,
+          "target": "easy",
+          "repeats": 2
+        },
+        {
+          "label": "Cool-down",
+          "duration_s": 540,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-08",
+      "sport": "run",
+      "workout_id": "run_long_105",
+      "name": "Long run",
+      "duration_min": 105,
+      "segments_absolute": [
+        {
+          "label": "Long run",
+          "duration_s": 6300,
+          "distance_m": null,
+          "target": "7:10/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-09",
+      "sport": "run",
+      "workout_id": "run_long_105",
+      "name": "Long run",
+      "duration_min": 105,
+      "segments_absolute": [
+        {
+          "label": "Long run",
+          "duration_s": 6300,
+          "distance_m": null,
+          "target": "7:10/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-10",
+      "sport": "run",
+      "workout_id": "run_race_pace_75",
+      "name": "Race-pace run",
+      "duration_min": 75,
+      "segments_absolute": [
+        {
+          "label": "Warm-up",
+          "duration_s": 900,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        },
+        {
+          "label": "Race-pace run",
+          "duration_s": 900,
+          "distance_m": null,
+          "target": "6:00/km",
+          "repeats": 3
+        },
+        {
+          "label": "Recovery",
+          "duration_s": 120,
+          "distance_m": null,
+          "target": "easy",
+          "repeats": 3
+        },
+        {
+          "label": "Cool-down",
+          "duration_s": 540,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-11",
+      "sport": "run",
+      "workout_id": "run_race_pace_75",
+      "name": "Race-pace run",
+      "duration_min": 75,
+      "segments_absolute": [
+        {
+          "label": "Warm-up",
+          "duration_s": 900,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        },
+        {
+          "label": "Race-pace run",
+          "duration_s": 900,
+          "distance_m": null,
+          "target": "6:00/km",
+          "repeats": 3
+        },
+        {
+          "label": "Recovery",
+          "duration_s": 120,
+          "distance_m": null,
+          "target": "easy",
+          "repeats": 3
+        },
+        {
+          "label": "Cool-down",
+          "duration_s": 540,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-12",
+      "sport": "run",
+      "workout_id": "run_race_pace_75",
+      "name": "Race-pace run",
+      "duration_min": 75,
+      "segments_absolute": [
+        {
+          "label": "Warm-up",
+          "duration_s": 900,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        },
+        {
+          "label": "Race-pace run",
+          "duration_s": 900,
+          "distance_m": null,
+          "target": "6:00/km",
+          "repeats": 3
+        },
+        {
+          "label": "Recovery",
+          "duration_s": 120,
+          "distance_m": null,
+          "target": "easy",
+          "repeats": 3
+        },
+        {
+          "label": "Cool-down",
+          "duration_s": 540,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-13",
+      "sport": "run",
+      "workout_id": "run_endurance_75",
+      "name": "Endurance run",
+      "duration_min": 75,
+      "segments_absolute": [
+        {
+          "label": "Endurance run",
+          "duration_s": 4500,
+          "distance_m": null,
+          "target": "6:58/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-14",
+      "sport": "run",
+      "workout_id": "run_easy_30",
+      "name": "Easy run",
+      "duration_min": 30,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 1800,
           "distance_m": null,
           "target": "7:22/km",
           "repeats": 1
@@ -820,36 +1013,15 @@
     {
       "date": "2027-02-15",
       "sport": "run",
-      "workout_id": "run_race_pace_75",
-      "name": "Race-pace run",
-      "duration_min": 75,
+      "workout_id": "run_long_105",
+      "name": "Long run",
+      "duration_min": 105,
       "segments_absolute": [
         {
-          "label": "Warm-up",
-          "duration_s": 900,
+          "label": "Long run",
+          "duration_s": 6300,
           "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        },
-        {
-          "label": "Race-pace run",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "6:00/km",
-          "repeats": 3
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 120,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 3
-        },
-        {
-          "label": "Cool-down",
-          "duration_s": 540,
-          "distance_m": null,
-          "target": "7:22/km",
+          "target": "7:10/km",
           "repeats": 1
         }
       ]
@@ -857,8 +1029,8 @@
     {
       "date": "2027-02-16",
       "sport": "run",
-      "workout_id": "run_tempo_60",
-      "name": "Tempo intervals",
+      "workout_id": "run_threshold_60",
+      "name": "Threshold intervals",
       "duration_min": 60,
       "segments_absolute": [
         {
@@ -869,22 +1041,22 @@
           "repeats": 1
         },
         {
-          "label": "Tempo intervals",
-          "duration_s": 900,
+          "label": "Threshold intervals",
+          "duration_s": 360,
           "distance_m": null,
-          "target": "5:44/km",
-          "repeats": 2
+          "target": "5:09/km",
+          "repeats": 4
         },
         {
           "label": "Recovery",
-          "duration_s": 180,
+          "duration_s": 120,
           "distance_m": null,
           "target": "easy",
-          "repeats": 2
+          "repeats": 4
         },
         {
           "label": "Cool-down",
-          "duration_s": 540,
+          "duration_s": 780,
           "distance_m": null,
           "target": "7:22/km",
           "repeats": 1
@@ -984,21 +1156,95 @@
     {
       "date": "2027-02-20",
       "sport": "run",
-      "workout_id": "run_endurance_75",
-      "name": "Endurance run",
+      "workout_id": "run_race_pace_75",
+      "name": "Race-pace run",
       "duration_min": 75,
       "segments_absolute": [
         {
-          "label": "Endurance run",
-          "duration_s": 4500,
+          "label": "Warm-up",
+          "duration_s": 900,
           "distance_m": null,
-          "target": "6:58/km",
+          "target": "7:22/km",
+          "repeats": 1
+        },
+        {
+          "label": "Race-pace run",
+          "duration_s": 900,
+          "distance_m": null,
+          "target": "6:00/km",
+          "repeats": 3
+        },
+        {
+          "label": "Recovery",
+          "duration_s": 120,
+          "distance_m": null,
+          "target": "easy",
+          "repeats": 3
+        },
+        {
+          "label": "Cool-down",
+          "duration_s": 540,
+          "distance_m": null,
+          "target": "7:22/km",
           "repeats": 1
         }
       ]
     },
     {
       "date": "2027-02-21",
+      "sport": "run",
+      "workout_id": "run_threshold_60",
+      "name": "Threshold intervals",
+      "duration_min": 60,
+      "segments_absolute": [
+        {
+          "label": "Warm-up",
+          "duration_s": 900,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        },
+        {
+          "label": "Threshold intervals",
+          "duration_s": 360,
+          "distance_m": null,
+          "target": "5:09/km",
+          "repeats": 4
+        },
+        {
+          "label": "Recovery",
+          "duration_s": 120,
+          "distance_m": null,
+          "target": "easy",
+          "repeats": 4
+        },
+        {
+          "label": "Cool-down",
+          "duration_s": 780,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-22",
+      "sport": "run",
+      "workout_id": "run_long_120",
+      "name": "Long run",
+      "duration_min": 120,
+      "segments_absolute": [
+        {
+          "label": "Long run",
+          "duration_s": 7200,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-23",
       "sport": "run",
       "workout_id": "run_long_105",
       "name": "Long run",
@@ -1014,91 +1260,38 @@
       ]
     },
     {
-      "date": "2027-02-22",
-      "sport": "run",
-      "workout_id": "run_tempo_60",
-      "name": "Tempo intervals",
-      "duration_min": 60,
-      "segments_absolute": [
-        {
-          "label": "Warm-up",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        },
-        {
-          "label": "Tempo intervals",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "5:44/km",
-          "repeats": 2
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 180,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 2
-        },
-        {
-          "label": "Cool-down",
-          "duration_s": 540,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-02-23",
-      "sport": "run",
-      "workout_id": "run_tempo_60",
-      "name": "Tempo intervals",
-      "duration_min": 60,
-      "segments_absolute": [
-        {
-          "label": "Warm-up",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        },
-        {
-          "label": "Tempo intervals",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "5:44/km",
-          "repeats": 2
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 180,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 2
-        },
-        {
-          "label": "Cool-down",
-          "duration_s": 540,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
       "date": "2027-02-24",
       "sport": "run",
-      "workout_id": "run_endurance_75",
-      "name": "Endurance run",
-      "duration_min": 75,
+      "workout_id": "run_threshold_60",
+      "name": "Threshold intervals",
+      "duration_min": 60,
       "segments_absolute": [
         {
-          "label": "Endurance run",
-          "duration_s": 4500,
+          "label": "Warm-up",
+          "duration_s": 900,
           "distance_m": null,
-          "target": "6:58/km",
+          "target": "7:22/km",
+          "repeats": 1
+        },
+        {
+          "label": "Threshold intervals",
+          "duration_s": 360,
+          "distance_m": null,
+          "target": "5:09/km",
+          "repeats": 4
+        },
+        {
+          "label": "Recovery",
+          "duration_s": 120,
+          "distance_m": null,
+          "target": "easy",
+          "repeats": 4
+        },
+        {
+          "label": "Cool-down",
+          "duration_s": 780,
+          "distance_m": null,
+          "target": "7:22/km",
           "repeats": 1
         }
       ]
@@ -1106,9 +1299,9 @@
     {
       "date": "2027-02-25",
       "sport": "run",
-      "workout_id": "run_tempo_60",
-      "name": "Tempo intervals",
-      "duration_min": 60,
+      "workout_id": "run_race_pace_75",
+      "name": "Race-pace run",
+      "duration_min": 75,
       "segments_absolute": [
         {
           "label": "Warm-up",
@@ -1118,18 +1311,18 @@
           "repeats": 1
         },
         {
-          "label": "Tempo intervals",
+          "label": "Race-pace run",
           "duration_s": 900,
           "distance_m": null,
-          "target": "5:44/km",
-          "repeats": 2
+          "target": "6:00/km",
+          "repeats": 3
         },
         {
           "label": "Recovery",
-          "duration_s": 180,
+          "duration_s": 120,
           "distance_m": null,
           "target": "easy",
-          "repeats": 2
+          "repeats": 3
         },
         {
           "label": "Cool-down",
@@ -1143,6 +1336,73 @@
     {
       "date": "2027-02-26",
       "sport": "run",
+      "workout_id": "run_tempo_45",
+      "name": "Tempo run",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Warm-up",
+          "duration_s": 600,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        },
+        {
+          "label": "Tempo run",
+          "duration_s": 1500,
+          "distance_m": null,
+          "target": "5:51/km",
+          "repeats": 1
+        },
+        {
+          "label": "Cool-down",
+          "duration_s": 600,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-27",
+      "sport": "run",
+      "workout_id": "run_threshold_60",
+      "name": "Threshold intervals",
+      "duration_min": 60,
+      "segments_absolute": [
+        {
+          "label": "Warm-up",
+          "duration_s": 900,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        },
+        {
+          "label": "Threshold intervals",
+          "duration_s": 360,
+          "distance_m": null,
+          "target": "5:09/km",
+          "repeats": 4
+        },
+        {
+          "label": "Recovery",
+          "duration_s": 120,
+          "distance_m": null,
+          "target": "easy",
+          "repeats": 4
+        },
+        {
+          "label": "Cool-down",
+          "duration_s": 780,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-02-28",
+      "sport": "run",
       "workout_id": "run_endurance_75",
       "name": "Endurance run",
       "duration_min": 75,
@@ -1157,112 +1417,17 @@
       ]
     },
     {
-      "date": "2027-02-27",
-      "sport": "run",
-      "workout_id": "run_tempo_60",
-      "name": "Tempo intervals",
-      "duration_min": 60,
-      "segments_absolute": [
-        {
-          "label": "Warm-up",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        },
-        {
-          "label": "Tempo intervals",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "5:44/km",
-          "repeats": 2
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 180,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 2
-        },
-        {
-          "label": "Cool-down",
-          "duration_s": 540,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-02-28",
-      "sport": "run",
-      "workout_id": "run_tempo_60",
-      "name": "Tempo intervals",
-      "duration_min": 60,
-      "segments_absolute": [
-        {
-          "label": "Warm-up",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        },
-        {
-          "label": "Tempo intervals",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "5:44/km",
-          "repeats": 2
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 180,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 2
-        },
-        {
-          "label": "Cool-down",
-          "duration_s": 540,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
       "date": "2027-03-01",
       "sport": "run",
-      "workout_id": "run_threshold_60",
-      "name": "Threshold intervals",
-      "duration_min": 60,
+      "workout_id": "run_long_90",
+      "name": "Long run",
+      "duration_min": 90,
       "segments_absolute": [
         {
-          "label": "Warm-up",
-          "duration_s": 900,
+          "label": "Long run",
+          "duration_s": 5400,
           "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        },
-        {
-          "label": "Threshold intervals",
-          "duration_s": 360,
-          "distance_m": null,
-          "target": "5:09/km",
-          "repeats": 4
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 120,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 4
-        },
-        {
-          "label": "Cool-down",
-          "duration_s": 780,
-          "distance_m": null,
-          "target": "7:22/km",
+          "target": "7:10/km",
           "repeats": 1
         }
       ]
@@ -1270,34 +1435,13 @@
     {
       "date": "2027-03-02",
       "sport": "run",
-      "workout_id": "run_threshold_60",
-      "name": "Threshold intervals",
-      "duration_min": 60,
+      "workout_id": "run_long_120",
+      "name": "Long run",
+      "duration_min": 120,
       "segments_absolute": [
         {
-          "label": "Warm-up",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        },
-        {
-          "label": "Threshold intervals",
-          "duration_s": 360,
-          "distance_m": null,
-          "target": "5:09/km",
-          "repeats": 4
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 120,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 4
-        },
-        {
-          "label": "Cool-down",
-          "duration_s": 780,
+          "label": "Long run",
+          "duration_s": 7200,
           "distance_m": null,
           "target": "7:22/km",
           "repeats": 1
@@ -1307,9 +1451,9 @@
     {
       "date": "2027-03-03",
       "sport": "run",
-      "workout_id": "run_tempo_60",
-      "name": "Tempo intervals",
-      "duration_min": 60,
+      "workout_id": "run_race_pace_75",
+      "name": "Race-pace run",
+      "duration_min": 75,
       "segments_absolute": [
         {
           "label": "Warm-up",
@@ -1319,18 +1463,18 @@
           "repeats": 1
         },
         {
-          "label": "Tempo intervals",
+          "label": "Race-pace run",
           "duration_s": 900,
           "distance_m": null,
-          "target": "5:44/km",
-          "repeats": 2
+          "target": "6:00/km",
+          "repeats": 3
         },
         {
           "label": "Recovery",
-          "duration_s": 180,
+          "duration_s": 120,
           "distance_m": null,
           "target": "easy",
-          "repeats": 2
+          "repeats": 3
         },
         {
           "label": "Cool-down",
@@ -1344,9 +1488,9 @@
     {
       "date": "2027-03-04",
       "sport": "run",
-      "workout_id": "run_threshold_60",
-      "name": "Threshold intervals",
-      "duration_min": 60,
+      "workout_id": "run_race_pace_75",
+      "name": "Race-pace run",
+      "duration_min": 75,
       "segments_absolute": [
         {
           "label": "Warm-up",
@@ -1356,22 +1500,22 @@
           "repeats": 1
         },
         {
-          "label": "Threshold intervals",
-          "duration_s": 360,
+          "label": "Race-pace run",
+          "duration_s": 900,
           "distance_m": null,
-          "target": "5:09/km",
-          "repeats": 4
+          "target": "6:00/km",
+          "repeats": 3
         },
         {
           "label": "Recovery",
           "duration_s": 120,
           "distance_m": null,
           "target": "easy",
-          "repeats": 4
+          "repeats": 3
         },
         {
           "label": "Cool-down",
-          "duration_s": 780,
+          "duration_s": 540,
           "distance_m": null,
           "target": "7:22/km",
           "repeats": 1
@@ -1381,34 +1525,27 @@
     {
       "date": "2027-03-05",
       "sport": "run",
-      "workout_id": "run_tempo_60",
-      "name": "Tempo intervals",
-      "duration_min": 60,
+      "workout_id": "run_tempo_45",
+      "name": "Tempo run",
+      "duration_min": 45,
       "segments_absolute": [
         {
           "label": "Warm-up",
-          "duration_s": 900,
+          "duration_s": 600,
           "distance_m": null,
           "target": "7:22/km",
           "repeats": 1
         },
         {
-          "label": "Tempo intervals",
-          "duration_s": 900,
+          "label": "Tempo run",
+          "duration_s": 1500,
           "distance_m": null,
-          "target": "5:44/km",
-          "repeats": 2
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 180,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 2
+          "target": "5:51/km",
+          "repeats": 1
         },
         {
           "label": "Cool-down",
-          "duration_s": 540,
+          "duration_s": 600,
           "distance_m": null,
           "target": "7:22/km",
           "repeats": 1
@@ -1418,6 +1555,22 @@
     {
       "date": "2027-03-06",
       "sport": "run",
+      "workout_id": "run_endurance_75",
+      "name": "Endurance run",
+      "duration_min": 75,
+      "segments_absolute": [
+        {
+          "label": "Endurance run",
+          "duration_s": 4500,
+          "distance_m": null,
+          "target": "6:58/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-03-07",
+      "sport": "run",
       "workout_id": "run_threshold_60",
       "name": "Threshold intervals",
       "duration_min": 60,
@@ -1446,43 +1599,6 @@
         {
           "label": "Cool-down",
           "duration_s": 780,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-03-07",
-      "sport": "run",
-      "workout_id": "run_tempo_60",
-      "name": "Tempo intervals",
-      "duration_min": 60,
-      "segments_absolute": [
-        {
-          "label": "Warm-up",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        },
-        {
-          "label": "Tempo intervals",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "5:44/km",
-          "repeats": 2
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 180,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 2
-        },
-        {
-          "label": "Cool-down",
-          "duration_s": 540,
           "distance_m": null,
           "target": "7:22/km",
           "repeats": 1
@@ -1492,36 +1608,15 @@
     {
       "date": "2027-03-08",
       "sport": "run",
-      "workout_id": "run_threshold_60",
-      "name": "Threshold intervals",
-      "duration_min": 60,
+      "workout_id": "run_long_90",
+      "name": "Long run",
+      "duration_min": 90,
       "segments_absolute": [
         {
-          "label": "Warm-up",
-          "duration_s": 900,
+          "label": "Long run",
+          "duration_s": 5400,
           "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        },
-        {
-          "label": "Threshold intervals",
-          "duration_s": 360,
-          "distance_m": null,
-          "target": "5:09/km",
-          "repeats": 4
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 120,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 4
-        },
-        {
-          "label": "Cool-down",
-          "duration_s": 780,
-          "distance_m": null,
-          "target": "7:22/km",
+          "target": "7:10/km",
           "repeats": 1
         }
       ]
@@ -1529,34 +1624,13 @@
     {
       "date": "2027-03-09",
       "sport": "run",
-      "workout_id": "run_tempo_60",
-      "name": "Tempo intervals",
-      "duration_min": 60,
+      "workout_id": "run_long_120",
+      "name": "Long run",
+      "duration_min": 120,
       "segments_absolute": [
         {
-          "label": "Warm-up",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        },
-        {
-          "label": "Tempo intervals",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "5:44/km",
-          "repeats": 2
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 180,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 2
-        },
-        {
-          "label": "Cool-down",
-          "duration_s": 540,
+          "label": "Long run",
+          "duration_s": 7200,
           "distance_m": null,
           "target": "7:22/km",
           "repeats": 1
@@ -1566,9 +1640,9 @@
     {
       "date": "2027-03-10",
       "sport": "run",
-      "workout_id": "run_threshold_60",
-      "name": "Threshold intervals",
-      "duration_min": 60,
+      "workout_id": "run_race_pace_75",
+      "name": "Race-pace run",
+      "duration_min": 75,
       "segments_absolute": [
         {
           "label": "Warm-up",
@@ -1578,22 +1652,22 @@
           "repeats": 1
         },
         {
-          "label": "Threshold intervals",
-          "duration_s": 360,
+          "label": "Race-pace run",
+          "duration_s": 900,
           "distance_m": null,
-          "target": "5:09/km",
-          "repeats": 4
+          "target": "6:00/km",
+          "repeats": 3
         },
         {
           "label": "Recovery",
           "duration_s": 120,
           "distance_m": null,
           "target": "easy",
-          "repeats": 4
+          "repeats": 3
         },
         {
           "label": "Cool-down",
-          "duration_s": 780,
+          "duration_s": 540,
           "distance_m": null,
           "target": "7:22/km",
           "repeats": 1
@@ -1603,9 +1677,9 @@
     {
       "date": "2027-03-11",
       "sport": "run",
-      "workout_id": "run_threshold_60",
-      "name": "Threshold intervals",
-      "duration_min": 60,
+      "workout_id": "run_race_pace_75",
+      "name": "Race-pace run",
+      "duration_min": 75,
       "segments_absolute": [
         {
           "label": "Warm-up",
@@ -1615,22 +1689,22 @@
           "repeats": 1
         },
         {
-          "label": "Threshold intervals",
-          "duration_s": 360,
+          "label": "Race-pace run",
+          "duration_s": 900,
           "distance_m": null,
-          "target": "5:09/km",
-          "repeats": 4
+          "target": "6:00/km",
+          "repeats": 3
         },
         {
           "label": "Recovery",
           "duration_s": 120,
           "distance_m": null,
           "target": "easy",
-          "repeats": 4
+          "repeats": 3
         },
         {
           "label": "Cool-down",
-          "duration_s": 780,
+          "duration_s": 540,
           "distance_m": null,
           "target": "7:22/km",
           "repeats": 1
@@ -1640,34 +1714,27 @@
     {
       "date": "2027-03-12",
       "sport": "run",
-      "workout_id": "run_tempo_60",
-      "name": "Tempo intervals",
-      "duration_min": 60,
+      "workout_id": "run_tempo_45",
+      "name": "Tempo run",
+      "duration_min": 45,
       "segments_absolute": [
         {
           "label": "Warm-up",
-          "duration_s": 900,
+          "duration_s": 600,
           "distance_m": null,
           "target": "7:22/km",
           "repeats": 1
         },
         {
-          "label": "Tempo intervals",
-          "duration_s": 900,
+          "label": "Tempo run",
+          "duration_s": 1500,
           "distance_m": null,
-          "target": "5:44/km",
-          "repeats": 2
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 180,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 2
+          "target": "5:51/km",
+          "repeats": 1
         },
         {
           "label": "Cool-down",
-          "duration_s": 540,
+          "duration_s": 600,
           "distance_m": null,
           "target": "7:22/km",
           "repeats": 1
@@ -1714,36 +1781,15 @@
     {
       "date": "2027-03-14",
       "sport": "run",
-      "workout_id": "run_tempo_60",
-      "name": "Tempo intervals",
-      "duration_min": 60,
+      "workout_id": "run_endurance_75",
+      "name": "Endurance run",
+      "duration_min": 75,
       "segments_absolute": [
         {
-          "label": "Warm-up",
-          "duration_s": 900,
+          "label": "Endurance run",
+          "duration_s": 4500,
           "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        },
-        {
-          "label": "Tempo intervals",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "5:44/km",
-          "repeats": 2
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 180,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 2
-        },
-        {
-          "label": "Cool-down",
-          "duration_s": 540,
-          "distance_m": null,
-          "target": "7:22/km",
+          "target": "6:58/km",
           "repeats": 1
         }
       ]
@@ -1751,36 +1797,15 @@
     {
       "date": "2027-03-15",
       "sport": "run",
-      "workout_id": "run_threshold_60",
-      "name": "Threshold intervals",
-      "duration_min": 60,
+      "workout_id": "run_long_90",
+      "name": "Long run",
+      "duration_min": 90,
       "segments_absolute": [
         {
-          "label": "Warm-up",
-          "duration_s": 900,
+          "label": "Long run",
+          "duration_s": 5400,
           "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        },
-        {
-          "label": "Threshold intervals",
-          "duration_s": 360,
-          "distance_m": null,
-          "target": "5:09/km",
-          "repeats": 4
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 120,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 4
-        },
-        {
-          "label": "Cool-down",
-          "duration_s": 780,
-          "distance_m": null,
-          "target": "7:22/km",
+          "target": "7:10/km",
           "repeats": 1
         }
       ]
@@ -1788,34 +1813,13 @@
     {
       "date": "2027-03-16",
       "sport": "run",
-      "workout_id": "run_tempo_60",
-      "name": "Tempo intervals",
-      "duration_min": 60,
+      "workout_id": "run_long_120",
+      "name": "Long run",
+      "duration_min": 120,
       "segments_absolute": [
         {
-          "label": "Warm-up",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        },
-        {
-          "label": "Tempo intervals",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "5:44/km",
-          "repeats": 2
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 180,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 2
-        },
-        {
-          "label": "Cool-down",
-          "duration_s": 540,
+          "label": "Long run",
+          "duration_s": 7200,
           "distance_m": null,
           "target": "7:22/km",
           "repeats": 1
@@ -1825,9 +1829,9 @@
     {
       "date": "2027-03-17",
       "sport": "run",
-      "workout_id": "run_threshold_60",
-      "name": "Threshold intervals",
-      "duration_min": 60,
+      "workout_id": "run_race_pace_75",
+      "name": "Race-pace run",
+      "duration_min": 75,
       "segments_absolute": [
         {
           "label": "Warm-up",
@@ -1837,22 +1841,22 @@
           "repeats": 1
         },
         {
-          "label": "Threshold intervals",
-          "duration_s": 360,
+          "label": "Race-pace run",
+          "duration_s": 900,
           "distance_m": null,
-          "target": "5:09/km",
-          "repeats": 4
+          "target": "6:00/km",
+          "repeats": 3
         },
         {
           "label": "Recovery",
           "duration_s": 120,
           "distance_m": null,
           "target": "easy",
-          "repeats": 4
+          "repeats": 3
         },
         {
           "label": "Cool-down",
-          "duration_s": 780,
+          "duration_s": 540,
           "distance_m": null,
           "target": "7:22/km",
           "repeats": 1
@@ -1862,9 +1866,9 @@
     {
       "date": "2027-03-18",
       "sport": "run",
-      "workout_id": "run_tempo_60",
-      "name": "Tempo intervals",
-      "duration_min": 60,
+      "workout_id": "run_race_pace_75",
+      "name": "Race-pace run",
+      "duration_min": 75,
       "segments_absolute": [
         {
           "label": "Warm-up",
@@ -1874,18 +1878,18 @@
           "repeats": 1
         },
         {
-          "label": "Tempo intervals",
+          "label": "Race-pace run",
           "duration_s": 900,
           "distance_m": null,
-          "target": "5:44/km",
-          "repeats": 2
+          "target": "6:00/km",
+          "repeats": 3
         },
         {
           "label": "Recovery",
-          "duration_s": 180,
+          "duration_s": 120,
           "distance_m": null,
           "target": "easy",
-          "repeats": 2
+          "repeats": 3
         },
         {
           "label": "Cool-down",
@@ -1899,34 +1903,27 @@
     {
       "date": "2027-03-19",
       "sport": "run",
-      "workout_id": "run_threshold_60",
-      "name": "Threshold intervals",
-      "duration_min": 60,
+      "workout_id": "run_tempo_45",
+      "name": "Tempo run",
+      "duration_min": 45,
       "segments_absolute": [
         {
           "label": "Warm-up",
-          "duration_s": 900,
+          "duration_s": 600,
           "distance_m": null,
           "target": "7:22/km",
           "repeats": 1
         },
         {
-          "label": "Threshold intervals",
-          "duration_s": 360,
+          "label": "Tempo run",
+          "duration_s": 1500,
           "distance_m": null,
-          "target": "5:09/km",
-          "repeats": 4
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 120,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 4
+          "target": "5:51/km",
+          "repeats": 1
         },
         {
           "label": "Cool-down",
-          "duration_s": 780,
+          "duration_s": 600,
           "distance_m": null,
           "target": "7:22/km",
           "repeats": 1
@@ -1936,8 +1933,8 @@
     {
       "date": "2027-03-20",
       "sport": "run",
-      "workout_id": "run_tempo_60",
-      "name": "Tempo intervals",
+      "workout_id": "run_threshold_60",
+      "name": "Threshold intervals",
       "duration_min": 60,
       "segments_absolute": [
         {
@@ -1948,22 +1945,22 @@
           "repeats": 1
         },
         {
-          "label": "Tempo intervals",
-          "duration_s": 900,
+          "label": "Threshold intervals",
+          "duration_s": 360,
           "distance_m": null,
-          "target": "5:44/km",
-          "repeats": 2
+          "target": "5:09/km",
+          "repeats": 4
         },
         {
           "label": "Recovery",
-          "duration_s": 180,
+          "duration_s": 120,
           "distance_m": null,
           "target": "easy",
-          "repeats": 2
+          "repeats": 4
         },
         {
           "label": "Cool-down",
-          "duration_s": 540,
+          "duration_s": 780,
           "distance_m": null,
           "target": "7:22/km",
           "repeats": 1
@@ -1973,36 +1970,15 @@
     {
       "date": "2027-03-21",
       "sport": "run",
-      "workout_id": "run_threshold_60",
-      "name": "Threshold intervals",
-      "duration_min": 60,
+      "workout_id": "run_endurance_75",
+      "name": "Endurance run",
+      "duration_min": 75,
       "segments_absolute": [
         {
-          "label": "Warm-up",
-          "duration_s": 900,
+          "label": "Endurance run",
+          "duration_s": 4500,
           "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        },
-        {
-          "label": "Threshold intervals",
-          "duration_s": 360,
-          "distance_m": null,
-          "target": "5:09/km",
-          "repeats": 4
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 120,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 4
-        },
-        {
-          "label": "Cool-down",
-          "duration_s": 780,
-          "distance_m": null,
-          "target": "7:22/km",
+          "target": "6:58/km",
           "repeats": 1
         }
       ]
@@ -2010,9 +1986,9 @@
     {
       "date": "2027-03-22",
       "sport": "run",
-      "workout_id": "run_threshold_60",
-      "name": "Threshold intervals",
-      "duration_min": 60,
+      "workout_id": "run_race_pace_75",
+      "name": "Race-pace run",
+      "duration_min": 75,
       "segments_absolute": [
         {
           "label": "Warm-up",
@@ -2022,22 +1998,22 @@
           "repeats": 1
         },
         {
-          "label": "Threshold intervals",
-          "duration_s": 360,
+          "label": "Race-pace run",
+          "duration_s": 900,
           "distance_m": null,
-          "target": "5:09/km",
-          "repeats": 4
+          "target": "6:00/km",
+          "repeats": 3
         },
         {
           "label": "Recovery",
           "duration_s": 120,
           "distance_m": null,
           "target": "easy",
-          "repeats": 4
+          "repeats": 3
         },
         {
           "label": "Cool-down",
-          "duration_s": 780,
+          "duration_s": 540,
           "distance_m": null,
           "target": "7:22/km",
           "repeats": 1
@@ -2047,8 +2023,8 @@
     {
       "date": "2027-03-23",
       "sport": "run",
-      "workout_id": "run_tempo_60",
-      "name": "Tempo intervals",
+      "workout_id": "run_threshold_60",
+      "name": "Threshold intervals",
       "duration_min": 60,
       "segments_absolute": [
         {
@@ -2059,22 +2035,22 @@
           "repeats": 1
         },
         {
-          "label": "Tempo intervals",
-          "duration_s": 900,
+          "label": "Threshold intervals",
+          "duration_s": 360,
           "distance_m": null,
-          "target": "5:44/km",
-          "repeats": 2
+          "target": "5:09/km",
+          "repeats": 4
         },
         {
           "label": "Recovery",
-          "duration_s": 180,
+          "duration_s": 120,
           "distance_m": null,
           "target": "easy",
-          "repeats": 2
+          "repeats": 4
         },
         {
           "label": "Cool-down",
-          "duration_s": 540,
+          "duration_s": 780,
           "distance_m": null,
           "target": "7:22/km",
           "repeats": 1
@@ -2084,9 +2060,9 @@
     {
       "date": "2027-03-24",
       "sport": "run",
-      "workout_id": "run_threshold_60",
-      "name": "Threshold intervals",
-      "duration_min": 60,
+      "workout_id": "run_race_pace_75",
+      "name": "Race-pace run",
+      "duration_min": 75,
       "segments_absolute": [
         {
           "label": "Warm-up",
@@ -2096,22 +2072,22 @@
           "repeats": 1
         },
         {
-          "label": "Threshold intervals",
-          "duration_s": 360,
+          "label": "Race-pace run",
+          "duration_s": 900,
           "distance_m": null,
-          "target": "5:09/km",
-          "repeats": 4
+          "target": "6:00/km",
+          "repeats": 3
         },
         {
           "label": "Recovery",
           "duration_s": 120,
           "distance_m": null,
           "target": "easy",
-          "repeats": 4
+          "repeats": 3
         },
         {
           "label": "Cool-down",
-          "duration_s": 780,
+          "duration_s": 540,
           "distance_m": null,
           "target": "7:22/km",
           "repeats": 1
@@ -2121,34 +2097,13 @@
     {
       "date": "2027-03-25",
       "sport": "run",
-      "workout_id": "run_tempo_60",
-      "name": "Tempo intervals",
-      "duration_min": 60,
+      "workout_id": "run_long_120",
+      "name": "Long run",
+      "duration_min": 120,
       "segments_absolute": [
         {
-          "label": "Warm-up",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        },
-        {
-          "label": "Tempo intervals",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "5:44/km",
-          "repeats": 2
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 180,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 2
-        },
-        {
-          "label": "Cool-down",
-          "duration_s": 540,
+          "label": "Long run",
+          "duration_s": 7200,
           "distance_m": null,
           "target": "7:22/km",
           "repeats": 1
@@ -2158,9 +2113,9 @@
     {
       "date": "2027-03-26",
       "sport": "run",
-      "workout_id": "run_threshold_60",
-      "name": "Threshold intervals",
-      "duration_min": 60,
+      "workout_id": "run_race_pace_75",
+      "name": "Race-pace run",
+      "duration_min": 75,
       "segments_absolute": [
         {
           "label": "Warm-up",
@@ -2170,22 +2125,22 @@
           "repeats": 1
         },
         {
-          "label": "Threshold intervals",
-          "duration_s": 360,
+          "label": "Race-pace run",
+          "duration_s": 900,
           "distance_m": null,
-          "target": "5:09/km",
-          "repeats": 4
+          "target": "6:00/km",
+          "repeats": 3
         },
         {
           "label": "Recovery",
           "duration_s": 120,
           "distance_m": null,
           "target": "easy",
-          "repeats": 4
+          "repeats": 3
         },
         {
           "label": "Cool-down",
-          "duration_s": 780,
+          "duration_s": 540,
           "distance_m": null,
           "target": "7:22/km",
           "repeats": 1
@@ -2195,34 +2150,27 @@
     {
       "date": "2027-03-27",
       "sport": "run",
-      "workout_id": "run_tempo_60",
-      "name": "Tempo intervals",
-      "duration_min": 60,
+      "workout_id": "run_tempo_45",
+      "name": "Tempo run",
+      "duration_min": 45,
       "segments_absolute": [
         {
           "label": "Warm-up",
-          "duration_s": 900,
+          "duration_s": 600,
           "distance_m": null,
           "target": "7:22/km",
           "repeats": 1
         },
         {
-          "label": "Tempo intervals",
-          "duration_s": 900,
+          "label": "Tempo run",
+          "duration_s": 1500,
           "distance_m": null,
-          "target": "5:44/km",
-          "repeats": 2
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 180,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 2
+          "target": "5:51/km",
+          "repeats": 1
         },
         {
           "label": "Cool-down",
-          "duration_s": 540,
+          "duration_s": 600,
           "distance_m": null,
           "target": "7:22/km",
           "repeats": 1
@@ -2269,34 +2217,13 @@
     {
       "date": "2027-03-29",
       "sport": "run",
-      "workout_id": "run_tempo_60",
-      "name": "Tempo intervals",
-      "duration_min": 60,
+      "workout_id": "run_long_120",
+      "name": "Long run",
+      "duration_min": 120,
       "segments_absolute": [
         {
-          "label": "Warm-up",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        },
-        {
-          "label": "Tempo intervals",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "5:44/km",
-          "repeats": 2
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 180,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 2
-        },
-        {
-          "label": "Cool-down",
-          "duration_s": 540,
+          "label": "Long run",
+          "duration_s": 7200,
           "distance_m": null,
           "target": "7:22/km",
           "repeats": 1
@@ -2306,15 +2233,15 @@
     {
       "date": "2027-03-30",
       "sport": "run",
-      "workout_id": "run_endurance_75",
-      "name": "Endurance run",
-      "duration_min": 75,
+      "workout_id": "run_long_105",
+      "name": "Long run",
+      "duration_min": 105,
       "segments_absolute": [
         {
-          "label": "Endurance run",
-          "duration_s": 4500,
+          "label": "Long run",
+          "duration_s": 6300,
           "distance_m": null,
-          "target": "6:58/km",
+          "target": "7:10/km",
           "repeats": 1
         }
       ]
@@ -2322,8 +2249,8 @@
     {
       "date": "2027-03-31",
       "sport": "run",
-      "workout_id": "run_tempo_60",
-      "name": "Tempo intervals",
+      "workout_id": "run_threshold_60",
+      "name": "Threshold intervals",
       "duration_min": 60,
       "segments_absolute": [
         {
@@ -2334,22 +2261,22 @@
           "repeats": 1
         },
         {
-          "label": "Tempo intervals",
-          "duration_s": 900,
+          "label": "Threshold intervals",
+          "duration_s": 360,
           "distance_m": null,
-          "target": "5:44/km",
-          "repeats": 2
+          "target": "5:09/km",
+          "repeats": 4
         },
         {
           "label": "Recovery",
-          "duration_s": 180,
+          "duration_s": 120,
           "distance_m": null,
           "target": "easy",
-          "repeats": 2
+          "repeats": 4
         },
         {
           "label": "Cool-down",
-          "duration_s": 540,
+          "duration_s": 780,
           "distance_m": null,
           "target": "7:22/km",
           "repeats": 1
@@ -2359,9 +2286,9 @@
     {
       "date": "2027-04-01",
       "sport": "run",
-      "workout_id": "run_tempo_60",
-      "name": "Tempo intervals",
-      "duration_min": 60,
+      "workout_id": "run_race_pace_75",
+      "name": "Race-pace run",
+      "duration_min": 75,
       "segments_absolute": [
         {
           "label": "Warm-up",
@@ -2371,18 +2298,18 @@
           "repeats": 1
         },
         {
-          "label": "Tempo intervals",
+          "label": "Race-pace run",
           "duration_s": 900,
           "distance_m": null,
-          "target": "5:44/km",
-          "repeats": 2
+          "target": "6:00/km",
+          "repeats": 3
         },
         {
           "label": "Recovery",
-          "duration_s": 180,
+          "duration_s": 120,
           "distance_m": null,
           "target": "easy",
-          "repeats": 2
+          "repeats": 3
         },
         {
           "label": "Cool-down",
@@ -2396,25 +2323,9 @@
     {
       "date": "2027-04-02",
       "sport": "run",
-      "workout_id": "run_endurance_75",
-      "name": "Endurance run",
+      "workout_id": "run_race_pace_75",
+      "name": "Race-pace run",
       "duration_min": 75,
-      "segments_absolute": [
-        {
-          "label": "Endurance run",
-          "duration_s": 4500,
-          "distance_m": null,
-          "target": "6:58/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-04-03",
-      "sport": "run",
-      "workout_id": "run_tempo_60",
-      "name": "Tempo intervals",
-      "duration_min": 60,
       "segments_absolute": [
         {
           "label": "Warm-up",
@@ -2424,22 +2335,52 @@
           "repeats": 1
         },
         {
-          "label": "Tempo intervals",
+          "label": "Race-pace run",
           "duration_s": 900,
           "distance_m": null,
-          "target": "5:44/km",
-          "repeats": 2
+          "target": "6:00/km",
+          "repeats": 3
         },
         {
           "label": "Recovery",
-          "duration_s": 180,
+          "duration_s": 120,
           "distance_m": null,
           "target": "easy",
-          "repeats": 2
+          "repeats": 3
         },
         {
           "label": "Cool-down",
           "duration_s": 540,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-04-03",
+      "sport": "run",
+      "workout_id": "run_tempo_45",
+      "name": "Tempo run",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Warm-up",
+          "duration_s": 600,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        },
+        {
+          "label": "Tempo run",
+          "duration_s": 1500,
+          "distance_m": null,
+          "target": "5:51/km",
+          "repeats": 1
+        },
+        {
+          "label": "Cool-down",
+          "duration_s": 600,
           "distance_m": null,
           "target": "7:22/km",
           "repeats": 1
@@ -2449,8 +2390,8 @@
     {
       "date": "2027-04-04",
       "sport": "run",
-      "workout_id": "run_tempo_60",
-      "name": "Tempo intervals",
+      "workout_id": "run_threshold_60",
+      "name": "Threshold intervals",
       "duration_min": 60,
       "segments_absolute": [
         {
@@ -2461,22 +2402,22 @@
           "repeats": 1
         },
         {
-          "label": "Tempo intervals",
-          "duration_s": 900,
+          "label": "Threshold intervals",
+          "duration_s": 360,
           "distance_m": null,
-          "target": "5:44/km",
-          "repeats": 2
+          "target": "5:09/km",
+          "repeats": 4
         },
         {
           "label": "Recovery",
-          "duration_s": 180,
+          "duration_s": 120,
           "distance_m": null,
           "target": "easy",
-          "repeats": 2
+          "repeats": 4
         },
         {
           "label": "Cool-down",
-          "duration_s": 540,
+          "duration_s": 780,
           "distance_m": null,
           "target": "7:22/km",
           "repeats": 1
@@ -2486,206 +2427,42 @@
     {
       "date": "2027-04-05",
       "sport": "run",
-      "workout_id": "run_endurance_75",
-      "name": "Endurance run",
+      "workout_id": "run_race_pace_75",
+      "name": "Race-pace run",
       "duration_min": 75,
       "segments_absolute": [
         {
-          "label": "Endurance run",
-          "duration_s": 4500,
+          "label": "Warm-up",
+          "duration_s": 900,
           "distance_m": null,
-          "target": "6:58/km",
+          "target": "7:22/km",
+          "repeats": 1
+        },
+        {
+          "label": "Race-pace run",
+          "duration_s": 900,
+          "distance_m": null,
+          "target": "6:00/km",
+          "repeats": 3
+        },
+        {
+          "label": "Recovery",
+          "duration_s": 120,
+          "distance_m": null,
+          "target": "easy",
+          "repeats": 3
+        },
+        {
+          "label": "Cool-down",
+          "duration_s": 540,
+          "distance_m": null,
+          "target": "7:22/km",
           "repeats": 1
         }
       ]
     },
     {
       "date": "2027-04-06",
-      "sport": "run",
-      "workout_id": "run_tempo_60",
-      "name": "Tempo intervals",
-      "duration_min": 60,
-      "segments_absolute": [
-        {
-          "label": "Warm-up",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        },
-        {
-          "label": "Tempo intervals",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "5:44/km",
-          "repeats": 2
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 180,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 2
-        },
-        {
-          "label": "Cool-down",
-          "duration_s": 540,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-04-07",
-      "sport": "run",
-      "workout_id": "run_threshold_60",
-      "name": "Threshold intervals",
-      "duration_min": 60,
-      "segments_absolute": [
-        {
-          "label": "Warm-up",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        },
-        {
-          "label": "Threshold intervals",
-          "duration_s": 360,
-          "distance_m": null,
-          "target": "5:09/km",
-          "repeats": 4
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 120,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 4
-        },
-        {
-          "label": "Cool-down",
-          "duration_s": 780,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-04-08",
-      "sport": "run",
-      "workout_id": "run_tempo_60",
-      "name": "Tempo intervals",
-      "duration_min": 60,
-      "segments_absolute": [
-        {
-          "label": "Warm-up",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        },
-        {
-          "label": "Tempo intervals",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "5:44/km",
-          "repeats": 2
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 180,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 2
-        },
-        {
-          "label": "Cool-down",
-          "duration_s": 540,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-04-09",
-      "sport": "run",
-      "workout_id": "run_threshold_60",
-      "name": "Threshold intervals",
-      "duration_min": 60,
-      "segments_absolute": [
-        {
-          "label": "Warm-up",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        },
-        {
-          "label": "Threshold intervals",
-          "duration_s": 360,
-          "distance_m": null,
-          "target": "5:09/km",
-          "repeats": 4
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 120,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 4
-        },
-        {
-          "label": "Cool-down",
-          "duration_s": 780,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-04-10",
-      "sport": "run",
-      "workout_id": "run_tempo_60",
-      "name": "Tempo intervals",
-      "duration_min": 60,
-      "segments_absolute": [
-        {
-          "label": "Warm-up",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        },
-        {
-          "label": "Tempo intervals",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "5:44/km",
-          "repeats": 2
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 180,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 2
-        },
-        {
-          "label": "Cool-down",
-          "duration_s": 540,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-04-11",
       "sport": "run",
       "workout_id": "run_long_120",
       "name": "Long run",
@@ -2701,7 +2478,228 @@
       ]
     },
     {
+      "date": "2027-04-07",
+      "sport": "run",
+      "workout_id": "run_tempo_45",
+      "name": "Tempo run",
+      "duration_min": 45,
+      "segments_absolute": [
+        {
+          "label": "Warm-up",
+          "duration_s": 600,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        },
+        {
+          "label": "Tempo run",
+          "duration_s": 1500,
+          "distance_m": null,
+          "target": "5:51/km",
+          "repeats": 1
+        },
+        {
+          "label": "Cool-down",
+          "duration_s": 600,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-04-08",
+      "sport": "run",
+      "workout_id": "run_threshold_60",
+      "name": "Threshold intervals",
+      "duration_min": 60,
+      "segments_absolute": [
+        {
+          "label": "Warm-up",
+          "duration_s": 900,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        },
+        {
+          "label": "Threshold intervals",
+          "duration_s": 360,
+          "distance_m": null,
+          "target": "5:09/km",
+          "repeats": 4
+        },
+        {
+          "label": "Recovery",
+          "duration_s": 120,
+          "distance_m": null,
+          "target": "easy",
+          "repeats": 4
+        },
+        {
+          "label": "Cool-down",
+          "duration_s": 780,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-04-09",
+      "sport": "run",
+      "workout_id": "run_race_pace_75",
+      "name": "Race-pace run",
+      "duration_min": 75,
+      "segments_absolute": [
+        {
+          "label": "Warm-up",
+          "duration_s": 900,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        },
+        {
+          "label": "Race-pace run",
+          "duration_s": 900,
+          "distance_m": null,
+          "target": "6:00/km",
+          "repeats": 3
+        },
+        {
+          "label": "Recovery",
+          "duration_s": 120,
+          "distance_m": null,
+          "target": "easy",
+          "repeats": 3
+        },
+        {
+          "label": "Cool-down",
+          "duration_s": 540,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-04-10",
+      "sport": "run",
+      "workout_id": "run_threshold_60",
+      "name": "Threshold intervals",
+      "duration_min": 60,
+      "segments_absolute": [
+        {
+          "label": "Warm-up",
+          "duration_s": 900,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        },
+        {
+          "label": "Threshold intervals",
+          "duration_s": 360,
+          "distance_m": null,
+          "target": "5:09/km",
+          "repeats": 4
+        },
+        {
+          "label": "Recovery",
+          "duration_s": 120,
+          "distance_m": null,
+          "target": "easy",
+          "repeats": 4
+        },
+        {
+          "label": "Cool-down",
+          "duration_s": 780,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-04-11",
+      "sport": "run",
+      "workout_id": "run_endurance_75",
+      "name": "Endurance run",
+      "duration_min": 75,
+      "segments_absolute": [
+        {
+          "label": "Endurance run",
+          "duration_s": 4500,
+          "distance_m": null,
+          "target": "6:58/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
       "date": "2027-04-12",
+      "sport": "run",
+      "workout_id": "run_long_120",
+      "name": "Long run",
+      "duration_min": 120,
+      "segments_absolute": [
+        {
+          "label": "Long run",
+          "duration_s": 7200,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-04-13",
+      "sport": "run",
+      "workout_id": "run_long_120",
+      "name": "Long run",
+      "duration_min": 120,
+      "segments_absolute": [
+        {
+          "label": "Long run",
+          "duration_s": 7200,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-04-14",
+      "sport": "run",
+      "workout_id": "run_long_120",
+      "name": "Long run",
+      "duration_min": 120,
+      "segments_absolute": [
+        {
+          "label": "Long run",
+          "duration_s": 7200,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-04-15",
+      "sport": "run",
+      "workout_id": "run_easy_60",
+      "name": "Easy run",
+      "duration_min": 60,
+      "segments_absolute": [
+        {
+          "label": "Easy run",
+          "duration_s": 3600,
+          "distance_m": null,
+          "target": "7:22/km",
+          "repeats": 1
+        }
+      ]
+    },
+    {
+      "date": "2027-04-16",
       "sport": "run",
       "workout_id": "run_easy_45",
       "name": "Easy run",
@@ -2717,226 +2715,20 @@
       ]
     },
     {
-      "date": "2027-04-13",
-      "sport": "run",
-      "workout_id": "run_tempo_60",
-      "name": "Tempo intervals",
-      "duration_min": 60,
-      "segments_absolute": [
-        {
-          "label": "Warm-up",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        },
-        {
-          "label": "Tempo intervals",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "5:44/km",
-          "repeats": 2
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 180,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 2
-        },
-        {
-          "label": "Cool-down",
-          "duration_s": 540,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-04-14",
-      "sport": "run",
-      "workout_id": "run_tempo_60",
-      "name": "Tempo intervals",
-      "duration_min": 60,
-      "segments_absolute": [
-        {
-          "label": "Warm-up",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        },
-        {
-          "label": "Tempo intervals",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "5:44/km",
-          "repeats": 2
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 180,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 2
-        },
-        {
-          "label": "Cool-down",
-          "duration_s": 540,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-04-15",
-      "sport": "run",
-      "workout_id": "run_threshold_60",
-      "name": "Threshold intervals",
-      "duration_min": 60,
-      "segments_absolute": [
-        {
-          "label": "Warm-up",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        },
-        {
-          "label": "Threshold intervals",
-          "duration_s": 360,
-          "distance_m": null,
-          "target": "5:09/km",
-          "repeats": 4
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 120,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 4
-        },
-        {
-          "label": "Cool-down",
-          "duration_s": 780,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
-      "date": "2027-04-16",
-      "sport": "run",
-      "workout_id": "run_tempo_60",
-      "name": "Tempo intervals",
-      "duration_min": 60,
-      "segments_absolute": [
-        {
-          "label": "Warm-up",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        },
-        {
-          "label": "Tempo intervals",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "5:44/km",
-          "repeats": 2
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 180,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 2
-        },
-        {
-          "label": "Cool-down",
-          "duration_s": 540,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
-    },
-    {
       "date": "2027-04-17",
-      "sport": "run",
-      "workout_id": "run_threshold_60",
-      "name": "Threshold intervals",
-      "duration_min": 60,
-      "segments_absolute": [
-        {
-          "label": "Warm-up",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        },
-        {
-          "label": "Threshold intervals",
-          "duration_s": 360,
-          "distance_m": null,
-          "target": "5:09/km",
-          "repeats": 4
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 120,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 4
-        },
-        {
-          "label": "Cool-down",
-          "duration_s": 780,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
+      "sport": "rest",
+      "workout_id": null,
+      "name": "Rest",
+      "duration_min": 0,
+      "segments_absolute": []
     },
     {
       "date": "2027-04-18",
-      "sport": "run",
-      "workout_id": "run_tempo_60",
-      "name": "Tempo intervals",
-      "duration_min": 60,
-      "segments_absolute": [
-        {
-          "label": "Warm-up",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        },
-        {
-          "label": "Tempo intervals",
-          "duration_s": 900,
-          "distance_m": null,
-          "target": "5:44/km",
-          "repeats": 2
-        },
-        {
-          "label": "Recovery",
-          "duration_s": 180,
-          "distance_m": null,
-          "target": "easy",
-          "repeats": 2
-        },
-        {
-          "label": "Cool-down",
-          "duration_s": 540,
-          "distance_m": null,
-          "target": "7:22/km",
-          "repeats": 1
-        }
-      ]
+      "sport": "rest",
+      "workout_id": null,
+      "name": "Rest",
+      "duration_min": 0,
+      "segments_absolute": []
     },
     {
       "date": "2027-04-19",
@@ -2956,30 +2748,22 @@
     },
     {
       "date": "2027-04-20",
-      "sport": "run",
-      "workout_id": "run_long_90",
-      "name": "Long run",
-      "duration_min": 90,
-      "segments_absolute": [
-        {
-          "label": "Long run",
-          "duration_s": 5400,
-          "distance_m": null,
-          "target": "7:10/km",
-          "repeats": 1
-        }
-      ]
+      "sport": "rest",
+      "workout_id": null,
+      "name": "Rest",
+      "duration_min": 0,
+      "segments_absolute": []
     },
     {
       "date": "2027-04-21",
       "sport": "run",
-      "workout_id": "run_easy_60",
+      "workout_id": "run_easy_30",
       "name": "Easy run",
-      "duration_min": 60,
+      "duration_min": 30,
       "segments_absolute": [
         {
           "label": "Easy run",
-          "duration_s": 3600,
+          "duration_s": 1800,
           "distance_m": null,
           "target": "7:22/km",
           "repeats": 1
@@ -3014,22 +2798,22 @@
   "weekly_summary": [
     {
       "week_start": "2027-01-04",
-      "minutes_used": 495,
+      "minutes_used": 465,
       "ceiling_minutes": 540
     },
     {
       "week_start": "2027-01-11",
-      "minutes_used": 540,
+      "minutes_used": 510,
       "ceiling_minutes": 540
     },
     {
       "week_start": "2027-01-18",
-      "minutes_used": 540,
+      "minutes_used": 495,
       "ceiling_minutes": 540
     },
     {
       "week_start": "2027-01-25",
-      "minutes_used": 300,
+      "minutes_used": 525,
       "ceiling_minutes": 540
     },
     {
@@ -3039,57 +2823,57 @@
     },
     {
       "week_start": "2027-02-08",
-      "minutes_used": 510,
+      "minutes_used": 540,
       "ceiling_minutes": 540
     },
     {
       "week_start": "2027-02-15",
-      "minutes_used": 525,
+      "minutes_used": 510,
       "ceiling_minutes": 540
     },
     {
       "week_start": "2027-02-22",
-      "minutes_used": 450,
+      "minutes_used": 540,
       "ceiling_minutes": 540
     },
     {
       "week_start": "2027-03-01",
-      "minutes_used": 420,
+      "minutes_used": 540,
       "ceiling_minutes": 540
     },
     {
       "week_start": "2027-03-08",
-      "minutes_used": 420,
+      "minutes_used": 540,
       "ceiling_minutes": 540
     },
     {
       "week_start": "2027-03-15",
-      "minutes_used": 420,
+      "minutes_used": 540,
       "ceiling_minutes": 540
     },
     {
       "week_start": "2027-03-22",
-      "minutes_used": 420,
+      "minutes_used": 510,
       "ceiling_minutes": 540
     },
     {
       "week_start": "2027-03-29",
-      "minutes_used": 450,
+      "minutes_used": 540,
       "ceiling_minutes": 540
     },
     {
       "week_start": "2027-04-05",
-      "minutes_used": 495,
+      "minutes_used": 510,
       "ceiling_minutes": 540
     },
     {
       "week_start": "2027-04-12",
-      "minutes_used": 405,
+      "minutes_used": 465,
       "ceiling_minutes": 540
     },
     {
       "week_start": "2027-04-19",
-      "minutes_used": 225,
+      "minutes_used": 105,
       "ceiling_minutes": 540
     }
   ],
@@ -3597,7 +3381,7 @@
     "eps_scale": 2.0,
     "retries": 0,
     "layers": 111,
-    "max_labels": 295,
+    "max_labels": 374,
     "runtime_s": 0.0
   },
   "field": {

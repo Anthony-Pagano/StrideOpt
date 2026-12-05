@@ -14,6 +14,8 @@ from api.main import job_done_callback
 from api.mapping import to_http_result
 from api.settings import Settings
 from optimiser.config.loader import load_config
+from optimiser.catalogue.schema import load_catalogue
+from optimiser.profile.schema import Profile
 from optimiser.planning.result import PlanResult
 from optimiser.search.problem import NoFeasibleSchedule
 
@@ -64,7 +66,37 @@ def test_progress_is_reported_per_day(store, settings, monkeypatch):
 
     monkeypatch.setattr(JobStore, "set_progress", rec)
     worker.run_job(new_job(store), settings)
-    assert seen == pytest.approx([i / 7 for i in range(1, 8)])
+    # ε plans report over 2 * D layers: the cheapest run's D, then the fittest run's (this goal is missed)
+    assert seen == pytest.approx([i / 14 for i in range(1, 15)])
+
+
+def test_plan_with_deadline_passes_its_deadline_to_make_plan(monkeypatch):
+    seen = {}
+    def fake(*args, **kwargs):
+        seen.update(kwargs)
+        raise RuntimeError("stop")
+    monkeypatch.setattr(worker, "make_plan", fake)
+    before = time.monotonic()
+    with pytest.raises(RuntimeError):
+        worker.plan_with_deadline(Profile.model_validate_json(engine_profile_json()), fixture_db_path(),
+                                  load_config(), load_catalogue(), eps_scale=8.0, timeout_s=30.0)
+    assert seen["deadline"] == pytest.approx(before + 30.0, abs=1.0)
+
+
+def test_a_deadline_passing_during_the_second_run_returns_todays_plan(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(worker.time, "monotonic", lambda: clock[0])
+    import optimiser.search.two_runs as two_runs
+    monkeypatch.setattr(two_runs.time, "monotonic", lambda: clock[0])
+    seen = []
+    def on_progress(p):
+        seen.append(p)
+        if p > 0.5:                                 # the second run's first report: time runs out in the write
+            clock[0] = 2000.0
+    r = worker.plan_with_deadline(Profile.model_validate_json(engine_profile_json()), fixture_db_path(),
+                                  load_config(), load_catalogue(), eps_scale=8.0, timeout_s=60.0,
+                                  on_progress=on_progress)
+    assert (r.search_meta.runs, r.search_meta.second_run_cut, r.search_meta.kept) == (2, True, "cheapest")
 
 
 def test_timeout(store, settings):
@@ -152,3 +184,23 @@ def test_skips_a_job_that_is_not_queued(store, settings, monkeypatch):
     worker.run_job(job_id, settings)
     assert calls == []
     assert store.get(job_id).error == "server restarted"
+
+
+def _cut_plans(monkeypatch):
+    """The real planner, but every plan says its second search was cut by the deadline."""
+    real = worker.make_plan
+
+    def cut(*a, **k):
+        r = real(*a, **k)
+        return r.model_copy(update={"search_meta": r.search_meta.model_copy(update={"second_run_cut": True})})
+
+    monkeypatch.setattr(worker, "make_plan", cut)
+
+
+def test_a_cut_plan_is_done_but_not_reusable(store, settings, monkeypatch):
+    job_id = new_job(store)
+    assert worker.run_job(job_id, settings) is True and store.get(job_id).status == "done"
+    _cut_plans(monkeypatch)
+    job_id = new_job(store)
+    assert worker.run_job(job_id, settings) is False
+    assert store.get(job_id).status == "done"

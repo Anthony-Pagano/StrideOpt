@@ -19,11 +19,14 @@ from optimiser.model.readiness import Readiness, compute_readiness
 from optimiser.model.response import GainCurve, gain_curve
 from optimiser.profile.prepare import PlanInputs
 from optimiser.model.batch import EpsTooFine, python_sum
+from optimiser.events.quantiles import Z_MAX
 from optimiser.model.load import ChronicLoad
 
 PhysioState = tuple[float, ...]
 
 _DAYS_PER_WEEK = 7
+
+PRUNE_TABLE_POINTS = 4001     # the z-to-time table behind the pruning score: steps of about 0.00116 z over ±Z_MAX
 
 _MAX_BOX_COUNT = 2**62      # every box index, and every intermediate of its mixed-radix sum, fits in int64
 
@@ -52,6 +55,8 @@ class PhysioModelV1:
         self.readiness: Readiness = compute_readiness(inputs.event_type, inputs.profile.recent_weekly_hours, config)
         self._set_initial_state(inputs)
         self._set_race_and_boxes(inputs)
+        self._prune_tables: tuple[np.ndarray, ...] | None = None
+        self._prune_float_lists: tuple[list[float], ...] | None = None
 
     # ---- construction helpers -------------------------------------------------------------
 
@@ -267,6 +272,45 @@ class PhysioModelV1:
         """Predicted finish time in seconds; the arguments are ignored."""
         return sum(self.race_splits(state).values())
 
+    def prune_score(self, state: PhysioState) -> float:
+        """The predicted finish if the race were tomorrow morning, through a z-to-time table (seconds).
+
+        Same arithmetic as `prune_score_batch`, in the same order, so the two agree bit for bit; within
+        0.05 s of `race_performance(overnight(state))`.
+        """
+        n = len(self.sports)
+        lists, inv_step = self._prune_lists()
+        fit = [lam * f for lam, f in zip(self._fitness_decay, state[:n])]
+        fat = [mu * x for mu, x in zip(self._fatigue_decay, state[n:])]
+        ref = self.readiness.reference
+        short = [min(1, max(0, 1 - fit[t] / ref[t])) if ref[t] > 0 else 0 for t in range(n)]
+        times: dict[str, float] = {}
+        for i, sport in enumerate(self.sports):
+            drag = sum(p * x / cap for p, x, cap in zip(self._race_penalty[i], fat, self._fatigue_cap))
+            carry = sum(self.readiness.carryover[t][i] * short[t] for t in range(i))
+            z = self.z_floor[i] + fit[i] - drag - carry
+            x = (min(max(z, -Z_MAX), Z_MAX) + Z_MAX) * inv_step
+            k = min(int(x), PRUNE_TABLE_POINTS - 2)
+            tab = lists[i]
+            times[sport] = tab[k] + (x - k) * (tab[k + 1] - tab[k])
+        return sum(times[seg] if seg in times else self._transition_s[seg] for seg in self._race_order)
+
+    def _prune_lists(self) -> tuple[tuple[list[float], ...], float]:
+        """The tables as lists of Python floats: `sum` only compensates Python floats, not numpy scalars."""
+        tables, inv_step = self._prune_table()
+        if self._prune_float_lists is None:
+            self._prune_float_lists = tuple(t.tolist() for t in tables)
+        return self._prune_float_lists, inv_step
+
+    def _prune_table(self) -> tuple[tuple[np.ndarray, ...], float]:
+        """Each sport's finish-time curve on an even z grid over [-Z_MAX, Z_MAX], built once per model."""
+        if self._prune_tables is None:
+            grid = np.linspace(-Z_MAX, Z_MAX, PRUNE_TABLE_POINTS)
+            self._prune_tables = tuple(
+                np.array([curve.z_to_time(float(z)) for z in grid], dtype=np.float64)
+                for curve in self._sport_curve)
+        return self._prune_tables, (PRUNE_TABLE_POINTS - 1) / (2 * Z_MAX)
+
     def dominates(self, a: PhysioState, b: PhysioState) -> bool:
         n = len(self.sports)
         return (all(x >= y for x, y in zip(a[:n], b[:n]))
@@ -387,6 +431,28 @@ class PhysioModelV1:
         """`chronic_weekly_minutes` for every row of `states`."""
         self._check_states(states)
         return self.chronic.weekly_minutes_batch(states[:, :len(self.sports)])
+
+    def prune_score_batch(self, states: np.ndarray) -> np.ndarray:
+        """`prune_score` for every row of `states`, bit for bit. No matrix products: they reorder the sums."""
+        self._check_states(states)
+        n = len(self.sports)
+        tables, inv_step = self._prune_table()
+        fit = [lam * states[:, i] for i, lam in enumerate(self._fitness_decay)]
+        fat = [mu * states[:, n + c] for c, mu in enumerate(self._fatigue_decay)]
+        ref = self.readiness.reference
+        zeros = np.zeros(states.shape[0])
+        short = [np.minimum(1, np.maximum(0, 1 - fit[t] / ref[t])) if ref[t] > 0 else zeros for t in range(n)]
+        times: dict[str, np.ndarray] = {}
+        for i, sport in enumerate(self.sports):
+            drag = python_sum([p * x / cap for p, x, cap in zip(self._race_penalty[i], fat, self._fatigue_cap)])
+            carry = python_sum([self.readiness.carryover[t][i] * short[t] for t in range(i)])
+            z = self.z_floor[i] + fit[i] - drag - carry
+            x = (np.minimum(np.maximum(z, -Z_MAX), Z_MAX) + Z_MAX) * inv_step
+            k = np.minimum(x.astype(np.int64), PRUNE_TABLE_POINTS - 2)
+            tab = tables[i]
+            times[sport] = tab[k] + (x - k) * (tab[k + 1] - tab[k])
+        return python_sum([times[seg] if seg in times else np.full(states.shape[0], self._transition_s[seg])
+                           for seg in self._race_order])
 
     def box_count(self, eps: PhysioEps) -> int:
         """The number of boxes `eps` divides the state space into: every box index is below it."""

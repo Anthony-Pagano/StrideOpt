@@ -67,7 +67,7 @@ def plan_with_deadline(
         with Session(engine) as session:
             return make_plan(
                 profile, session, config, catalogue,
-                mode="eps", eps_scale=eps_scale, progress=cb,
+                mode="eps", eps_scale=eps_scale, progress=cb, deadline=deadline,
             )
     finally:
         engine.dispose()
@@ -83,7 +83,9 @@ def _config_and_catalogue() -> tuple[Config, Catalogue]:
     return load_config(), load_catalogue()
 
 
-def _plan(store: JobStore, job_id: str, profile_json: str, settings: Settings) -> str:
+def _plan(store: JobStore, job_id: str, profile_json: str, settings: Settings) -> tuple[str, bool]:
+    """The plan's JSON, and whether the inputs alone decide it (a plan whose second search the deadline
+    cut depends on timing, so it is not)."""
     config, catalogue = _config_and_catalogue()
     result = plan_with_deadline(
         Profile.model_validate_json(profile_json),
@@ -94,7 +96,7 @@ def _plan(store: JobStore, job_id: str, profile_json: str, settings: Settings) -
         timeout_s=settings.job_timeout_s,
         on_progress=lambda p: store.set_progress(job_id, p),
     )
-    return result.model_dump_json()
+    return result.model_dump_json(), not result.search_meta.second_run_cut
 
 
 def run_job(job_id: str, settings: Settings, inputs: tuple[str, str, str] | None = None) -> bool:
@@ -115,7 +117,7 @@ def run_job(job_id: str, settings: Settings, inputs: tuple[str, str, str] | None
         return False
     try:
         try:
-            result_json = _plan(store, job_id, row.profile_json, settings)
+            result_json, decided = _plan(store, job_id, row.profile_json, settings)
         except JobTimedOut:
             store.finish_failed(job_id, f"timed out after {settings.job_timeout_s:g} s", time.time())
         except NoFeasibleSchedule as e:
@@ -126,7 +128,8 @@ def run_job(job_id: str, settings: Settings, inputs: tuple[str, str, str] | None
             logger.exception("planning job %s failed", job_id)
             store.finish_failed(job_id, "internal error while planning", time.time())
         else:
-            return store.finish_done(job_id, result_json, time.time()) and _same_inputs(inputs, settings)
+            return (store.finish_done(job_id, result_json, time.time()) and decided
+                    and _same_inputs(inputs, settings))
     except Exception:
         # The job store failed mid-job: the row stays `running` until the read-side timeout.
         logger.exception("job %s could not be finished", job_id)

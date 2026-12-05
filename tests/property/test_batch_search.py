@@ -12,6 +12,7 @@ from optimiser.search.problem import NoFeasibleSchedule, SearchProblem
 from strategies import week_rules
 from physio_fixtures import PINNED, marathon_model, physio_config, physio_inputs, reported_inputs, reported_model, tri_model
 from toy_fixtures import tiny_problem
+from optimiser.model.toy import ToyEps
 
 TRI_INPUTS = physio_inputs()
 MAR_INPUTS = physio_inputs(goal_event_id="synthetic-marathon", goal_time_seconds=13000)
@@ -75,18 +76,19 @@ def problems(draw):
 def outcome(r):
     return (r.qualified, r.schedule, r.meta.labels_per_layer, r.meta.max_labels, r.meta.layers, r.meta.mode)
 
+@pytest.mark.parametrize("keep", ["cheapest", "fittest"])
 @settings(max_examples=120, deadline=None)
 @given(problems())
-def test_batch_search_reproduces_the_reference_search(case):
+def test_batch_search_reproduces_the_reference_search(keep, case):
     problem, eps = case
     try:
-        ref = solve(problem, "eps", eps)
+        ref = solve(problem, "eps", eps, keep=keep)
     except NoFeasibleSchedule as exc:
         with pytest.raises(NoFeasibleSchedule) as raised:
-            solve_batch(problem, eps)
+            solve_batch(problem, eps, keep=keep)
         assert str(raised.value) == str(exc)                            # the same rule, the same day
         return
-    got = solve_batch(problem, eps)
+    got = solve_batch(problem, eps, keep=keep)
     assert outcome(got) == outcome(ref)                              # same schedule, same labels in every layer
     assert got.total_cost == pytest.approx(ref.total_cost, rel=1e-9, abs=1e-12)
     assert got.predicted_seconds == pytest.approx(ref.predicted_seconds, rel=1e-12)
@@ -102,32 +104,34 @@ def problems_with_rules(draw):
                             max_min_units=min(16, problem.ceiling_units), fractions=(0.1, 0.3, 0.5, 0.8, 1.0)))
     return dataclasses.replace(problem, rules=rules), eps
 
+@pytest.mark.parametrize("keep", ["cheapest", "fittest"])
 @settings(max_examples=120, deadline=None)
 @given(problems_with_rules())
-def test_batch_search_reproduces_the_reference_search_with_week_rules(case):
+def test_batch_search_reproduces_the_reference_search_with_week_rules(keep, case):
     problem, eps = case
     try:
-        ref = solve(problem, "eps", eps)
+        ref = solve(problem, "eps", eps, keep=keep)
     except NoFeasibleSchedule as exc:
         with pytest.raises(NoFeasibleSchedule) as raised:
-            solve_batch(problem, eps)
+            solve_batch(problem, eps, keep=keep)
         assert str(raised.value) == str(exc)                            # the same rule, the same day
         return
-    got = solve_batch(problem, eps)
+    got = solve_batch(problem, eps, keep=keep)
     assert outcome(got) == outcome(ref)
     assert got.total_cost == pytest.approx(ref.total_cost, rel=1e-9, abs=1e-12)
     assert got.predicted_seconds == pytest.approx(ref.predicted_seconds, rel=1e-12)
     assert simulate(problem, got.schedule) == pytest.approx((got.total_cost, got.predicted_seconds), rel=1e-9, abs=1e-9)
 
+@pytest.mark.parametrize("keep", ["cheapest", "fittest"])
 @pytest.mark.parametrize("scale", [2.0, 4.0])          # 4 is the API's default; 1.0 takes about 8 s
-def test_batch_search_reproduces_the_reference_search_for_an_untrained_athlete(scale):      # Review Focus 5
+def test_batch_search_reproduces_the_reference_search_for_an_untrained_athlete(scale, keep):      # Review Focus 5
     # the reported profile (no bike benchmark, 0 recent bike and run hours: much wider box ranges), cut to 10 days
     inputs, model = reported_inputs(), reported_model()
     p = SearchProblem(model=model, workouts=inputs.workouts, start_date=inputs.profile.block_start_date, num_days=10,
                       ceiling_minutes=inputs.profile.ceiling_minutes, goal_seconds=inputs.profile.goal_time_seconds,
                       initial_state=model.initial_state())
     eps = model.default_eps(scale)
-    got, ref = solve_batch(p, eps), solve(p, "eps", eps)
+    got, ref = solve_batch(p, eps, keep=keep), solve(p, "eps", eps, keep=keep)
     assert got.meta.labels_per_layer == ref.meta.labels_per_layer and got.schedule == ref.schedule
     assert outcome(got) == outcome(ref)
     assert got.total_cost == pytest.approx(ref.total_cost, rel=1e-9, abs=1e-12)
@@ -216,3 +220,14 @@ def test_a_layer_too_large_for_a_uint32_parent_index_is_refused():
     check_parent_index(2**32)                                    # indices 0 .. 2**32 − 1 fit
     with pytest.raises(OverflowError, match="uint32"):
         check_parent_index(2**32 + 1)
+
+
+def test_meta_records_the_keep_rule():
+    p = tiny_problem(990)
+    eps = ToyEps(2.0, 2.0)
+    assert solve(p, "exact").meta.keep is None
+    assert solve(p, "eps", eps).meta.keep == "cheapest"
+    p = week_problem(600)
+    eps = tri_model().default_eps()
+    assert solve_batch(p, eps).meta.keep == "cheapest"
+    assert solve_batch(p, eps, keep="fittest").meta.keep == "fittest"

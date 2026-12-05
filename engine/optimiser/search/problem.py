@@ -2,9 +2,12 @@ import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from typing import Any, NamedTuple
+from typing import Any, Literal, NamedTuple
 
 from optimiser.model.interface import AthleteModel, WorkoutLike
+
+
+Keep = Literal["cheapest", "fittest"]     # which label an ε box keeps: the cheapest, or the one with the lowest prune score
 
 
 class NoFeasibleSchedule(Exception):
@@ -152,6 +155,9 @@ class SearchMeta:
     max_labels: int                # largest layer after pruning (brute force: schedules evaluated)
     labels_per_layer: tuple[int, ...]   # empty for brute force
     runtime_s: float
+    keep: Keep | None = None       # the keep rule in eps mode, else None
+    runs: int = 1
+    second_run_cut: bool = False
 
 
 @dataclass(frozen=True)
