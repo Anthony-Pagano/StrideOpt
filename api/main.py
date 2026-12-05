@@ -205,11 +205,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             initializer=ignore_sigint,
         )
 
-    def submit(state: State, job_id: str) -> Future:
+    def submit(state: State, job_id: str, inputs: tuple[str, str, str] | None = None) -> Future:
         """Submit run_job; if the pool is broken (a worker died), replace it and retry once."""
         pool = state.pool
         try:
-            return pool.submit(run_job, job_id, settings)
+            return pool.submit(run_job, job_id, settings, inputs)
         except BrokenProcessPool:
             with pool_lock:
                 if state.pool is pool:  # not yet replaced by a concurrent request
@@ -217,7 +217,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     pool.shutdown(wait=False, cancel_futures=True)
                     state.pool = new_pool()
                 pool = state.pool
-            return pool.submit(run_job, job_id, settings)
+            return pool.submit(run_job, job_id, settings, inputs)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -365,23 +365,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except ProfileInvalid as exc:
             raise HTTPException(status_code=422, detail=str(exc))
         store: JobStore = state.store
-        key = run_key(
-            profile, settings.eps_scale,
+        inputs = (
             fingerprints.config(state.config), fingerprints.catalogue(state.catalogue),
             fingerprints.events_db(settings.events_db),
         )
+        key = run_key(profile, settings.eps_scale, *inputs)
         job_id = store.create(profile.model_dump_json(), time.time())
         stored = job_cache.get(key)
         response.headers[CACHE_HEADER] = "miss" if stored is None else "hit"
         if stored is not None:
             # An identical request already ended in an outcome its inputs alone decide: the
             # new job ends in it at once, without a worker.
-            now = time.time()
-            store.start(job_id, now)
-            if stored.status == "done":
-                store.finish_done(job_id, stored.body, now)
-            else:
-                store.finish_failed(job_id, stored.body, now)
+            try:
+                now = time.time()
+                store.start(job_id, now)
+                if stored.status == "done":
+                    store.finish_done(job_id, stored.body, now)
+                else:
+                    store.finish_failed(job_id, stored.body, now)
+            except Exception:
+                logger.exception("job %s could not be finished from the cache", job_id)
+                store.finish_failed(job_id, INTERNAL_ERROR, time.time())
             return JobCreated(job_id=job_id)
 
         def remember() -> None:
@@ -392,7 +396,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 job_cache.put(key, StoredRun("failed", row.error))
 
         try:
-            future = submit(state, job_id)
+            future = submit(state, job_id, inputs)
         except Exception:
             # The retry on a fresh pool failed too: never leave the job queued with nothing
             # to run it.
@@ -542,7 +546,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
         except NoFeasibleSchedule as exc:
             # The inputs alone decide it, so an identical request gets the same refusal at once.
-            refusal = StoredRun(422, json.dumps({"detail": no_feasible_text(exc)}).encode("utf-8"))
+            refusal = StoredRun(422, JSONResponse({"detail": no_feasible_text(exc)}).body)
             run_cache.put(key, refusal)
             return json_response(refusal, "miss")
         except EventNotFound as exc:  # removed from the database since it was validated

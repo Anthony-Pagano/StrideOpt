@@ -12,6 +12,7 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from api.jobs import JobStore
+from api.run_cache import InputFingerprints
 from api.settings import Settings
 from optimiser.catalogue.schema import Catalogue, load_catalogue
 from optimiser.config.loader import Config, load_config
@@ -72,6 +73,9 @@ def plan_with_deadline(
         engine.dispose()
 
 
+_FINGERPRINTS = InputFingerprints()     # this worker process's inputs, for `run_job`'s `inputs` check
+
+
 @functools.cache
 def _config_and_catalogue() -> tuple[Config, Catalogue]:
     """The model configuration and the catalogue, loaded once per worker process (both are immutable once
@@ -93,10 +97,13 @@ def _plan(store: JobStore, job_id: str, profile_json: str, settings: Settings) -
     return result.model_dump_json()
 
 
-def run_job(job_id: str, settings: Settings) -> bool:
+def run_job(job_id: str, settings: Settings, inputs: tuple[str, str, str] | None = None) -> bool:
     """Run one queued job to a terminal state; True when it ended in an outcome its inputs alone
     decide (a plan, or no feasible schedule), which the server may then reuse for an identical
-    request.
+    request. `inputs` is the server's (config, catalogue, events database) fingerprints of the
+    request's cache key: when given, True also needs this process to have planned with the same
+    inputs (a worker loads its own config and catalogue, and the events database can change
+    while a job waits), so an outcome is never stored under another input's key.
 
     Before the job is `running` (opening the store, reading the row, starting it) an error
     is raised, so the server's done-callback sees it and fails the still-queued job.
@@ -112,15 +119,24 @@ def run_job(job_id: str, settings: Settings) -> bool:
         except JobTimedOut:
             store.finish_failed(job_id, f"timed out after {settings.job_timeout_s:g} s", time.time())
         except NoFeasibleSchedule as e:
-            return store.finish_failed(job_id, no_feasible_text(e), time.time())
+            return store.finish_failed(job_id, no_feasible_text(e), time.time()) and _same_inputs(inputs, settings)
         except EventNotFound as e:  # an ingest can remove a race while its job is queued
             store.finish_failed(job_id, str(e), time.time())
         except Exception:
             logger.exception("planning job %s failed", job_id)
             store.finish_failed(job_id, "internal error while planning", time.time())
         else:
-            return store.finish_done(job_id, result_json, time.time())
+            return store.finish_done(job_id, result_json, time.time()) and _same_inputs(inputs, settings)
     except Exception:
         # The job store failed mid-job: the row stays `running` until the read-side timeout.
         logger.exception("job %s could not be finished", job_id)
     return False
+
+
+def _same_inputs(inputs: tuple[str, str, str] | None, settings: Settings) -> bool:
+    """Whether this process planned with the inputs the server's cache key names (always, if none)."""
+    if inputs is None:
+        return True
+    config, catalogue = _config_and_catalogue()
+    return inputs == (_FINGERPRINTS.config(config), _FINGERPRINTS.catalogue(catalogue),
+                      _FINGERPRINTS.events_db(settings.events_db))

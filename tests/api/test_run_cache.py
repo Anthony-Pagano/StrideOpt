@@ -7,7 +7,7 @@ import time
 from dataclasses import replace
 
 import pytest
-from api_fixtures import profile_body
+from api_fixtures import engine_profile_json, profile_body
 from fastapi.testclient import TestClient
 
 import api.worker as worker
@@ -220,15 +220,45 @@ def test_a_repeated_job_reuses_the_first_jobs_plan(client):
     assert (again["status"], again["progress"], again["result"]) == ("done", 1.0, done["result"])
 
 
-def test_a_timed_out_job_is_not_reused(api_settings):
-    from api_fixtures import wait_for
+def test_a_repeated_job_reuses_a_refusal(client, monkeypatch):
+    # a job that ended with no feasible schedule is stored as "failed"; an identical request's job fails at once
+    from api.run_cache import StoredRun
 
-    with TestClient(create_app(replace(api_settings, job_timeout_s=0))) as c:
-        failed = wait_for(c, c.post("/api/plans", json=profile_body()).json()["job_id"])
-        assert failed["status"] == "failed" and "timed out" in failed["error"]
-        time.sleep(0.5)
-        assert len(c.app.state.job_cache) == 0
-        assert c.post("/api/plans", json=profile_body()).headers[HEADER] == "miss"
+    text = "no feasible schedule: the weekly minimum of 900 min for the week of 2027-01-04"
+    monkeypatch.setattr(client.app.state.job_cache, "get", lambda key: StoredRun("failed", text))
+    r = client.post("/api/plans", json=profile_body())
+    assert (r.status_code, r.headers[HEADER]) == (202, "hit")
+    body = client.get(f"/api/plans/{r.json()['job_id']}").json()
+    assert (body["status"], body["error"], body["result"]) == ("failed", text, None)
+
+
+@pytest.mark.parametrize("outcome, remembered", [(True, 1), (False, 0)])
+def test_only_a_job_its_inputs_decide_is_remembered(tmp_path, outcome, remembered):
+    # run_job returns False for a timeout, an internal error, a missing race or other inputs: nothing is stored
+    from concurrent.futures import Future
+
+    from api.jobs import JobStore
+    from api.main import job_done_callback
+
+    calls = []
+    future: Future = Future()
+    future.add_done_callback(job_done_callback(JobStore(tmp_path / "j.sqlite3"), "id", on_reusable=lambda: calls.append(1)))
+    future.set_result(outcome)
+    assert len(calls) == remembered
+
+
+def test_run_job_reports_an_outcome_only_for_the_keys_inputs(api_settings, monkeypatch):
+    from api.jobs import JobStore
+
+    store = JobStore(api_settings.jobs_db)
+    monkeypatch.setattr(worker, "make_plan", lambda *a, **k: (_ for _ in ()).throw(NoFeasibleSchedule("x")))
+    mine = worker._same_inputs.__globals__["_FINGERPRINTS"]
+    config, catalogue = worker._config_and_catalogue()
+    inputs = (mine.config(config), mine.catalogue(catalogue), mine.events_db(api_settings.events_db))
+    for given, expected in ((inputs, True), (("other", *inputs[1:]), False), (None, True)):
+        job_id = store.create(engine_profile_json(), time.time())
+        assert worker.run_job(job_id, api_settings, given) is expected
+        assert store.get(job_id).status == "failed"
 
 
 def test_the_least_recently_used_entry_is_evicted():
