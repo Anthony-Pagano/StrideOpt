@@ -101,6 +101,7 @@ class PhysioModelV1:
         self.chronic = ChronicLoad(
             sports, self._fitness_decay, self._curves, self._transfer, self._relief, comps, self._fatigue_decay,
             {c: self._recent_factor[c] for c in comps}, tuple(float(rates[s]) for s in sports))
+        self._steady_memo: tuple[PhysioState, tuple[float, ...]] | None = None    # see `_steady_fatigue`
 
     def _effective(self, own: tuple[float, ...]) -> tuple[float, ...]:
         """Σ_t transfer[t][s] · own_t for each sport s in scope."""
@@ -211,7 +212,7 @@ class PhysioModelV1:
 
         # acute:chronic ratio per component, against the chronic load of the state before the step
         ratios = tuple(x / (s if s > floor else floor)
-                       for x, s, floor in zip(next_fatigue, self.chronic.steady_fatigue(fitness), self._acwr_floor))
+                       for x, s, floor in zip(next_fatigue, self._steady_fatigue(state, fitness), self._acwr_floor))
         if not is_rest:
             for r in ratios:
                 if r > self._acwr_max:
@@ -223,6 +224,20 @@ class PhysioModelV1:
         excess = tuple(r - self._acwr_soft if r > self._acwr_soft else 0.0 for r in ratios)
         cost = cost + self._acwr_weight * sum(e * e for e in excess)
         return StepResult(True, next_fitness + next_fatigue, cost)
+
+    def _steady_fatigue(self, state: PhysioState, fitness: tuple[float, ...]) -> tuple[float, ...]:
+        """`self.chronic.steady_fatigue(fitness)`, remembered for the last state object it was asked for.
+
+        The searches step one state with every workout in turn, and the ratio's denominator depends only on
+        the state, so it is computed once per state rather than once per workout. The memo is keyed by
+        identity (it holds a reference to the state, so the identity cannot be reused) and is one tuple,
+        replaced in a single assignment."""
+        memo = self._steady_memo
+        if memo is not None and memo[0] is state:
+            return memo[1]
+        steady = tuple(self.chronic.steady_fatigue(fitness))
+        self._steady_memo = (state, steady)
+        return steady
 
     def chronic_weekly_minutes(self, state: PhysioState) -> float:
         """The weekly minutes, over all sports, that would sustain the state's fitness (decision TL-1)."""
@@ -291,8 +306,22 @@ class PhysioModelV1:
                 f"states must be a 2-D float64 array with {width} columns, got "
                 f"{getattr(states, 'dtype', type(states).__name__)} of shape {getattr(states, 'shape', None)}")
 
-    def step_batch(self, states: np.ndarray, workout: Workout) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    def layer_batch(self, states: np.ndarray) -> np.ndarray:
+        """What `step_batch` needs of each row of `states` whatever the workout: the acute:chronic ratio's
+        denominator per component (the steady fatigue, or the component's floor where that is larger), one
+        column per component. The batch search computes it once per layer and passes the stepped rows of it
+        to every workout's `step_batch`."""
+        self._check_states(states)
+        steady = self.chronic.steady_fatigue_batch(states[:, :len(self.sports)])
+        if not steady:
+            return np.empty((states.shape[0], 0), dtype=np.float64)
+        return np.stack([np.where(s > floor, s, floor) for s, floor in zip(steady, self._acwr_floor)], axis=1)
+
+    def step_batch(self, states: np.ndarray, workout: Workout,
+                   layer: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """`step` for every row of `states`: (feasible per row, next states and costs of the feasible rows).
+
+        `layer` is `layer_batch(states)`, computed by the caller once for many workouts (None: computed here).
 
         Every operation is `step`'s, applied to columns; where `step` calls the built-in `sum` on floats
         (the fitness-weighted mean, the chronic load, the cost) `python_sum` reproduces it, so fatigue is
@@ -327,8 +356,11 @@ class PhysioModelV1:
             for x, cap in zip(next_fatigue, self._fatigue_cap):
                 feasible &= ~(x > cap)
 
-        steady = self.chronic.steady_fatigue_batch(states[:, :n])
-        ratios = [x / np.where(s > floor, s, floor) for x, s, floor in zip(next_fatigue, steady, self._acwr_floor)]
+        if layer is None:
+            layer = self.layer_batch(states)
+        elif layer.shape != (rows, len(self.components)):
+            raise ValueError(f"layer must have shape {(rows, len(self.components))}, got {layer.shape}")
+        ratios = [x / layer[:, c] for c, x in enumerate(next_fatigue)]
         if not is_rest:
             for r in ratios:
                 feasible &= ~(r > self._acwr_max)
@@ -345,8 +377,10 @@ class PhysioModelV1:
             out[:, n + c] = x
             terms.append(w * (x / cap) ** exponent)
         costs = python_sum(terms)
-        excess = [np.where(r > self._acwr_soft, r - self._acwr_soft, 0.0)[feasible] for r in ratios]
-        costs = costs + self._acwr_weight * python_sum([e * e for e in excess])
+        above = [(r > self._acwr_soft)[feasible] for r in ratios]
+        if any(a.any() for a in above):         # else every excess is 0.0 and adding 0.0 leaves the costs as they are
+            excess = [np.where(a, r[feasible] - self._acwr_soft, 0.0) for a, r in zip(above, ratios)]
+            costs = costs + self._acwr_weight * python_sum([e * e for e in excess])
         return feasible, out, costs
 
     def chronic_weekly_minutes_batch(self, states: np.ndarray) -> np.ndarray:

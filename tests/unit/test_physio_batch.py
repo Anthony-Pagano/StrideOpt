@@ -102,6 +102,27 @@ def test_python_sum_helper_reproduces_the_builtin_sum(rows, scale):
     columns = [np.array([r[i] for r in rows], dtype=np.float64) for i in range(3)]
     assert python_sum(columns).tolist() == [sum(r) for r in rows]
 
+def _python_sum_every_step(terms):
+    """`python_sum` as first written, with the compensation step on the first term too."""
+    total, compensation = 0.0, 0.0
+    with np.errstate(invalid="ignore", over="ignore"):
+        for x in terms:
+            t = total + x
+            compensation = compensation + np.where(np.abs(total) >= np.abs(x), (total - t) + x, (x - t) + total)
+            total = t
+        use = (compensation != 0.0) & np.isfinite(compensation)
+        return np.asarray(np.where(use, total + compensation, total), dtype=np.float64)
+
+SPECIAL = st.one_of(st.floats(-1e308, 1e308), st.sampled_from([0.0, -0.0, float("inf"), float("-inf"), float("nan"),
+                                                                1e308, -1e308, 1e-300]))
+
+@settings(max_examples=400, deadline=None)
+@given(st.integers(1, 5).flatmap(lambda n: st.lists(st.lists(SPECIAL, min_size=n, max_size=n), min_size=1, max_size=8)))
+def test_python_sum_skips_only_a_first_step_that_changes_nothing(rows):
+    columns = [np.array([r[i] for r in rows], dtype=np.float64) for i in range(len(rows[0]))]
+    got, want = python_sum(columns), _python_sum_every_step(columns)
+    assert np.array_equal(got, want, equal_nan=True) and (np.signbit(got) == np.signbit(want)).all()
+
 def test_python_sum_helper_on_the_classic_case():
     assert python_sum([np.array([0.1]), np.array([0.2]), np.array([0.3])]).tolist() == [sum([0.1, 0.2, 0.3])] == [0.6]
 
