@@ -78,6 +78,15 @@ Highlights above): ε-mode search time at scale 1 grew from 17.0 s for 56 days t
 time for 3 times the days (linear fit R² = 0.998, intercept −61.4 s): over the measured range it grew faster than in
 proportion to block length.
 
+Brute force against the live search, with the training-load rules on (one run each on the same laptop and inputs,
+2026-12-05; measured outside the generated report): on the example 70.3 athlete's last 14 days before the race with
+the ε-gap benchmark's 5 workouts (5^14 ≈ 6.1 × 10⁹ schedules), exhaustive brute force took 16,523 s (4 h 35 min, 2.71
+µs per nominal schedule) and the API's ε search at scale 2 took 0.022 s (0.025 s cold), about 740,000 times faster. No plan
+reaches the goal on that block, so brute force's plan is the fastest possible (19,861.6 s predicted); the ε plan
+predicts 19,984.4 s, 122.8 s (0.62 %) slower. At the same cost per schedule, brute force on the 111-day 16-week
+example would take about 3 × 10⁶⁴ years with those 5 workouts, and about 10¹⁶⁶ years with all 41 catalogue entries
+(the cost per nominal schedule fell from 3.1 µs at 9 days to 2.7 µs at 14, so this is an order of magnitude, not a forecast).
+
 ## Run it
 
 Prerequisites: Python 3.12 with [uv](https://docs.astral.sh/uv/), and Node 22. `uv sync` and `npm ci` download
