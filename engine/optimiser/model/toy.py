@@ -61,6 +61,10 @@ class ToyModel:
         return (self.base_time_s - self.seconds_per_fitness * fit
                 + self.race_fatigue_penalty_s * fat)
 
+    def prune_score(self, state: ToyState) -> float:
+        """The predicted finish if the race were tomorrow morning."""
+        return self.race_performance(self.overnight(state), None, None)
+
     def dominates(self, a: ToyState, b: ToyState) -> bool:
         return a[0] >= b[0] and a[1] <= b[1]
 
