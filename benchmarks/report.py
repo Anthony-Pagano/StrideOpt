@@ -308,7 +308,7 @@ def _section4(r: dict) -> list[str]:
     out = ["## 4. ε-mode against the optimum", "",
            "Two parts: ε-mode against brute force on small PhysioModelV1 blocks, and ε-mode against exact mode on "
            "ToyModel instances (decision M4-9). The ε rows against brute force are the two-run search plans use: "
-           "today's cheapest-label-per-box search, and, when its plan misses the goal, a second search that keeps "
+           "the cheapest-label-per-box search, and, when its plan misses the goal, a second search that keeps "
            "the fittest label per box, then the final pick between the two.", "",
            "### ε-mode against brute force on PhysioModelV1 blocks", ""]
     bad = {s: v["truth_violations"] for s, v in g["summary"].items() if v["truth_violations"] > 0}

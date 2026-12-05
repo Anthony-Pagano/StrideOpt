@@ -334,7 +334,7 @@ def test_an_unrelated_value_error_from_the_batch_search_propagates(monkeypatch):
     def broken(problem, eps, progress=None, keep="cheapest"):
         raise ValueError("something else")
     monkeypatch.setattr(engine_module, "solve_batch", broken)
-    monkeypatch.setattr(plan_module, "solve", lambda *a, **k: pytest.fail("reference search used"))
+    monkeypatch.setattr(engine_module, "solve", lambda *a, **k: pytest.fail("reference search used"))
     with pytest.raises(ValueError, match="something else"):
         plan(3, SMALL, eps_scale=2.0)
 
@@ -361,7 +361,7 @@ def test_replay_tolerance_boundary(monkeypatch, field):
 
 def test_search_summary_reports_the_runs():
     r = plan(21)
-    assert r.search_meta.kept in ("fittest", "cheapest") and r.search_meta.runs in (1, 2)
+    assert (r.search_meta.kept, r.search_meta.runs) == ("fittest", 2)
     old = r.model_dump(mode="json")
     for name in ("kept", "runs", "second_run_cut"):
         del old["search_meta"][name]                                   # the shape stored before the second run

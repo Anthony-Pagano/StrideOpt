@@ -238,7 +238,7 @@ An athlete below the event's reference training volume has wider ε box ranges a
 under-trained reported profile of the realistic-starting-estimate design (`cli/examples/profile_703_untrained.json`,
 106 days) took 1.8 s at scale 4, about 16–21 s at scale 2 (single runs on one machine) and 546 s (3.9 GB) at
 scale 1, close to the 600 s job limit, with one search. With the second search it took 23.0 s at scale 2
-(2026-12-06); scale 1 was not measured again, and there the job's deadline would stop the second search.
+(2026-12-06); scale 1 was not measured again; there the job's deadline is expected to stop the second search.
 
 At serverless mode's caps (a 24-week block, 168 days, at 20 h), scale 2, the generic races, the contract
 example's benchmarks, one `plan_with_deadline` run per case in a fresh process on the development laptop

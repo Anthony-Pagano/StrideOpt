@@ -177,3 +177,49 @@ def test_a_refused_second_run_after_the_deadline_returns_todays_plan(monkeypatch
     r = solve_eps_two_runs(p, EPS, callback, deadline=10.0)
     assert (r.meta.runs, r.meta.second_run_cut) == (2, True)
     assert key(r) == key(solve_batch(p, EPS))
+
+
+def test_a_finished_first_plan_survives_the_callback_raising_past_the_deadline(monkeypatch):
+    p = problem(1e9)                            # the first run reaches the goal
+    clock = [0.0]
+    monkeypatch.setattr(two_runs.time, "monotonic", lambda: clock[0])
+    real = two_runs.solve_batch
+    def spy(problem, eps, progress=None, keep="cheapest"):
+        result = real(problem, eps, progress, keep=keep)
+        clock[0] = 20.0                         # the deadline (10) passes while the last layer is scored
+        return result
+    monkeypatch.setattr(two_runs, "solve_batch", spy)
+    def callback(d, t):
+        if clock[0] > 10.0:
+            raise RuntimeError("deadline")
+    r = solve_eps_two_runs(p, EPS, callback, deadline=10.0)
+    assert r.meta.runs == 1 and key(r) == key(solve_batch(p, EPS))
+
+
+def test_an_error_of_the_callback_before_the_deadline_still_propagates_after_a_first_plan(monkeypatch):
+    def callback(d, t):
+        if (d, t) == (16, 16):
+            raise RuntimeError("boom")
+    with pytest.raises(RuntimeError, match="boom"):
+        solve_eps_two_runs(problem(1e9), EPS, callback, deadline=time.monotonic() + 1000)
+
+
+def test_the_only_plan_is_not_cut_when_the_first_run_was_refused(monkeypatch):
+    p = problem(0.0)
+    real = two_runs.solve_batch
+    def refuse_cheapest(problem, eps, progress=None, keep="cheapest"):
+        if keep == "cheapest":
+            raise NoFeasibleSchedule("merged away", "minimum", False)
+        return real(problem, eps, progress, keep=keep)
+    monkeypatch.setattr(two_runs, "solve_batch", refuse_cheapest)
+    # a deadline already passed: with no first plan to fall back on, the fittest run still completes
+    r = solve_eps_two_runs(p, EPS, lambda d, t: None, deadline=time.monotonic() - 1)
+    assert r.meta.runs == 2 and not r.meta.second_run_cut
+    assert key(r) == key(solve_batch(p, EPS, keep="fittest"))
+    # the caller's own deadline handling applies: its error propagates unchanged
+    class Timeout(Exception):
+        pass
+    def callback(d, t):
+        raise Timeout
+    with pytest.raises(Timeout):
+        solve_eps_two_runs(p, EPS, callback, deadline=time.monotonic() - 1)

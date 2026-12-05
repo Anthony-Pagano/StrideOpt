@@ -308,3 +308,17 @@ def test_concurrent_use_does_not_corrupt_the_cache():
         t.join()
     assert errors == []
     assert len(cache) == 8
+
+
+def test_a_plan_whose_second_search_was_cut_is_not_cached(client, planned, monkeypatch):
+    real = worker.make_plan
+
+    def cut(*a, **k):
+        r = real(*a, **k)
+        return r.model_copy(update={"search_meta": r.search_meta.model_copy(update={"second_run_cut": True})})
+
+    monkeypatch.setattr(worker, "make_plan", cut)
+    first, second = run(client), run(client)
+    assert first.status_code == second.status_code == 200
+    assert first.headers[HEADER] == second.headers[HEADER] == "miss"
+    assert len(planned) == 2

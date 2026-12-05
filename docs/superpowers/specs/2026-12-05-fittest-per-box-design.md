@@ -71,7 +71,7 @@ under 10 %.
 1. **The pruning score** *(mine)*. `PhysioModelV1.prune_score(state)` and `prune_score_batch(states)`: the predicted
    finish if the race were the next morning, the same quantity as `race_performance(overnight(state))` (overnight
    decay, fatigue drag, race-day carry-over, transitions) except that each sport's z → time conversion reads a dense
-   table (20,001 points over ±`Z_MAX`, built once per model from `z_to_time`, linear interpolation by direct index).
+   table (4,001 points over ±`Z_MAX`, built once per model from `z_to_time`, linear interpolation by direct index).
    The scalar and array versions do the same operations in the same order, with no matrix products, so they agree
    bit for bit (tested), and the reference and array searches keep the same labels (decision M4-2). The score only
    ranks labels inside a box; the final pick and the replay check still use `race_performance`.
@@ -90,7 +90,7 @@ under 10 %.
 4. **The second run is best-effort under a deadline** *(mine)*. `make_plan` takes an optional `deadline` (a
    `time.monotonic()` value). If the fittest run reaches it, it stops and the cheapest run's plan is returned: the
    plan today's code would have given. The API's worker passes its own deadline, so no plan times out that does not
-   time out today. The plan's search summary says which run produced it and whether the second run was cut.
+   time out today. When the first run was refused (a state-dependent refusal), the fittest run is the only plan and is not cut: the caller's own deadline handling applies, as for any first run (a timeout, which is never cached). A plan whose second run was cut depends on timing, so the API does not cache it. The plan's search summary says which run produced it and whether the second run was cut.
 5. **`make_plan`** uses the two runs for every ε plan (CLI, API, live site), keeping today's retries at a finer ε
    and today's batch → reference fallback (`EpsTooFine`) for each run. `SearchSummary` gains `kept`
    (`"fittest"` or `"cheapest"`), `runs` (1 or 2) and `second_run_cut` (bool), with defaults so stored results

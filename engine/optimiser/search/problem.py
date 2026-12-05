@@ -155,7 +155,7 @@ class SearchMeta:
     max_labels: int                # largest layer after pruning (brute force: schedules evaluated)
     labels_per_layer: tuple[int, ...]   # empty for brute force
     runtime_s: float
-    keep: str | None = None        # the keep rule in eps mode, else None
+    keep: Keep | None = None       # the keep rule in eps mode, else None
     runs: int = 1
     second_run_cut: bool = False
 

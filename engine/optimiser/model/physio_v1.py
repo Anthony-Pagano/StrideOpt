@@ -26,7 +26,7 @@ PhysioState = tuple[float, ...]
 
 _DAYS_PER_WEEK = 7
 
-PRUNE_TABLE_POINTS = 4001     # the z-to-time table behind the pruning score: Z_MAX steps of about 0.00116 z
+PRUNE_TABLE_POINTS = 4001     # the z-to-time table behind the pruning score: steps of about 0.00116 z over ±Z_MAX
 
 _MAX_BOX_COUNT = 2**62      # every box index, and every intermediate of its mixed-radix sum, fits in int64
 

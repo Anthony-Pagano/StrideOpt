@@ -89,7 +89,7 @@ Each ratio is a single comparison on the stated instance and says nothing about 
 
 ## 4. ε-mode against the optimum
 
-Two parts: ε-mode against brute force on small PhysioModelV1 blocks, and ε-mode against exact mode on ToyModel instances (decision M4-9). The ε rows against brute force are the two-run search plans use: today's cheapest-label-per-box search, and, when its plan misses the goal, a second search that keeps the fittest label per box, then the final pick between the two.
+Two parts: ε-mode against brute force on small PhysioModelV1 blocks, and ε-mode against exact mode on ToyModel instances (decision M4-9). The ε rows against brute force are the two-run search plans use: the cheapest-label-per-box search, and, when its plan misses the goal, a second search that keeps the fittest label per box, then the final pick between the two.
 
 ### ε-mode against brute force on PhysioModelV1 blocks
 

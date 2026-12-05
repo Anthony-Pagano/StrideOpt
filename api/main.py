@@ -558,7 +558,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             result=to_http_result(result, state.config.value("eps_fitness_minutes")),
         ).model_dump_json().encode("utf-8")
         stored = StoredRun(200, body)
-        run_cache.put(key, stored)  # a plan; the only error stored is a refusal, above
+        if not result.search_meta.second_run_cut:   # a cut plan depends on timing, not on the inputs alone
+            run_cache.put(key, stored)  # a plan; the only error stored is a refusal, above
         return json_response(stored, "miss")
 
     @app.post(

@@ -184,3 +184,23 @@ def test_skips_a_job_that_is_not_queued(store, settings, monkeypatch):
     worker.run_job(job_id, settings)
     assert calls == []
     assert store.get(job_id).error == "server restarted"
+
+
+def _cut_plans(monkeypatch):
+    """The real planner, but every plan says its second search was cut by the deadline."""
+    real = worker.make_plan
+
+    def cut(*a, **k):
+        r = real(*a, **k)
+        return r.model_copy(update={"search_meta": r.search_meta.model_copy(update={"second_run_cut": True})})
+
+    monkeypatch.setattr(worker, "make_plan", cut)
+
+
+def test_a_cut_plan_is_done_but_not_reusable(store, settings, monkeypatch):
+    job_id = new_job(store)
+    assert worker.run_job(job_id, settings) is True and store.get(job_id).status == "done"
+    _cut_plans(monkeypatch)
+    job_id = new_job(store)
+    assert worker.run_job(job_id, settings) is False
+    assert store.get(job_id).status == "done"

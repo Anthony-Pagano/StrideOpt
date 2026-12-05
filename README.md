@@ -222,7 +222,7 @@ Without `--quick` and `--out`, the same command measures at full size and rewrit
   at least one session. No session in the final 10 days is longer than a per-sport cap, and an acute:chronic ratio
   above 1.5 is infeasible. There are no per-sport rules yet, so sports can be spread unevenly: the 16-week example
   plan at scale 2 has a week of six runs followed by a week with none. Per-sport rules are the next step (phase 2).
-- **Speed has a cost.** A plan whose first search misses the goal runs two, so it takes about 2–3 times as long: the
+- **Speed has a cost.** A plan whose first search misses the goal runs two, so it takes about 3 times as long: the
   slowest the live site allows took about 70 s ([`api/README.md`](api/README.md)). At the spec's box sizes the
   16-week example took 261 s, against the spec's target of about one minute and 85.3 s with one search
   ([`benchmarks/report.md`](benchmarks/report.md), section 5); at scale 2, the API's default, it took 14.9 s.
