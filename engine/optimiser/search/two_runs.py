@@ -85,8 +85,15 @@ def solve_eps_two_runs(problem: SearchProblem, eps: object, progress: Progress |
     if second is None:                      # the fittest run found nothing
         if first is None:
             raise first_error from None
-        report(total)
-        return finish(first, 2, False, [first])
+        cut = deadline is not None and time.monotonic() > deadline
+        if not cut:
+            try:
+                report(total)
+            except Exception:
+                if deadline is None or time.monotonic() <= deadline:
+                    raise
+                cut = True                  # the caller's deadline check fired on this report
+        return finish(first, 2, cut, [first])
     if first is None:
         return finish(second, 2, False, [second])
     rules = problem.rules

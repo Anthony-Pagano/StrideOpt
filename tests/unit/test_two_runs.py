@@ -159,3 +159,21 @@ def test_reference_fallback_on_eps_too_fine(monkeypatch):
     monkeypatch.setattr(two_runs, "solve", reference)
     r = solve_eps_two_runs(p, EPS)
     assert keeps == ["cheapest", "fittest"] and r.meta.runs == 2
+
+
+def test_a_refused_second_run_after_the_deadline_returns_todays_plan(monkeypatch):
+    p = problem(0.0)
+    clock, real = [0.0], two_runs.solve_batch
+    monkeypatch.setattr(two_runs.time, "monotonic", lambda: clock[0])
+    def spy(problem, eps, progress=None, keep="cheapest"):
+        if keep == "cheapest":
+            return real(problem, eps, progress, keep=keep)
+        clock[0] = 20.0                         # the deadline (10) passes, then the fittest run is refused
+        raise NoFeasibleSchedule("nothing fitter", "minimum", False)
+    monkeypatch.setattr(two_runs, "solve_batch", spy)
+    def callback(done, total):
+        if clock[0] > 10.0:
+            raise TimeoutError("the caller's deadline")
+    r = solve_eps_two_runs(p, EPS, callback, deadline=10.0)
+    assert (r.meta.runs, r.meta.second_run_cut) == (2, True)
+    assert key(r) == key(solve_batch(p, EPS))
