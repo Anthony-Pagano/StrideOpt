@@ -15,7 +15,8 @@ import numpy as np
 from optimiser.model.batch import BatchModel, EpsTooFine  # EpsTooFine is re-exported here
 from optimiser.search.labels import final_pick
 from optimiser.search.problem import (
-    NoFeasibleSchedule, SearchMeta, SearchProblem, SearchResult, empty_layer_message, monday_of, rule_text)
+    NoFeasibleSchedule, SearchMeta, SearchProblem, SearchResult, check_state_free_rules, empty_layer_message,
+    monday_of, needed_week_units, rule_text)
 
 _STAGES = ("session_cap", "ceiling", "week_cap", "model")     # the per-workout checks of spec §7.2, in order
 
@@ -39,12 +40,14 @@ def solve_batch(problem: SearchProblem, eps: Any,
                         f"got {type(model).__name__}")
     if eps is None:
         raise ValueError("eps mode needs an eps value")
+    check_state_free_rules(problem)
 
     d_total = problem.num_days
     ceiling = problem.ceiling_units
     workouts = problem.workouts
     k = len(workouts)
     units = [w.duration_min // 15 for w in workouts]
+    needs = needed_week_units(problem)
     box_count = model.box_count(eps)
     if (ceiling + 1) * box_count > _INT64_MAX:
         raise EpsTooFine(f"eps gives {box_count} boxes; with a weekly ceiling of {ceiling} units the "
@@ -68,7 +71,9 @@ def solve_batch(problem: SearchProblem, eps: Any,
         fraction = rules.week_cap_fraction[d] if rules is not None else None
         floor = rules.cap_floor_minutes(monday_of(day)) if rules is not None else 0.0
         session_caps = rules.session_cap_minutes[d] if rules is not None else None
+        need = needs[d]
         chronic: np.ndarray | None = None
+        layer = model.layer_batch(states)       # once per layer: what every workout's step needs of the states
         passed = [0] * len(_STAGES)
 
         # 1. candidates per workout: (parent row, code, next state, week counter, running cost)
@@ -95,7 +100,7 @@ def solve_batch(problem: SearchProblem, eps: Any,
             passed[2] += eligible.size
             if eligible.size == 0:
                 continue
-            feasible, next_states, step_costs = model.step_batch(states[eligible], w)     # the model
+            feasible, next_states, step_costs = model.step_batch(states[eligible], w, layer[eligible])     # the model
             p = eligible[feasible]
             passed[3] += p.size
             rec_parent.append(p)
@@ -122,21 +127,20 @@ def solve_batch(problem: SearchProblem, eps: Any,
         order = np.argsort(parent.astype(np.int64) * k + code, kind="stable")
         parent, code, nxt, nweek, ncost = parent[order], code[order], nxt[order], nweek[order], ncost[order]
 
-        # 3. the week closes on its Sunday or the block's last day: the minimum, then the one-session rule
-        if day.weekday() == 6 or d == d_total - 1:
-            minimum = rules.min_week_units.get(monday_of(day), 0) if rules is not None else 0
-            if minimum > 0 and parent.size:
-                keep = nweek >= minimum
+        # 3. the week's minimum still within reach (on the day that closes the week: reached), then on a
+        # Sunday, which closes the week, the one-session rule
+        if need > 0 and parent.size:
+            keep = nweek >= need
+            parent, code, nxt, nweek, ncost = parent[keep], code[keep], nxt[keep], nweek[keep], ncost[keep]
+            if parent.size == 0:
+                cause = "minimum"
+        if day.weekday() == 6:
+            if d >= 6 and parent.size:              # its Monday is a slot, so the week is full
+                keep = nweek > 0
                 parent, code, nxt, nweek, ncost = parent[keep], code[keep], nxt[keep], nweek[keep], ncost[keep]
                 if parent.size == 0:
-                    cause = "minimum"
-            if day.weekday() == 6:
-                if d >= 6 and parent.size:          # its Monday is a slot, so the week is full
-                    keep = nweek > 0
-                    parent, code, nxt, nweek, ncost = parent[keep], code[keep], nxt[keep], nweek[keep], ncost[keep]
-                    if parent.size == 0:
-                        cause = "one_session"
-                nweek = np.zeros_like(nweek)
+                    cause = "one_session"
+            nweek = np.zeros_like(nweek)
 
         # 4. ε pruning: cheapest per (week counter, box), earliest on a cost tie, survivors in order
         if parent.size:

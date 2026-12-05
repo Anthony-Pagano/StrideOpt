@@ -8,7 +8,8 @@ from optimiser.search.batch import solve_batch
 from optimiser.search.brute_force import brute_force
 from optimiser.search.dp import solve
 from optimiser.search.problem import (
-    NoFeasibleSchedule, SearchProblem, TaperWeek, WeekRules, empty_layer_message, taper_weeks)
+    NoFeasibleSchedule, SearchProblem, TaperWeek, WeekRules, check_state_free_rules, empty_layer_message,
+    needed_week_units, taper_weeks)
 
 MON = date(2026, 1, 5)
 
@@ -218,19 +219,23 @@ def raises_naming(p, text, eps_note=True):
         SEARCHES["eps"](p)
     assert ("exact mode" in str(error.value)) == eps_note
 
+def model_bound_minimum():
+    """Seven hard sessions in a row fill a 420-min ceiling exactly, so the durations reach a 420-min minimum,
+    but the toy's fatigue cap refuses a third hard day in a row: only the model's states rule it out."""
+    return with_rules(tiny_problem(2000, ceiling_minutes=420, num_days=7), minimums={MON: 28})
+
 def test_message_names_the_weekly_minimum():
-    p = with_rules(tiny_problem(2000, num_days=7), minimums={MON: 12})    # 180 min under a 120-min ceiling
-    raises_naming(p, r"the weekly minimum of 180 min for the week of 2026-01-05")
+    raises_naming(model_bound_minimum(), r"the weekly minimum of 420 min for the week of 2026-01-05")
 
 def test_a_weekly_minimum_message_says_what_changes_it():
     # the minimum comes from the profile: the message names it and its week and says what changes it. eps
     # merging can also cause it (make_plan retries at a finer eps), so in eps mode it says so; exact mode does not
-    p = with_rules(tiny_problem(2000, num_days=7), minimums={MON: 12})
+    p = model_bound_minimum()
     for name in ("exact", "eps"):                          # the array search: test_array_search_names_the_same_rule
         with pytest.raises(NoFeasibleSchedule) as error:
             SEARCHES[name](p)
         text = str(error.value)
-        assert text.startswith("no schedule meets the weekly minimum of 180 min for the week of 2026-01-05")
+        assert text.startswith("no schedule meets the weekly minimum of 420 min for the week of 2026-01-05")
         assert "a lower recent-training figure or a higher ceiling changes it" in text
         assert ("exact mode (or a finer eps) may find one" in text) == (name == "eps")
         assert error.value.rule == "minimum"
@@ -276,8 +281,61 @@ def test_one_session_message_names_the_taper_cap():
     assert each_search(with_rules(p, fractions=capped, floors={MON: 4}))[1].count("hard") == 1
 
 def test_message_names_the_ceiling():
+    # no session fits under the ceiling whatever the week so far: refused before the search, in every mode (TL-16)
     p = dataclasses.replace(tiny_problem(2000, ceiling_minutes=45, num_days=2), workouts=(HARD,))
-    raises_naming(p, "the weekly ceiling of 45 min")
+    raises_naming(p, "the weekly ceiling of 45 min", eps_note=False)
+    physio, eps = physio_week({}, ceiling=30)            # the array search too: no rest, no session under 30 min
+    with pytest.raises(NoFeasibleSchedule) as error:
+        solve_batch(dataclasses.replace(physio, workouts=physio.workouts[1:]), eps)
+    assert (error.value.rule, error.value.state_free) == ("ceiling", True)
+
+# ---- the check before the search, and the weekly minimum within reach (decisions TL-16, TL-17) ----------
+
+def test_a_full_week_with_no_room_for_a_session_is_refused_before_the_search():
+    # rest fits every day but the 60-min session never fits a 45-min ceiling: the one-session rule refuses
+    # every schedule, so every search names it at once and says no mode helps; brute force refuses too
+    p = tiny_problem(2000, ceiling_minutes=45, num_days=7)
+    check = check_state_free_rules
+    with pytest.raises(NoFeasibleSchedule) as error:
+        check(p)
+    assert (error.value.rule, error.value.state_free, error.value.first_week) == ("one_session", True, True)
+    raises_naming(p, "the one-session-per-full-week rule for the week of 2026-01-05", eps_note=False)
+
+def test_a_minimum_above_what_the_week_can_hold_is_refused_before_the_search():
+    # 180 min under a 120-min ceiling: no schedule reaches it, whatever the model allows
+    p = with_rules(tiny_problem(2000, num_days=7), minimums={MON: 12})
+    raises_naming(p, "the weekly minimum of 180 min for the week of 2026-01-05", eps_note=False)
+    with pytest.raises(NoFeasibleSchedule, match="a higher ceiling changes it") as error:
+        solve(p)
+    assert (error.value.rule, error.value.state_free) == ("minimum", True)
+
+def test_a_minimum_the_model_rules_out_is_left_to_the_search():
+    check_state_free_rules(model_bound_minimum())          # durations reach 420 min: only the states refuse it
+    with pytest.raises(NoFeasibleSchedule) as error:
+        solve(model_bound_minimum(), "eps", ToyEps(0.5, 0.5))
+    assert (error.value.rule, error.value.state_free) == ("minimum", False)
+
+def test_needed_week_units_count_back_from_the_weeks_close():
+    # a 3-hour minimum (12 units), one 60-min session (4 units) a day at most: the plan needs 4 units by Thursday,
+    # 8 by Friday and 12 on Sunday; a session cap of 0 on Sunday moves each a day earlier
+    p = with_rules(tiny_problem(2000, ceiling_minutes=420, num_days=7), minimums={MON: 12})
+    assert needed_week_units(p) == (0, 0, 0, 0, 4, 8, 12)
+    capped = with_rules(tiny_problem(2000, ceiling_minutes=420, num_days=7), minimums={MON: 12}, caps={6: {"toy": 0}})
+    assert needed_week_units(capped) == (0, 0, 0, 4, 8, 12, 12)
+    # a block ending on Wednesday closes its last week there; the next week's minimum counts from its own Monday
+    two = with_rules(tiny_problem(2000, ceiling_minutes=420, num_days=10), minimums={MON: 4, MON + timedelta(7): 8})
+    assert needed_week_units(two) == (0, 0, 0, 0, 0, 0, 4, 0, 4, 8)
+    assert needed_week_units(tiny_problem(2000)) == (0, 0, 0)          # no rules: nothing needed
+
+def test_plans_that_cannot_reach_the_minimum_are_dropped_before_the_week_closes():
+    # a 2-hour minimum: by Saturday a plan needs 60 min (one session left), so Saturday's all-rest plan is gone
+    # a day before the week closes; every search still agrees with brute force
+    p = with_rules(tiny_problem(2000, ceiling_minutes=420, num_days=7), minimums={MON: 8})
+    each_search(p)
+    kept = solve(p).meta.labels_per_layer
+    assert kept[5] < solve(dataclasses.replace(p, rules=None)).meta.labels_per_layer[5]
+    physio, eps = physio_week({"minimums": {date(2027, 1, 4): 12}})
+    assert solve_batch(physio, eps).meta.labels_per_layer == solve(physio, "eps", eps).meta.labels_per_layer
 
 def test_message_names_the_model():
     heavy = ToyWorkout("heavy", 15, gain=1, load=11)          # over the toy's fatigue cap of 10

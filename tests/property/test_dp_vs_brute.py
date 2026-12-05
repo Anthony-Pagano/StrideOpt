@@ -1,13 +1,15 @@
-import dataclasses, re
+import dataclasses, itertools, re
+from datetime import timedelta
 import pytest
-from hypothesis import given, settings
+from hypothesis import given, settings, strategies as st
 from checks import simulate
 from strategies import (full_week_toy_problems, full_week_toy_problems_with_rules, toy_problems,
                         toy_problems_with_rules, unreachable_goal_toy_problems)
 from optimiser.model.toy import ToyEps
 from optimiser.search.brute_force import brute_force
 from optimiser.search.dp import solve
-from optimiser.search.problem import NoFeasibleSchedule, WeekRules
+from optimiser.search.problem import (
+    NoFeasibleSchedule, WeekRules, check_state_free_rules, monday_of, needed_week_units)
 
 def agree(problem, dp_run):
     try:
@@ -90,3 +92,44 @@ def test_week_rules_that_say_nothing_change_nothing(problem):
 @given(unreachable_goal_toy_problems())
 def test_exact_dp_equals_brute_force_on_the_pick_within_the_tolerance(problem):
     agree(problem, solve)
+
+
+# ---- the check before the search and the minimum within reach (decisions TL-16, TL-17) ----------------
+
+RULED = st.one_of(toy_problems_with_rules(max_days=8, max_k=3), full_week_toy_problems_with_rules())
+
+@settings(max_examples=300, deadline=None)
+@given(RULED)
+def test_a_state_free_refusal_means_brute_force_finds_no_schedule(problem):
+    try:
+        check_state_free_rules(problem)
+    except NoFeasibleSchedule as exc:
+        assert exc.state_free
+        with pytest.raises(NoFeasibleSchedule):
+            brute_force(problem)
+
+@settings(max_examples=200, deadline=None)
+@given(toy_problems_with_rules(max_days=8, max_k=3))
+def test_every_schedule_that_meets_the_minimums_keeps_within_reach_of_them(problem):
+    # whatever the model: every schedule the session caps, the ceiling and the weekly minimums allow has, after
+    # each day, at least the week counter needed_week_units asks, so the bound drops no plan any search could keep
+    rules, needs = problem.rules, needed_week_units(problem)
+    days = [problem.start_date + timedelta(days=d) for d in range(problem.num_days)]
+    for schedule in itertools.product(problem.workouts, repeat=problem.num_days):
+        week, counters, allowed = 0, [], True
+        for d, (day, w) in enumerate(zip(days, schedule)):
+            caps = rules.session_cap_minutes[d]
+            if caps is not None and caps.get(w.sport) is not None and w.duration_min > caps[w.sport]:
+                allowed = False
+                break
+            week = (0 if day.weekday() == 0 else week) + w.duration_min // 15
+            if week > problem.ceiling_units:
+                allowed = False
+                break
+            counters.append(week)
+            closes = day.weekday() == 6 or d == problem.num_days - 1
+            if closes and week < rules.min_week_units.get(monday_of(day), 0):
+                allowed = False
+                break
+        if allowed:
+            assert all(c >= n for c, n in zip(counters, needs)), (schedule, counters, needs)

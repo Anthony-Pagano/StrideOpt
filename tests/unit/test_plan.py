@@ -149,7 +149,19 @@ def test_the_search_marks_a_first_week_error_and_it_survives_pickling():
         with pytest.raises(NoFeasibleSchedule) as raised:
             search()
         copy = pickle.loads(pickle.dumps(raised.value))
-        assert (copy.rule, copy.first_week, str(copy)) == ("one_session", True, str(raised.value))
+        assert (copy.rule, copy.first_week, copy.state_free, str(copy)) == (
+            "one_session", True, True, str(raised.value))
+
+def test_eps_mode_does_not_retry_a_state_free_refusal(monkeypatch):
+    # the searches' check before the first day marks its refusal state-free, whatever the rule (TL-16)
+    calls = []
+    def refused(problem, eps, progress=None):
+        calls.append(1)
+        raise NoFeasibleSchedule("the weekly minimum", "minimum", False, state_free=True)
+    monkeypatch.setattr(plan_module, "solve_batch", refused)
+    with pytest.raises(NoFeasibleSchedule, match="weekly minimum"):
+        plan(3, SMALL)
+    assert len(calls) == 1
 
 def test_batch_and_reference_search_give_the_same_plan(monkeypatch):
     slow = plan(7, eps_scale=2.0, use_batch=False)

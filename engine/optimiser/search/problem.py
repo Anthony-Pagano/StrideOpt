@@ -12,13 +12,17 @@ class NoFeasibleSchedule(Exception):
 
     `rule` is the rule that emptied the layer (`rule_text`'s names), or None when the search does not
     name one (brute force). `first_week` is True when that layer is in the block's first calendar week,
-    where the one-session rule refuses every mode alike (`empty_layer_message`). Both are instance
-    attributes, so they survive pickling."""
+    where the one-session rule refuses every mode alike (`empty_layer_message`). `state_free` is True when
+    the refusal does not depend on the partial plans' states, so no mode and no eps can change it and
+    `make_plan` does not retry; by default it follows from the rule (`layer_is_state_free`), and
+    `check_state_free_rules` sets it. All three are instance attributes, so they survive pickling."""
 
-    def __init__(self, message: str, rule: str | None = None, first_week: bool = False) -> None:
+    def __init__(self, message: str, rule: str | None = None, first_week: bool = False,
+                 state_free: bool | None = None) -> None:
         super().__init__(message)
         self.rule = rule
         self.first_week = first_week
+        self.state_free = layer_is_state_free(rule, first_week) if state_free is None else state_free
 
 
 @dataclass(frozen=True)
@@ -200,6 +204,90 @@ def rule_text(problem: SearchProblem, rule: str, day: date, capped_week: bool = 
 STATE_FREE_RULES = frozenset({"session_cap"})
 
 
+def layer_is_state_free(rule: str | None, first_week: bool) -> bool:
+    """Whether a layer the rule `rule` emptied would be empty in every mode and at every eps: a rule in
+    `STATE_FREE_RULES`, or the one-session rule in the block's first week (`empty_layer_message`)."""
+    return rule in STATE_FREE_RULES or (rule == "one_session" and first_week)
+
+
+def _fitting_units(problem: SearchProblem) -> list[list[int]]:
+    """Per slot, the durations in 15-min units of the workouts its session caps and the weekly ceiling
+    allow, whatever the week's minutes so far (rest included)."""
+    rules, ceiling = problem.rules, problem.ceiling_units
+    out = []
+    for d in range(problem.num_days):
+        caps = rules.session_cap_minutes[d] if rules is not None else None
+        out.append([w.duration_min // 15 for w in problem.workouts
+                    if not (caps is not None and caps.get(w.sport) is not None and w.duration_min > caps[w.sport])
+                    and w.duration_min // 15 <= ceiling])
+    return out
+
+
+def needed_week_units(problem: SearchProblem) -> tuple[int, ...]:
+    """Per slot d, the least week counter a partial plan may have after day d's workout and still reach
+    its week's minimum: the minimum less the most the week's later days can add, the longest workout
+    each allows under its session caps and the ceiling (spec §7.2 step 6). On the day that closes the
+    week it is the minimum itself.
+
+    It depends only on the day and the week counter, never on the state, so a partial plan below it
+    (which can never reach the minimum, whatever the model allows) shares its (day, week counter) with
+    only such plans: dropping them early changes no other plan's pruning, in exact mode or in eps mode."""
+    rules = problem.rules
+    d_total = problem.num_days
+    if rules is None or not rules.min_week_units:
+        return (0,) * d_total
+    most = [max(units, default=0) for units in _fitting_units(problem)]
+    need = [0] * d_total
+    later = 0                                   # the most the week's days after d can add
+    for d in range(d_total - 1, -1, -1):
+        day = problem.start_date + timedelta(days=d)
+        if day.weekday() == 6 or d == d_total - 1:
+            later = 0
+        need[d] = max(0, rules.min_week_units.get(monday_of(day), 0) - later)
+        later += most[d]
+    return tuple(need)
+
+
+def check_state_free_rules(problem: SearchProblem) -> None:
+    """Raise `NoFeasibleSchedule` (`state_free` True) if a rule refuses every schedule whatever the states
+    along it, before any search starts (spec §7.2, decision TL-16): a day on which no workout passes the
+    session caps, or the ceiling on its own; a full week in which no day allows a session that is not
+    rest (the one-session rule); a week whose minimum is above what its days can add at most. Only the
+    session caps, the ceiling and the catalogue's durations are used, so every mode, every eps and the
+    brute force refuse the same problems; the searches call it first, so `make_plan` does not retry.
+    The first such rule in day order is named, as the search would reach it."""
+    rules, d_total = problem.rules, problem.num_days
+    fitting = _fitting_units(problem)
+    week_most = 0                               # the most the week's days so far can add
+    week_trains = False                         # some day of the week so far allows a non-rest session
+    for d in range(d_total):
+        day = problem.start_date + timedelta(days=d)
+        if day.weekday() == 0:
+            week_most, week_trains = 0, False
+        rule = None
+        if not fitting[d]:
+            caps = rules.session_cap_minutes[d] if rules is not None else None
+            capped_all = caps is not None and all(
+                caps.get(w.sport) is not None and w.duration_min > caps[w.sport] for w in problem.workouts)
+            rule = "session_cap" if capped_all else "ceiling"
+        else:
+            week_most += max(fitting[d])
+            week_trains = week_trains or max(fitting[d]) > 0
+            if day.weekday() == 6 or d == d_total - 1:
+                minimum = rules.min_week_units.get(monday_of(day), 0) if rules is not None else 0
+                if minimum > min(week_most, problem.ceiling_units):
+                    rule = "minimum"
+                elif day.weekday() == 6 and d >= 6 and not week_trains:
+                    rule = "one_session"
+        if rule is not None:
+            hint = ("; the minimum comes from the recent weekly training and the weekly ceiling, so a lower "
+                    "recent-training figure or a higher ceiling changes it" if rule == "minimum" else "")
+            raise NoFeasibleSchedule(
+                f"no schedule satisfies {rule_text(problem, rule, day)}: the session caps, the weekly ceiling and "
+                f"the catalogue's durations rule it out whatever the training before it, so no eps or mode "
+                f"changes it{hint}", rule, monday_of(day) <= problem.start_date, state_free=True)
+
+
 def empty_layer_message(cause: str, day: date, eps_mode: bool, rule: str | None = None,
                         first_week: bool = False) -> str:
     """The `NoFeasibleSchedule` message of a layer the rule `rule` emptied; `cause` is its `rule_text`.
@@ -215,7 +303,7 @@ def empty_layer_message(cause: str, day: date, eps_mode: bool, rule: str | None 
     model, whose rest adds no load), so a partial plan that trained can rest to the week's end; (2) rest
     is the only 0-minute workout, so every partial plan with no minutes this week is the same all-rest
     path, kept by every mode and the parent of every first training day. `SearchProblem` enforces (2)."""
-    hint = eps_mode and rule not in STATE_FREE_RULES and not (rule == "one_session" and first_week)
+    hint = eps_mode and not layer_is_state_free(rule, first_week)
     if rule == "minimum":
         return (f"no schedule meets {cause} (the plan rules up to {day.isoformat()} left no partial plan); "
                 f"the minimum comes from the recent weekly training and the weekly ceiling, so a lower "
