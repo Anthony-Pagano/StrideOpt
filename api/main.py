@@ -30,7 +30,7 @@ from api.events_db import FixtureOnFirstUse
 from api.exports import to_csv, to_ics
 from api.jobs import READ_GRACE_S, JobStore
 from api.mapping import to_http_result
-from api.run_cache import InputFingerprints, RunCache, run_key
+from api.run_cache import InputFingerprints, RunCache, StoredRun, run_key
 from api.schemas import (
     GENDER_FROM_ENGINE,
     EventOut,
@@ -95,20 +95,26 @@ def events_session(path: Path) -> Iterator[Session]:
 
 
 def job_done_callback(
-    store: JobStore, job_id: str, shutting_down: Callable[[], bool] = lambda: False
+    store: JobStore,
+    job_id: str,
+    shutting_down: Callable[[], bool] = lambda: False,
+    on_reusable: Callable[[], None] = lambda: None,
 ) -> Callable[[Future], None]:
     """Fail the job if its future raised. BrokenProcessPool means the worker process died
     ("worker process stopped unexpectedly"); any other exception means run_job failed
     before the job was running, e.g. it could not open the job store ("internal error
     while planning"). While the server is shutting down, or if the future was cancelled at
     shutdown, the job is left as it is for the next startup to fail as "server restarted".
-    finish_failed is status-guarded, so a job the worker already finished is left alone."""
+    finish_failed is status-guarded, so a job the worker already finished is left alone.
+    When run_job reports an outcome its inputs alone decide, `on_reusable` is called."""
 
     def done(future: Future) -> None:
         if future.cancelled():
             return
         exc = future.exception()
         if exc is None:
+            if future.result() is True:
+                on_reusable()
             return
         if shutting_down() or isinstance(exc, (KeyboardInterrupt, SystemExit)):
             logger.warning("job %s: worker stopped during shutdown", job_id)
@@ -254,9 +260,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="StrideOpt API", lifespan=lifespan)
     app.state.settings = settings
     app.state.run_lock = threading.Lock()  # POST /api/plans/run: one plan at a time
-    run_cache = RunCache(settings.run_cache_size)
+    run_cache: RunCache[StoredRun] = RunCache(settings.run_cache_size)
+    job_cache: RunCache[StoredRun] = RunCache(settings.run_cache_size)
     fingerprints = InputFingerprints()
     app.state.run_cache = run_cache
+    app.state.job_cache = job_cache
     fixture_db: FixtureOnFirstUse | None = None
     if settings.mode == "serverless":
         # Loaded here, not in the lifespan, which a serverless host may never run.
@@ -349,7 +357,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     @jobs.post("/api/plans", status_code=202, response_model=JobCreated)
-    def create_plan(req: ProfileRequest, request: Request) -> JobCreated:
+    def create_plan(req: ProfileRequest, request: Request, response: Response) -> JobCreated:
         state = request.app.state
         try:
             with events_session(settings.events_db) as session:
@@ -357,7 +365,32 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except ProfileInvalid as exc:
             raise HTTPException(status_code=422, detail=str(exc))
         store: JobStore = state.store
+        key = run_key(
+            profile, settings.eps_scale,
+            fingerprints.config(state.config), fingerprints.catalogue(state.catalogue),
+            fingerprints.events_db(settings.events_db),
+        )
         job_id = store.create(profile.model_dump_json(), time.time())
+        stored = job_cache.get(key)
+        response.headers[CACHE_HEADER] = "miss" if stored is None else "hit"
+        if stored is not None:
+            # An identical request already ended in an outcome its inputs alone decide: the
+            # new job ends in it at once, without a worker.
+            now = time.time()
+            store.start(job_id, now)
+            if stored.status == "done":
+                store.finish_done(job_id, stored.body, now)
+            else:
+                store.finish_failed(job_id, stored.body, now)
+            return JobCreated(job_id=job_id)
+
+        def remember() -> None:
+            row = store.get(job_id)
+            if row is not None and row.status == "done" and row.result_json is not None:
+                job_cache.put(key, StoredRun("done", row.result_json))
+            elif row is not None and row.status == "failed" and row.error is not None:
+                job_cache.put(key, StoredRun("failed", row.error))
+
         try:
             future = submit(state, job_id)
         except Exception:
@@ -367,7 +400,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             store.finish_failed(job_id, WORKER_DIED, time.time())
         else:
             future.add_done_callback(
-                job_done_callback(store, job_id, lambda: state.shutting_down)
+                job_done_callback(store, job_id, lambda: state.shutting_down, remember)
             )
         return JobCreated(job_id=job_id)
 
@@ -461,8 +494,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 path, plans_synchronously, methods=[method], include_in_schema=False
             )
 
-    def json_response(body: bytes, cache: str) -> Response:
-        return Response(body, media_type="application/json", headers={CACHE_HEADER: cache})
+    def json_response(stored: StoredRun, cache: str) -> Response:
+        return Response(
+            stored.body, status_code=int(stored.status), media_type="application/json",
+            headers={CACHE_HEADER: cache},
+        )
 
     @app.post(
         "/api/plans/run", response_model=PlanRunOut, responses={422: {"model": RunRefusalOut}}
@@ -505,7 +541,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 detail=f"planning took longer than {settings.run_timeout_s:g} s",
             )
         except NoFeasibleSchedule as exc:
-            raise HTTPException(status_code=422, detail=no_feasible_text(exc))
+            # The inputs alone decide it, so an identical request gets the same refusal at once.
+            refusal = StoredRun(422, json.dumps({"detail": no_feasible_text(exc)}).encode("utf-8"))
+            run_cache.put(key, refusal)
+            return json_response(refusal, "miss")
         except EventNotFound as exc:  # removed from the database since it was validated
             raise HTTPException(status_code=422, detail=str(exc))
         finally:
@@ -514,8 +553,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             goal_event_id=profile.goal_event_id,
             result=to_http_result(result, state.config.value("eps_fitness_minutes")),
         ).model_dump_json().encode("utf-8")
-        run_cache.put(key, body)  # only a successful plan gets here; every error raised above
-        return json_response(body, "miss")
+        stored = StoredRun(200, body)
+        run_cache.put(key, stored)  # a plan; the only error stored is a refusal, above
+        return json_response(stored, "miss")
 
     @app.post(
         "/api/exports/plan.csv",

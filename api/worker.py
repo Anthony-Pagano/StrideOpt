@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import logging
 import signal
 import time
@@ -71,12 +72,20 @@ def plan_with_deadline(
         engine.dispose()
 
 
+@functools.cache
+def _config_and_catalogue() -> tuple[Config, Catalogue]:
+    """The model configuration and the catalogue, loaded once per worker process (both are immutable once
+    loaded; the server loads its own copies once, at startup, too)."""
+    return load_config(), load_catalogue()
+
+
 def _plan(store: JobStore, job_id: str, profile_json: str, settings: Settings) -> str:
+    config, catalogue = _config_and_catalogue()
     result = plan_with_deadline(
         Profile.model_validate_json(profile_json),
         settings.events_db,
-        load_config(),
-        load_catalogue(),
+        config,
+        catalogue,
         eps_scale=settings.eps_scale,
         timeout_s=settings.job_timeout_s,
         on_progress=lambda p: store.set_progress(job_id, p),
@@ -84,8 +93,10 @@ def _plan(store: JobStore, job_id: str, profile_json: str, settings: Settings) -
     return result.model_dump_json()
 
 
-def run_job(job_id: str, settings: Settings) -> None:
-    """Run one queued job to a terminal state.
+def run_job(job_id: str, settings: Settings) -> bool:
+    """Run one queued job to a terminal state; True when it ended in an outcome its inputs alone
+    decide (a plan, or no feasible schedule), which the server may then reuse for an identical
+    request.
 
     Before the job is `running` (opening the store, reading the row, starting it) an error
     is raised, so the server's done-callback sees it and fails the still-queued job.
@@ -94,21 +105,22 @@ def run_job(job_id: str, settings: Settings) -> None:
     store = JobStore(settings.jobs_db)
     row = store.get(job_id)
     if row is None or not store.start(job_id, time.time()):
-        return
+        return False
     try:
         try:
             result_json = _plan(store, job_id, row.profile_json, settings)
         except JobTimedOut:
             store.finish_failed(job_id, f"timed out after {settings.job_timeout_s:g} s", time.time())
         except NoFeasibleSchedule as e:
-            store.finish_failed(job_id, no_feasible_text(e), time.time())
+            return store.finish_failed(job_id, no_feasible_text(e), time.time())
         except EventNotFound as e:  # an ingest can remove a race while its job is queued
             store.finish_failed(job_id, str(e), time.time())
         except Exception:
             logger.exception("planning job %s failed", job_id)
             store.finish_failed(job_id, "internal error while planning", time.time())
         else:
-            store.finish_done(job_id, result_json, time.time())
+            return store.finish_done(job_id, result_json, time.time())
     except Exception:
         # The job store failed mid-job: the row stays `running` until the read-side timeout.
         logger.exception("job %s could not be finished", job_id)
+    return False

@@ -67,7 +67,7 @@ the app logs a warning at startup naming that command.
 | `STRIDEOPT_RUN_QUEUE_S` | `30` | How long a `POST /api/plans/run` waits for the planner while another plan runs in the same process. |
 | `STRIDEOPT_MAX_BLOCK_WEEKS` | `24` in serverless mode, none in server mode | Longest block `POST /api/plans/run` accepts, in whole weeks. |
 | `STRIDEOPT_MAX_WEEKLY_HOURS` | `20` in serverless mode, none in server mode | Highest `weekly_hours_ceiling` `POST /api/plans/run` accepts. |
-| `STRIDEOPT_RUN_CACHE_SIZE` | `64` | Plans `POST /api/plans/run` keeps in memory (0: no cache); least recently used evicted. |
+| `STRIDEOPT_RUN_CACHE_SIZE` | `64` | Outcomes (plans and no-feasible-schedule refusals) `POST /api/plans/run` keeps in memory, and as many for `POST /api/plans` jobs (0: no cache); least recently used evicted. |
 
 In serverless mode the default `STRIDEOPT_EVENTS_DB` is `strideopt-events.sqlite3` in the system temporary
 directory (`/tmp` on Vercel), and `STRIDEOPT_JOBS_DB`, `STRIDEOPT_MAX_WORKERS` and `STRIDEOPT_JOB_TIMEOUT_S` are
@@ -99,14 +99,19 @@ A non-numeric value or one that is 0 or less stops startup with a message naming
 | `POST /api/exports/plan.csv` | Body: a plan `result`. The same CSV as `export.csv`, as `strideopt-plan.csv`. |
 | `POST /api/exports/plan.ics` | Body: a plan `result`. The same ICS as `export.ics`, as `strideopt-plan.ics`, except the event uids (from a SHA-256 of the plan's canonical JSON, so the same plan gives the same uids) and `DTSTAMP` (the request time). |
 
-**Run cache.** `POST /api/plans/run` keeps each successful plan in memory, so an identical request returns the
-stored response at once, without waiting for the planner (the response header `X-StrideOpt-Cache` is `hit` or
-`miss`; the body is the stored one, including the original run's `search_meta.runtime_s`). The key is a SHA-256 of
+**Run cache.** `POST /api/plans/run` keeps each successful plan in memory, and each refusal of a profile no
+schedule satisfies (its 422 `"no feasible schedule: ..."`), so an identical request returns the stored response at
+once, without waiting for the planner (the response header `X-StrideOpt-Cache` is `hit` or `miss`; the body is
+the stored one, including the original run's `search_meta.runtime_s`). In server mode `POST /api/plans` does the
+same for jobs: when an identical request's job ended `done` or with no feasible schedule, the new job is created
+already finished with that result or error (its 202 carries `X-StrideOpt-Cache: hit`), and no worker runs. The key is a SHA-256 of
 the canonical JSON of the validated profile (so spellings that validate alike share a key: key order, `18000` or
 `18000.0`, an omitted or null benchmark), the ε scale, the content of the model configuration and the workout
 catalogue, and a hash of the events database file. The cache is looked up after validation and the caps, so a
-request a deployment refuses is still refused; errors are never cached; two concurrent first requests for the same
-plan may both plan. Size: `STRIDEOPT_RUN_CACHE_SIZE`. On a serverless platform the cache lives in the memory of
+request a deployment refuses is still refused; no other error is cached (a timeout, a validation error, an
+internal error, a race removed from the database); two concurrent first requests for the same plan may both plan.
+Size: `STRIDEOPT_RUN_CACHE_SIZE`, for each of the two caches. Workers load the model configuration and the
+catalogue once per process. On a serverless platform the cache lives in the memory of
 one instance, so only repeats that reach a warm instance are served from it. `uv run python -m scripts.measure_run_cache`
 measures first-request and repeat times against a fresh server; a hit still includes request validation, so the
 repeat time is not the planner's speed-up alone.
