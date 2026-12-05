@@ -59,8 +59,7 @@ def test_the_fittest_plan_wins_when_only_it_reaches_the_goal():
         cheap, fit = both(p)
         if fit.predicted_seconds < cheap.predicted_seconds:
             break
-    else:
-        pytest.skip("no small instance where the fittest run is faster")
+    assert fit.predicted_seconds < cheap.predicted_seconds, "precondition: the fittest run is faster"
     goal = (fit.predicted_seconds + cheap.predicted_seconds) / 2
     r = solve_eps_two_runs(dataclasses.replace(p, goal_seconds=goal), EPS)
     assert r.qualified and r.meta.keep == "fittest" and r.meta.runs == 2

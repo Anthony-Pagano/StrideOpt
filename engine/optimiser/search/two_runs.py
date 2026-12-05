@@ -63,7 +63,12 @@ def solve_eps_two_runs(problem: SearchProblem, eps: object, progress: Progress |
     def second_progress(d: int, _total: int) -> None:
         if deadline is not None and time.monotonic() > deadline:
             raise _SecondRunCut
-        report(days + d)
+        try:
+            report(days + d)
+        except Exception:
+            if deadline is not None and time.monotonic() > deadline:
+                raise _SecondRunCut from None      # the caller's own deadline check fired during the forward
+            raise
 
     second: SearchResult | None = None
     try:
@@ -72,13 +77,14 @@ def solve_eps_two_runs(problem: SearchProblem, eps: object, progress: Progress |
         second = run("fittest", second_progress)
     except _SecondRunCut:
         if first is None:
-            raise first_error
+            raise first_error from None
+        # no final (2D, 2D) report here: it would trigger the caller's deadline callback
         return finish(first, 2, True, [first])
     except NoFeasibleSchedule:
         pass
     if second is None:                      # the fittest run found nothing
         if first is None:
-            raise first_error
+            raise first_error from None
         report(total)
         return finish(first, 2, False, [first])
     if first is None:

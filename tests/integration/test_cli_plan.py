@@ -50,7 +50,7 @@ def test_plan_writes_json_and_csv(capsys, tmp_path):
 
 def test_progress_goes_to_stderr(capsys, tmp_path):
     code, io = run(capsys, "--profile", short(tmp_path), "--db", DB, "--eps-scale", "2", "--progress")
-    assert code == 0 and io.err.strip().splitlines()[-1] == "day 10/10"
+    assert code == 0 and io.err.strip().splitlines()[-1] == "planning 100%"
     json.loads(io.out)
 
 def test_no_schedule_found_exits_2(capsys, tmp_path):

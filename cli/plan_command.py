@@ -40,7 +40,7 @@ def _write_csv(handle, result: PlanResult) -> None:
 
 
 def _report_progress(done: int, total: int) -> None:
-    sys.stderr.write(f"day {done}/{total}\n")
+    sys.stderr.write(f"planning {100 * done // total}%\n")
     sys.stderr.flush()
 
 
